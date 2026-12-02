@@ -225,6 +225,11 @@ export const OVERRIDES: Record<string, Record<string, string>> = {
     whatsappTitle: 'Encabezado del recuadro de WhatsApp, junto al calendario.',
     whatsappText: 'Frase del recuadro de WhatsApp.',
     contactLabel: 'Lo que dice el botón de contacto si el colegio no tiene WhatsApp en Ajustes.',
+    gradePlaceholder: 'Lo que dice la lista de grados mientras la familia todavía no elige uno.',
+    errChildName: 'Aviso bajo el nombre del alumno cuando la familia lo deja vacío.',
+    errGrade: 'Aviso bajo el grado cuando la familia no elige uno de la lista.',
+    errDob: 'Aviso bajo la fecha de nacimiento (Maternal y Preescolar) cuando la dejan vacía.',
+    errDobFuture: 'Aviso cuando la fecha de nacimiento es posterior a hoy.',
   },
   'preregistro.trust': {
     first: 'Primer dato de confianza junto al formulario, por ejemplo «Respuesta en 24 horas».',
