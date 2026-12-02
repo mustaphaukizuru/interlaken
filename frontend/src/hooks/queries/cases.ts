@@ -24,6 +24,8 @@ export const caseKeys = {
   detail: (id: number) => adminKeys.detail(CASES_ENTITY, id),
   exams: (from: string, to: string) => [...adminKeys.entity(CASES_ENTITY), 'exams', from, to] as const,
   templates: ['admin', 'case-templates'] as const,
+  // Outside the case's own key: a send refreshes the case, not the draft on screen.
+  draft: (id: number, action: string) => ['admin', 'case-draft', id, action] as const,
 };
 
 // ── types ─────────────────────────────────────────────────────────────────
@@ -239,10 +241,46 @@ export interface CaseDetail extends CaseRow {
    * that `code` is `not_ready`; never for a closed or enrolled case.
    */
   ficha_link: { allowed: boolean; code?: string; reason: string; sent_at: string | null };
+  /**
+   * F3 «Fecha límite de pago»: the «Aceptado» result's date plus 15 days, while
+   * no inscripción payment is registered; `urgent` from 3 days left (or past it).
+   */
+  payment_deadline?: PaymentDeadline | null;
+  /** B8: the school addresses «Enviar copia a» offers (Ajustes › «Avisos de nuevos inscritos»). */
+  internal_copy_options?: CopyOption[];
   history: CaseHistoryEntry[];
 }
 
-export type CaseAction = 'send-costs' | 'send-visit-link' | 'send-ficha-link' | 'send-exam-date' | 'send-exam-result';
+export interface PaymentDeadline { date: string; days_left: number; urgent: boolean }
+
+export interface CopyOption { email: string; group: string; group_label: string; preselected: boolean }
+
+export type CaseAction =
+  | 'send-costs' | 'send-visit-link' | 'send-ficha-link' | 'send-documents-link' | 'send-exam-date' | 'send-exam-result';
+
+/**
+ * B6: this family's message before it goes out (GET of the action, no side
+ * effect). `{liga}` / `{vence}` stay in `text` for the link the app makes
+ * when sending; `link` is already known for the cuotas and the visit (B11).
+ */
+export interface CaseDraft {
+  key: string;
+  label: string;
+  text: string;
+  link: string;
+  link_kind: '' | 'costs' | 'visit' | 'ficha' | 'documents';
+  cta_label: string;
+  max_length: number;
+  placeholders: string[];
+}
+
+export interface SendInput {
+  channel?: 'email' | 'whatsapp' | null;
+  /** Only when the office edited the message (B6). */
+  text?: string;
+  /** B8: internal copy addresses (from `internal_copy_options`). */
+  copy_to?: string[];
+}
 
 export interface SendResult {
   sent: boolean;
@@ -257,6 +295,10 @@ export interface SendResult {
   expires_at?: string | null;
   /** «Enviar resultado» when «Aceptado» and the ficha was not sent yet: its link went with it. */
   ficha_link_sent_at?: string | null;
+  /** The office edited the message before sending (B6). */
+  edited?: boolean;
+  /** B8: where the internal copy went. */
+  copy_sent_to?: string[];
 }
 
 export interface Credential { email: string; password: string | null; name: string }
@@ -268,6 +310,8 @@ export interface EnrollResult {
   student_id?: string;
   credentials?: Credential[];
   unlinked?: { email: string; name: string; reason: string }[];
+  /** B8: where the «Nuevo inscrito» internal copy went. */
+  copy_sent_to?: string[];
 }
 
 export interface ProspectInput {
@@ -325,8 +369,9 @@ export const casesApi = {
   move: (id: number, data: { stage: string; note?: string }) => api.post<CaseDetail>(`${base}/${id}/move/`, data),
   close: (id: number, data: { outcome: string; reason: string }) => api.post<CaseDetail>(`${base}/${id}/close/`, data),
   reopen: (id: number, data: { note: string; stage?: string }) => api.post<CaseDetail>(`${base}/${id}/reopen/`, data),
-  action: (id: number, action: CaseAction, data: { channel?: 'email' | 'whatsapp' | null }) =>
+  action: (id: number, action: CaseAction, data: SendInput) =>
     api.post<SendResult>(`${base}/${id}/actions/${action}/`, data),
+  draft: (id: number, action: CaseAction) => api.get<CaseDraft>(`${base}/${id}/actions/${action}/`),
   addDiscount: (id: number, data: DiscountInput) => api.post<CaseDiscount>(`${base}/${id}/discounts/`, data),
   updateDiscount: (id: number, item: number, data: Partial<DiscountInput>) =>
     api.patch<CaseDiscount>(`${base}/${id}/discounts/${item}/`, data),
@@ -335,7 +380,7 @@ export const casesApi = {
   addPayment: (id: number, data: PaymentInput) => api.post<CasePayment>(`${base}/${id}/payments/`, data),
   voidPayment: (id: number, item: number, reason: string) =>
     api.delete(`${base}/${id}/payments/${item}/`, { data: { reason } }),
-  enroll: (id: number, data: { student_id?: string; grade?: string; group?: string; override_documents?: boolean; override_reason?: string }) =>
+  enroll: (id: number, data: { student_id?: string; grade?: string; group?: string; override_documents?: boolean; override_reason?: string; copy_to?: string[] }) =>
     api.post<EnrollResult>(`${base}/${id}/enroll/`, data),
   templates: () => api.get<CaseTemplates>(`${base}/templates/`),
   saveTemplates: (data: Record<string, string>) => api.patch<CaseTemplates>(`${base}/templates/`, data),
@@ -422,6 +467,18 @@ export function useEnroll(id: number) {
       storeCase(qc, data.case);
       void invalidateStudents(qc);
     },
+  });
+}
+
+/** B6: the message of `action` for this case, before it goes out (never cached). */
+export function useCaseDraft(id: number, action: CaseAction, enabled = true) {
+  return useQuery({
+    queryKey: caseKeys.draft(id, action),
+    queryFn: async () => (await casesApi.draft(id, action)).data,
+    enabled,
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
   });
 }
 

@@ -314,8 +314,23 @@ class CaseReopenView(CaseMoveView):
 
 # ── actions ───────────────────────────────────────────────────────────────
 class CaseActionView(APIView):
+    """GET: this family's message before it goes out (owner points B6: the
+    office may edit it; the link is made when it is sent), with no side
+    effect. POST: send it (``channel``, the edited ``text``, and for the
+    «Aceptado» result the internal ``copy_to`` addresses)."""
+
     admin_area = AREA
     permission_classes = [IsAdmin]
+
+    def get(self, request, pk, action):
+        if action not in process_messages.DRAFTS:
+            raise Http404("Acción desconocida.")
+        lead = get_object_or_404(PreRegistration, pk=pk)
+        try:
+            draft = process_messages.draft_for(action, lead)
+        except process.CaseConflict as exc:
+            return conflict(exc)
+        return Response(draft.as_dict())
 
     def post(self, request, pk, action):
         fn = process_messages.ACTIONS.get(action)
@@ -323,7 +338,12 @@ class CaseActionView(APIView):
             raise Http404("Acción desconocida.")
         ser = ActionSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
-        kwargs = {"channel": ser.validated_data.get("channel") or None}
+        d = ser.validated_data
+        kwargs = {
+            "channel": d.get("channel") or None,
+            "text": d.get("text") or None,
+            "copy_to": d.get("copy_to") or [],
+        }
         lead = get_object_or_404(PreRegistration, pk=pk)
         try:
             out = fn(lead, request.user, **kwargs)
@@ -469,6 +489,8 @@ class CaseEnrollView(APIView):
         ser = EnrollSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         d = ser.validated_data
+        # B8: checked before enrolling, so a wrong address never half-enrols.
+        copies = process_messages.clean_copy_to(d.get("copy_to"))
         try:
             result = process.enroll_case(
                 pk,
@@ -490,7 +512,18 @@ class CaseEnrollView(APIView):
             return conflict(exc)
         except ConvertError as exc:
             return Response(exc.body, status=exc.status_code)
-        body = {"already": result.already, "case": case_detail(load_case(pk), user=request.user)}
+        copy_sent_to: list[str] = []
+        if copies and not result.already:
+            lead = load_case(pk)
+            student = getattr(result.convert, "student", None) if result.convert else None
+            copy_sent_to = process_messages.send_internal_notice(
+                lead, copies, kind="inscrito", actor=request.user, student=student
+            )
+        body = {
+            "already": result.already,
+            "case": case_detail(load_case(pk), user=request.user),
+            "copy_sent_to": copy_sent_to,
+        }
         if result.convert is not None:
             # ``already`` here: the student existed (converted earlier in the pipeline).
             body.update(result.convert.as_dict())

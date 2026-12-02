@@ -67,23 +67,23 @@ def test_reminder_waits_for_the_ficha(admin, channel):
     _assert_untouched(reg, before)
 
 
-def test_documents_link_waits_for_the_ficha(admin):
+def test_expediente_documents_link_waits_for_the_ficha(admin):
+    """B9 «Enviar liga para subir documentos» (the Expediente action, which
+    replaced the old documents-link and request-docs endpoints): a draft is
+    refused with the reason, preview and send alike, and the family's ficha
+    link keeps working."""
+    from apps.admissions.process_fixtures import make_lead
+
+    lead = make_lead(parent_email="tutora@ejemplo.test")
     reg = _reg()
+    reg.pre_registration = lead
+    reg.save(update_fields=["pre_registration"])
     before = reg.invite_token_hash
     mail.outbox.clear()
-    resp = admin.post(reverse("register-docs-link", args=[reg.pk]), {}, format="json")
-    assert resp.status_code == 409, resp.data
-    assert resp.data["code"] == "ficha_pending"
-    _assert_untouched(reg, before)
-
-
-def test_pipeline_request_docs_waits_for_the_ficha(admin):
-    reg = _reg()
-    before = reg.invite_token_hash
-    mail.outbox.clear()
-    resp = admin.post(reverse("register-request-docs", args=[reg.pk]), {}, format="json")
-    assert resp.status_code == 409, resp.data
-    assert resp.data["code"] == "ficha_pending"
+    url = reverse("case-action", args=[lead.pk, "send-documents-link"])
+    for resp in (admin.get(url), admin.post(url, {"channel": "email"}, format="json")):
+        assert resp.status_code == 409, resp.data
+        assert resp.data["code"] == "ficha_pending"
     _assert_untouched(reg, before)
 
 

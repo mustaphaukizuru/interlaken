@@ -44,7 +44,8 @@ def test_request_docs_uses_editable_template(admin_client, reg, settings):
     assert bad.status_code == 400
     ok = admin_client.patch(reverse('admissions-templates'), {'missing_docs': 'Estimado {parent_name}, falta:\n{missing_list}\nSuba en {upload_url}'}, format='json')
     assert ok.status_code == 200 and SiteSettings.load().tpl_missing_docs.startswith('Estimado')
-    r = admin_client.post(reverse('register-request-docs', args=[reg.pk]), {}, format='json')
+    # The checklist's «Recordatorio de faltantes» (the old request-docs endpoint is gone).
+    r = admin_client.post(reverse('register-checklist-reminder', args=[reg.pk]), {'channel': 'email'}, format='json')
     assert r.status_code == 200 and r.data['sent_to'] == 'maria@test.mx'
     body = mail.outbox[-1].body
     assert body.startswith('Estimado María López') and '• CURP del alumno' in body

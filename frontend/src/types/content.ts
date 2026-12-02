@@ -34,5 +34,7 @@ export interface SiteSettings {
   cafeteria_shows_allergies?: boolean;
   /** Ajustes «Solicitudes de factura» (admin only, never public): who receives each request. */
   billing_emails?: string[];
+  /** Owner points B8: «Avisos de nuevos inscritos» per section (admin only). */
+  enrolled_notice_emails?: Partial<Record<'preescolar' | 'primaria' | 'secundaria' | 'direccion', string[]>>;
   updated_at?: string;
 }

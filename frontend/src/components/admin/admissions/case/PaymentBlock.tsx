@@ -12,6 +12,7 @@ import {
   casesApi, useCaseSideWrite, type CaseDetail, type CasePayment, type PaymentInput, type PaymentMethod,
 } from '@/hooks/queries/cases';
 import { ErrorSummary, SelectField, TextareaField, errorsFrom } from './formKit';
+import { PaymentDeadlineChip } from './CaseHeaderFacts';
 
 export const METHOD_OPTIONS: { value: PaymentMethod; label: string }[] = [
   { value: 'transferencia', label: 'Transferencia' },
@@ -53,6 +54,7 @@ export function PaymentBlock({ detail }: { detail: CaseDetail }) {
           )}
         </div>
         <p className="text-xs text-muted">Solo registro: la plataforma no cobra la inscripción.</p>
+        {detail.payment_deadline && <PaymentDeadlineChip deadline={detail.payment_deadline} />}
         {detail.inscrito.payments.length === 0 ? (
           <p className="rounded-md border border-dashed border-line px-3 py-4 text-sm text-subtle">Sin pagos registrados.</p>
         ) : (

@@ -10,7 +10,7 @@ import { ErrorSummary, SelectField, TextareaField, errorsFrom } from './formKit'
 import { GateList, gradeOptionsWith } from './caseBits';
 
 const LABELS: Record<string, string> = {
-  student_id: 'Matrícula', grade: 'Grado', group: 'Grupo', override_reason: 'Motivo de la dispensa',
+  student_id: 'Matrícula', grade: 'Grado', group: 'Grupo', override_reason: 'Motivo de la dispensa', copy_to: 'Enviar copia a',
 };
 
 /**
@@ -28,6 +28,7 @@ export function EnrollDialog({ open, onClose, detail, isAdmin }: { open: boolean
         <div className="space-y-4">
           <p className="text-sm text-muted" role="status">
             {result.already ? 'El alumno ya existía; el expediente quedó inscrito.' : 'Se crearon el alumno y las cuentas de la familia.'}
+            {result.copy_sent_to?.length ? ` Aviso interno enviado a ${result.copy_sent_to.join(', ')}.` : ''}
           </p>
           <CredentialsSummary result={result} phone={detail.parent_phone} />
           <div className="flex justify-end"><Button onClick={close}>Listo</Button></div>
@@ -49,6 +50,9 @@ function EnrollForm({ detail, isAdmin, onCancel, onDone }: {
   const [reason, setReason] = useState('');
   const [errors, setErrors] = useState<FieldErrorMap>({});
   const [gates, setGates] = useState<GateItem[] | null>(null);
+  // B8: «Enviar copia a», the level's addresses and «Dirección» pre-ticked.
+  const copyOptions = detail.internal_copy_options ?? [];
+  const [copyTo, setCopyTo] = useState<string[]>(() => copyOptions.filter((o) => o.preselected).map((o) => o.email));
   const enroll = useEnroll(detail.id);
   const items = gates ?? detail.inscrito.gates.items;
   const docsMissing = items.some((g) => g.key === 'documents' && !g.ok);
@@ -62,6 +66,7 @@ function EnrollForm({ detail, isAdmin, onCancel, onDone }: {
       grade: grade !== detail.grade_applying ? grade : undefined,
       group: group.trim() || undefined,
       ...(override ? { override_documents: true, override_reason: reason.trim() } : {}),
+      ...(copyTo.length ? { copy_to: copyTo } : {}),
     }, {
       onSuccess: (r) => {
         if (r.unlinked?.length) toast.success('Inscrito. Revise los tutores sin vincular.');
@@ -106,6 +111,27 @@ function EnrollForm({ detail, isAdmin, onCancel, onDone }: {
               placeholder="Entrega el certificado de primaria en agosto." />
           )}
         </div>
+      )}
+      {copyOptions.length > 0 && (
+        <fieldset className="space-y-1.5 rounded-md border border-line p-3">
+          <legend className="px-1 text-sm font-semibold text-ink">Enviar copia a (aviso interno)</legend>
+          <p className="text-xs text-subtle">«Nuevo inscrito» con el alumno, el grado, el ciclo y la matrícula. Nunca lleva ligas, contraseñas ni datos de contacto de la familia.</p>
+          <ul className="grid gap-1 sm:grid-cols-2">
+            {copyOptions.map((o) => (
+              <li key={o.email}>
+                <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm text-ink">
+                  <input type="checkbox" className="h-4 w-4 rounded-sm border-line text-purple focus:ring-purple/40"
+                    checked={copyTo.includes(o.email)}
+                    onChange={(e) => setCopyTo((c) => (e.target.checked ? [...c, o.email] : c.filter((x) => x !== o.email)))} />
+                  <span className="min-w-0 break-all">
+                    {o.email}
+                    <span className="block text-xs text-subtle">{o.group_label}</span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
       )}
       <ErrorSummary errors={errors} labels={LABELS} />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

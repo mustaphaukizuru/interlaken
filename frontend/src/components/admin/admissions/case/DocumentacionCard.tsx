@@ -128,7 +128,20 @@ export function DocumentacionCard({ detail, state, open, onToggle, onSend, isAdm
         </div>
       )}
 
-      {ficha ? <DocumentChecklist registrationId={ficha.id} columns={2} /> : null}
+      {ficha ? (
+        <DocumentChecklist registrationId={ficha.id} columns={2}
+          onSendLink={detail.stage !== 'cerrado' ? () => onSend('send-documents-link') : undefined} />
+      ) : openCase && (
+        // B9: no ficha yet, so no documents page: the ficha link comes first.
+        <div className="flex flex-wrap items-center gap-3 rounded-md bg-cream/40 px-3.5 py-3">
+          <Button type="button" size="sm" variant="secondary" disabled aria-describedby="docs-link-reason">
+            Enviar liga para subir documentos
+          </Button>
+          <p id="docs-link-reason" className="min-w-0 flex-1 text-xs text-muted">
+            Primero envíe la liga de la ficha: al terminarla, la familia pasa a subir sus documentos.
+          </p>
+        </div>
+      )}
 
       <PaymentBlock detail={detail} />
 

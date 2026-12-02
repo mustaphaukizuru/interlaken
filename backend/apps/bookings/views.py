@@ -22,6 +22,7 @@ from apps.core.exporting import AdminExportMixin
 from apps.core.filtersets import parse_bool_param
 from apps.core.importing import ImportTemplateView, ImportView
 from apps.core.listing import AdminListMixin
+from apps.core.names import name_case
 from apps.core.permissions import IsAdmin
 from apps.core.plurals import count as plural
 from apps.core.ratelimit import ratelimit
@@ -438,7 +439,7 @@ class AdminBookingRescheduleView(APIView):
         content = EmailContent(
             category='Visitas', tone='warning',
             title='Su visita fue reprogramada',
-            intro=(f'Estimado/a {booking.parent_name}: su visita quedó reprogramada para el '
+            intro=(f'Estimado/a {name_case(booking.parent_name)}: su visita quedó reprogramada para el '
                    f'{long_date(slot.date)} a las {slot.start_time:%H:%M}.'),
             details=[('Nuevo horario', f'{long_date(slot.date)}, {slot.start_time:%H:%M} a {slot.end_time:%H:%M}'),
                      ('Horario anterior', f'{long_date(old.date)}, {old.start_time:%H:%M}'),

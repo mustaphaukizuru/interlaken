@@ -77,11 +77,14 @@ def test_templates_endpoint(admin_client):
     got = admin_client.get(url).data
     assert set(got["templates"]) == set(process_messages.DEFAULTS)
     assert "{liga}" in got["placeholders"]["costs"] and got["customized"] == []
-    # «Aceptado» carries the ficha link: its data and the hint say so.
-    assert {"{liga}", "{vence}"} <= set(got["placeholders"]["exam_result_accepted"])
+    # «Aceptado» carries the documents link (B7): its data and the hint say so.
+    assert {"{liga}", "{fecha_limite}"} <= set(got["placeholders"]["exam_result_accepted"])
     assert "{liga}" in got["defaults"]["exam_result_accepted"]
-    assert "{vence}" in got["defaults"]["exam_result_accepted"]
+    assert "para asegurar su lugar" in got["defaults"]["exam_result_accepted"]
+    assert "respetar la promoción asignada" in got["defaults"]["exam_result_accepted_beca"]
+    assert "Si tiene dudas" not in got["defaults"]["exam_result_accepted"]
     assert "Enviar resultado" in got["hints"]["exam_result_accepted"]
+    assert "{faltantes}" in got["placeholders"]["documents_link"]
     assert "decide inscribirse" in got["hints"]["ficha_link"]
     bad = admin_client.patch(url, {"costs": "Hola {nombre}", "inventada": "x"}, format="json")
     assert bad.status_code == 400 and set(bad.data) == {"costs", "inventada"}
@@ -130,7 +133,13 @@ def test_send_costs_by_email_attaches_the_level_pdf(admin_client):
     row = AuditLog.objects.filter(
         object_type="admissions.preregistration", object_id=str(lead.pk)
     ).latest("pk")
-    assert row.changes == {"sent": "costs", "channel": "email", "email_sent": True}
+    assert row.changes == {
+        "sent": "costs",
+        "channel": "email",
+        "email_sent": True,
+        # B6: the history keeps what was sent, the link masked.
+        "text": "Hola Marta Ejemplo: Primaria [liga personal]",
+    }
 
 
 def test_send_costs_without_email_is_a_whatsapp_text(admin_client):
@@ -392,17 +401,20 @@ def test_edited_accepted_template_without_link_still_gets_it(admin_client):
     r = admin_client.post(action(lead, "send-exam-result"), {"channel": "whatsapp"}, format="json")
     text = r.data["whatsapp_text"]
     assert text.startswith("Hola Marta Ejemplo, Lucía Prueba Ejemplo fue aceptado/a.")
-    assert text.rstrip().endswith(")."), text
+    # No ficha yet (rare in the new order): the ficha link line is added.
+    assert text.rstrip().endswith("podrá subir la documentación."), text
     assert f"enlace personal: {r.data['link']} (vence el " in text
 
 
 def test_accepted_result_without_a_possible_link_is_the_result_alone(admin_client):
-    lead = admitted(make_lead())
+    lead = admitted(make_lead(), documents_waived=True, documents_waived_reason="En papel")
     make_registration(lead, status=Registration.Status.SUBMITTED)  # the ficha was already sent
     r = admin_client.post(action(lead, "send-exam-result"), {"channel": "whatsapp"}, format="json")
     assert r.status_code == 200
     assert r.data["link"] == "" and "fue aceptado/a" in r.data["whatsapp_text"]
     assert "{liga}" not in r.data["whatsapp_text"] and "enlace" not in r.data["whatsapp_text"]
+    # The payment reminder stays (B7).
+    assert "durante los próximos 15 días para asegurar su lugar." in r.data["whatsapp_text"]
     lead.refresh_from_db()
     assert lead.exam_result_sent_at and lead.ficha_link_sent_at is None
 

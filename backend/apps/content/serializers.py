@@ -38,7 +38,7 @@ class AdminSiteSettingsSerializer(serializers.ModelSerializer):
             'facebook_url', 'instagram_url', 'youtube_url', 'menu', 'chrome', 'sep_incorporations', 'school_year',
             'admissions_public_start', 'admissions_next_from_month', 'pricing_years', 'families_upload_photos',
             # Admin only (never in SiteSettingsSerializer): internal mailboxes.
-            'cafeteria_shows_allergies', 'billing_emails', 'updated_at',
+            'cafeteria_shows_allergies', 'billing_emails', 'enrolled_notice_emails', 'updated_at',
         ]
         # The price years change only through «Costos y precios» (audited, per group).
         read_only_fields = ['pricing_years', 'updated_at']
@@ -59,6 +59,14 @@ class AdminSiteSettingsSerializer(serializers.ModelSerializer):
 
         try:
             return clean_recipients(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+
+    def validate_enrolled_notice_emails(self, value):
+        from apps.admissions.process_messages import clean_notice_settings
+
+        try:
+            return clean_notice_settings(value)
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from None
 

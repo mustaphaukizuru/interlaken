@@ -5,9 +5,10 @@ One Letter page per level (Preescolar includes Maternal, Primaria,
 Secundaria), with the same hand-rolled engine as receipts
 (``apps.core.pdf_document``; no PDF library may be added):
 
-* Inscripción nuevo ingreso = cuota + gastos administrativos (``EnrollmentFee``),
+* inscripción de nuevo ingreso, gastos administrativos and their total, each on
+  its own line (``EnrollmentFee``; owner points B10),
 * colegiatura mensual of every ``TuitionCost`` row of the level,
-* Bono «Sigue con nosotros» = reinscripción + gastos administrativos,
+* Bono «Sigue con nosotros»: reinscripción, gastos administrativos and total,
 * seguros y credenciales, total of the mandatory ``FixedConcept`` rows,
 * the documents the level asks for (the Fase 4 list, ``required_docs``, through
   ``process.required_documents``; the block is left out without it),
@@ -45,7 +46,7 @@ LEVELS: dict[str, tuple[str, tuple[str, ...], str]] = {
     "secundaria": ("Secundaria", ("secundaria",), "secundaria"),
 }
 ALL = "todos"
-CACHE_KEY = "admissions.cuotas-pdf.v2:{}"  # v2: the school cycle on every page
+CACHE_KEY = "admissions.cuotas-pdf.v3:{}"  # v3: inscripción and gastos on their own lines
 CACHE_TTL = 120  # seconds: a price edit shows within two minutes
 
 
@@ -153,17 +154,16 @@ def level_document(level: str) -> Document:
     summary: list[tuple[str, str]] = []
     new = f["new"]
     if new:
-        rows.append(
-            Row(
-                [
-                    "Inscripción nuevo ingreso",
-                    f"Cuota {_money(new.cuota)} + gastos administrativos "
-                    f"{_money(new.gastos_administrativos)}{older('fees')}",
-                    _money(f["new_total"]),
-                ]
-            )
-        )
-        summary.append(("Inscripción nuevo ingreso", _money(f["new_total"])))
+        # Owner points B10: each concept on its own line, then the total.
+        rows += [
+            Row(["Inscripción de nuevo ingreso", f"Cuota de inscripción{older('fees')}",
+                 _money(new.cuota)]),
+            Row(["Gastos administrativos", f"Nuevo ingreso{older('fees')}",
+                 _money(new.gastos_administrativos)]),
+            Row(["Total de inscripción", "Inscripción de nuevo ingreso + gastos administrativos",
+                 _money(f["new_total"])]),
+        ]
+        summary.append(("Total de inscripción", _money(f["new_total"])))
     for t in f["tuitions"]:
         if t.inscripcion is None and level == "preescolar" and _matches(t.section, ("maternal",)):
             rows.append(Row(["Inscripción Maternal", t.section, "Sin costo"]))
@@ -183,16 +183,15 @@ def level_document(level: str) -> Document:
         summary.append(("Colegiatura mensual", value))
     again = f["again"]
     if again:
-        rows.append(
-            Row(
-                [
-                    "Bono «Sigue con nosotros»",
-                    f"Reinscripción {_money(again.cuota)} + gastos administrativos "
-                    f"{_money(again.gastos_administrativos)}{older('fees')}",
-                    _money(f["again_total"]),
-                ]
-            )
-        )
+        # The bono «Sigue con nosotros» uses the same two concepts (Q5).
+        rows += [
+            Row(["Reinscripción", f"Bono «Sigue con nosotros»{older('fees')}",
+                 _money(again.cuota)]),
+            Row(["Gastos administrativos", f"Bono «Sigue con nosotros»{older('fees')}",
+                 _money(again.gastos_administrativos)]),
+            Row(["Total del bono", "Reinscripción + gastos administrativos",
+                 _money(f["again_total"])]),
+        ]
     if f["insurance"]:
         names = ", ".join(c.name for c in f["insurance"])
         rows.append(

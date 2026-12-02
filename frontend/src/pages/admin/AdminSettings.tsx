@@ -6,6 +6,7 @@ import { SchoolCycleCard } from '@/components/admin/SchoolCycleCard';
 import { CredentialPhotosCard } from '@/components/admin/CredentialPhotosCard';
 import { CafeteriaAllergiesCard } from '@/components/admin/CafeteriaAllergiesCard';
 import { BillingEmailsCard } from '@/components/admin/BillingEmailsCard';
+import { EnrolledNoticeEmailsCard } from '@/components/admin/EnrolledNoticeEmailsCard';
 import toast from 'react-hot-toast';
 import {
   Save, Phone, Mail, MapPin, MessageCircle,
@@ -390,6 +391,8 @@ export default function AdminSettings() {
             <BillingEmailsCard value={data?.billing_emails} loaded={loaded} />
 
             <AdmissionTemplatesCard />
+
+            <EnrolledNoticeEmailsCard value={data?.enrolled_notice_emails} loaded={loaded} />
 
             <Suspense fallback={<Card title="Mensajes del expediente"><div className="skeleton h-48 rounded-md" role="status" aria-label="Cargando mensajes" /></Card>}>
               <CaseTemplatesCard />

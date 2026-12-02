@@ -52,10 +52,17 @@ def test_reject_with_note_emails_family_and_syncs_is_verified(api_client):
 
 def test_documents_link_issues_invite_and_lists_missing(api_client):
     # Documents are asked for once the ficha is sent (a draft gets 409: test_docs_after_ficha).
+    # B9: the Expediente's «Enviar liga para subir documentos».
+    from apps.admissions.process_fixtures import make_lead
+
     reg = _reg(status=Registration.Status.SUBMITTED)
+    lead = make_lead(parent_email=reg.parent1_email)
+    reg.pre_registration = lead
+    reg.save(update_fields=['pre_registration'])
     api_client.force_authenticate(AdminFactory())
     mail.outbox.clear()
-    resp = api_client.post(reverse('register-docs-link', args=[reg.id]), {}, format='json')
-    assert resp.status_code == 200
-    assert '/inscripcion/documentos?rid=' in resp.data['url'] and 'Acta de nacimiento' in resp.data['missing']
-    assert mail.outbox[-1].to == [reg.parent1_email] and resp.data['url'] in mail.outbox[-1].body
+    resp = api_client.post(reverse('case-action', args=[lead.pk, 'send-documents-link']), {}, format='json')
+    assert resp.status_code == 200, resp.data
+    assert f'/inscripcion/documentos?rid={reg.id}&token=' in resp.data['link']
+    assert 'Acta de nacimiento' in resp.data['whatsapp_text']
+    assert mail.outbox[-1].to == [lead.parent_email] and resp.data['link'] in mail.outbox[-1].body

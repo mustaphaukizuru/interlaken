@@ -400,7 +400,6 @@ export interface ConvertResult {
 export const admissionsApi = {
   /** Admissions pipeline (BACKLOG P4-1). */
   pipeline: () => api.get<{ columns: { status: string; label: string; cards: PipelineCard[] }[]; templates: { missing_docs: string }; bounded?: boolean; complete_window_days?: number | null }>('/admissions/admin/pipeline/'),
-  requestDocs: (id: number) => api.post<{ sent_to: string; missing: string[]; text: string }>(`/admissions/admin/register/${id}/request-docs/`, {}),
   convert: (id: number, data: { student_id?: string; grade?: string; group?: string }) => api.post<ConvertResult>(`/admissions/admin/register/${id}/convert/`, data),
   getTemplates: () => api.get<{ missing_docs: string; default_missing_docs: string; placeholders: string[] }>('/admissions/admin/templates/'),
   updateTemplates: (data: { missing_docs: string }) => api.patch<{ missing_docs: string }>('/admissions/admin/templates/', data),
@@ -472,9 +471,6 @@ export const admissionsAdminApi = {
   /** Approve / reject with a note (P1-G4). */
   reviewDocument: (docId: number, status: 'approved' | 'rejected' | 'pending', note = '') =>
     api.patch(`/admissions/documents/${docId}/verify/`, { status, review_note: note }),
-  /** Issue and email a fresh single-use documents link. */
-  sendDocumentsLink: (registrationId: number) =>
-    api.post<{ url: string; missing: string[] }>(`/admissions/register/${registrationId}/documents-link/`, {}),
 
   /** Download an uploaded document as a blob (prod serves no /media/, so this
    *  authenticated endpoint carries the JWT and streams the file). */

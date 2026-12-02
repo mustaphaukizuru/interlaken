@@ -71,12 +71,16 @@ def test_documents_show_the_figures_and_contact():
     lines = "\n".join(cuotas_pdf.level_document("preescolar").text_lines())
     for text in (
         "Cuotas Preescolar",
-        "Inscripción nuevo ingreso",
-        "$6,000.00",
+        # Owner points B10: each concept on its own line, then the total.
+        "Inscripción de nuevo ingreso  Cuota de inscripción  $5,000.00",
+        "Gastos administrativos  Nuevo ingreso  $1,000.00",
+        "Total de inscripción  Inscripción de nuevo ingreso + gastos administrativos  $6,000.00",
         "$3,111.00",
         "$4,222.00",
-        "Bono «Sigue con nosotros»",
-        "$4,800.00",
+        # Q5: the bono «Sigue con nosotros» is split the same way.
+        "Reinscripción  Bono «Sigue con nosotros»  $4,000.00",
+        "Gastos administrativos  Bono «Sigue con nosotros»  $800.00",
+        "Total del bono  Reinscripción + gastos administrativos  $4,800.00",
         "Seguros y credenciales",
         "$350.00",
         "Teléfono: (55) 0000-1111",
@@ -193,7 +197,9 @@ def test_groups_still_on_an_older_cycle_are_marked():
     assert "Ciclo escolar 2090–2091" in text
     assert "11 mensualidades, agosto a junio · precio del ciclo 2089–2090" in text
     assert "Pago anual: Seguro uno, Seguro dos · precio del ciclo 2089–2090" in text
-    assert "gastos administrativos $1,100.00  $7,200.00" in text   # fees are current
+    # The fees are current: no older-cycle mark on their lines.
+    assert "Gastos administrativos  Nuevo ingreso  $1,100.00" in text
+    assert "Total de inscripción  Inscripción de nuevo ingreso + gastos administrativos  $7,200.00" in text
     assert ("Los importes marcados son del ciclo 2089–2090: el colegio aún no publica los "
             "del ciclo 2090–2091.") in text
     # The amounts themselves never change.
