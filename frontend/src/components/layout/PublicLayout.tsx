@@ -32,6 +32,7 @@ const HIDE_STICKY_CTA = [
   '/agendar-visita',
   '/pre-registro',
   '/login',
+  '/confirmar-correo',
 ];
 
 /** Menú confirmado por el cliente (2026-07): 4 grupos + Contacto + CTAs.
