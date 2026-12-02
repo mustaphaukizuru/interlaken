@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, History, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ChevronDown, History, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Card } from '@/components/ui/Card';
@@ -15,52 +15,14 @@ import { parseSort, serializeSort, type SortState } from '@/components/ui/Sortab
 import { useUrlFilters, useUrlPage } from '@/hooks/useUrlFilters';
 import { useAuditExport, useAuditList, type AuditListParams } from '@/hooks/queries/audit';
 import { auditObjectLink, splitChanges } from '@/lib/auditDiff';
-import { ACTION_LABEL, ACTION_VARIANT, actionLabel, actorLabel } from '@/components/admin/auditLabels';
+import {
+  ACTION_LABEL, ACTION_VARIANT, OBJECT_TYPE_OPTIONS, actionLabel, actorLabel, auditValueText, changesSummary,
+  contextLabel, fieldLabel, objectRef, objectTypeLabel,
+} from '@/components/admin/auditLabels';
 import type { AuditLogEntry } from '@/types';
 import { plural } from '@/lib/plural';
 
 const ACTION_OPTIONS = Object.entries(ACTION_LABEL).map(([value, label]) => ({ value, label }));
-
-/** Spanish names for the keys the server writes most often (QA 2026-11-24:
- *  the roster sync summary read «errors: 0 · linked: 0 · skipped: 42»). An
- *  unknown key is shown as written, with underscores as spaces. */
-const CHANGE_KEY_LABEL: Record<string, string> = {
-  errors: 'errores', linked: 'vinculados', created: 'creados', renamed: 'renombrados',
-  skipped: 'omitidos', updated: 'actualizados', unchanged: 'sin cambios', absorbed: 'absorbidos',
-  replayed: 'reaplicados', conflicts: 'conflictos', stale_links: 'vínculos caducos', pending: 'pendientes',
-  credited: 'acreditados', failed: 'fallidos', pushed: 'cargados', waiting: 'en espera',
-  first_name: 'nombre', last_name: 'apellidos', email: 'correo', role: 'rol', is_active: 'activo',
-  balance: 'saldo', amount: 'monto', grade: 'grado', group: 'grupo', status: 'estado',
-  student_id: 'matrícula', loyverse_id: 'Loyverse', puesto: 'puesto', tipo: 'tipo', via: 'vía',
-  staff_areas: 'áreas', staff_title: 'puesto', is_staff: 'consola', is_superuser: 'superusuario',
-};
-const changeKey = (key: string) => CHANGE_KEY_LABEL[key] ?? key.replace(/_/g, ' ');
-const changeValue = (v: unknown): string => {
-  if (v === null || v === undefined || v === '') return '—';
-  if (typeof v === 'boolean') return v ? 'sí' : 'no';
-  if (Array.isArray(v)) return v.length ? v.map(changeValue).join(', ') : '—';
-  if (typeof v === 'object') return plural(Object.keys(v as object).length, 'dato', 'datos');
-  return String(v);
-};
-
-/** Human summary of one audit row's `changes` payload (reason first). */
-function changesSummary(entry: AuditLogEntry): string {
-  const { changes } = entry;
-  if (!changes || typeof changes !== 'object') return '—';
-  const parts: string[] = [];
-  if (typeof changes.reason === 'string' && changes.reason) {
-    parts.push(`Motivo: ${changes.reason}`);
-  }
-  for (const [key, value] of Object.entries(changes)) {
-    if (key === 'reason') continue;
-    if (Array.isArray(value) && value.length === 2) {
-      parts.push(`${changeKey(key)}: ${changeValue(value[0])} → ${changeValue(value[1])}`);
-    } else {
-      parts.push(`${changeKey(key)}: ${changeValue(value)}`);
-    }
-  }
-  return parts.length ? parts.join(' · ') : '—';
-}
 
 /**
  * /admin/auditoria — read-only viewer over the append-only AuditLog
@@ -74,33 +36,80 @@ const COLUMNS: Column<AuditLogEntry>[] = [
     cell: (e) => format(new Date(e.created_at), 'd MMM yyyy, HH:mm', { locale: es }),
   },
   {
-    id: 'actor', header: 'Actor', sortKey: 'actor', minWidth: 140, className: 'text-muted',
+    // C6: automated rows («system», «system:<job>») read «Sistema».
+    id: 'actor', header: 'Usuario', sortKey: 'actor', minWidth: 140, className: 'text-muted',
     cell: (e) => <span className="block max-w-[180px] truncate" title={actorLabel(e.actor_label)}>{actorLabel(e.actor_label)}</span>,
   },
   {
     id: 'action', header: 'Acción', sortKey: 'action', minWidth: 140,
-    cell: (e) => (
-      <div className="flex flex-wrap items-center gap-1">
-        <Badge variant={ACTION_VARIANT[e.action] ?? 'neutral'}>
-          {actionLabel(e.action, e.action_display)}
-        </Badge>
-        {e.context && <span className="text-xs text-subtle">{e.context}</span>}
-      </div>
-    ),
+    cell: (e) => {
+      const where = contextLabel(e.context);
+      return (
+        <div className="flex flex-wrap items-center gap-1">
+          <Badge variant={ACTION_VARIANT[e.action] ?? 'neutral'}>
+            {actionLabel(e.action, e.action_display)}
+          </Badge>
+          {where && <span className="text-xs text-subtle">{where}</span>}
+        </div>
+      );
+    },
   },
   {
-    id: 'context', header: 'Contexto', sortKey: 'context', minWidth: 140, defaultHidden: true, className: 'text-xs text-subtle',
+    id: 'context', header: 'Contexto técnico', sortKey: 'context', minWidth: 140, defaultHidden: true, className: 'font-mono text-xs text-subtle',
     cell: (e) => e.context || '—',
   },
   {
-    id: 'object', header: 'Objeto', sortKey: 'object', minWidth: 120, className: 'text-muted whitespace-nowrap text-xs font-mono',
-    cell: (e) => `${e.object_type}#${e.object_id}`,
+    // «Movimiento de cafetería #123», not «cafeteria.cafeteriatransaction#123».
+    id: 'object', header: 'Registro', sortKey: 'object', minWidth: 160, className: 'text-ink',
+    cell: (e) => <span className="block max-w-[220px] truncate" title={objectRef(e.object_type, e.object_id)}>{objectRef(e.object_type, e.object_id)}</span>,
   },
   {
     id: 'detail', header: 'Detalle', minWidth: 200, className: 'text-muted',
-    cell: (e) => <span className="block max-w-md truncate" title={changesSummary(e)}>{changesSummary(e)}</span>,
+    cell: (e) => <span className="block max-w-md truncate" title={changesSummary(e.changes)}>{changesSummary(e.changes)}</span>,
   },
 ];
+
+/** The technical filters (context, record type, id) stay one click away, not in the first row. */
+function MoreFilters({ objectType }: { objectType: string }) {
+  const { get, set } = useUrlFilters();
+  const panelId = useId();
+  const active = ['contexto', 'objeto', 'id'].filter((k) => get(k)).length;
+  const [open, setOpen] = useState(active > 0);
+  // A type not in the short list (e.g. from «Historial de este objeto») stays selectable.
+  const typeOptions = objectType && !OBJECT_TYPE_OPTIONS.some((o) => o.value === objectType)
+    ? [...OBJECT_TYPE_OPTIONS, { value: objectType, label: objectTypeLabel(objectType) }]
+    : OBJECT_TYPE_OPTIONS;
+  return (
+    <>
+      <button
+        type="button"
+        className="btn-outline min-h-[44px] text-sm"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <SlidersHorizontal size={15} aria-hidden="true" />
+        Más filtros{active ? ` (${active})` : ''}
+        <ChevronDown size={15} aria-hidden="true" className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div id={panelId} className="grid w-full basis-full gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8rem]">
+          <SearchInput paramKey="contexto" placeholder="Contexto técnico (p. ej. cafeteria.adjust)…" label="Filtrar por contexto" />
+          <select
+            className="input-field"
+            aria-label="Filtrar por tipo de registro"
+            value={objectType}
+            onChange={(e) => set({ objeto: e.target.value || null, page: null })}
+          >
+            <option value="">Todos los tipos de registro</option>
+            {typeOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          <SearchInput paramKey="id" placeholder="Número" label="Filtrar por número de registro" />
+        </div>
+      )}
+    </>
+  );
+}
 
 export default function AdminAudit() {
   const { get, set } = useUrlFilters();
@@ -137,8 +146,8 @@ export default function AdminAudit() {
   const anyFilter = !!(actor || action || from || to || context || objectType || objectId);
   const extraChips = [
     context && { key: 'contexto', label: `Contexto: “${context}”`, onClear: () => set({ contexto: null, page: null }) },
-    objectType && { key: 'objeto', label: `Objeto: ${objectType}`, onClear: () => set({ objeto: null, page: null }) },
-    objectId && { key: 'id', label: `ID: ${objectId}`, onClear: () => set({ id: null, page: null }) },
+    objectType && { key: 'objeto', label: `Registro: ${objectTypeLabel(objectType)}`, onClear: () => set({ objeto: null, page: null }) },
+    objectId && { key: 'id', label: `Número: ${objectId}`, onClear: () => set({ id: null, page: null }) },
   ].filter(Boolean) as { key: string; label: string; onClear: () => void }[];
   const showHistory = (e: AuditLogEntry) => {
     setOpen(null);
@@ -158,7 +167,8 @@ export default function AdminAudit() {
         )}
       />
 
-      <Card>
+      {/* C6: how many rows match, like every other console list. */}
+      <Card title={isLoading ? 'Registros' : plural(count, 'registro', 'registros')}>
         <DataTable<AuditLogEntry>
           tableId="audit"
           columns={COLUMNS}
@@ -180,14 +190,12 @@ export default function AdminAudit() {
           onRowClick={setOpen}
           toolbar={(
             <FilterBar
-              search={{ paramKey: 'actor', placeholder: 'Buscar por actor (correo)…', label: 'Buscar por actor', chipLabel: 'Actor' }}
+              search={{ paramKey: 'actor', placeholder: 'Buscar por usuario (correo)…', label: 'Buscar por usuario', chipLabel: 'Usuario' }}
               tabs={{ paramKey: 'accion', options: ACTION_OPTIONS, allLabel: 'Todas', label: 'Filtrar por acción' }}
               dateRange={{ idPrefix: 'auditoria' }}
               extraChips={extraChips}
             >
-              <SearchInput paramKey="contexto" placeholder="Contexto (p. ej. cafeteria.adjust)…" label="Filtrar por contexto" className="min-w-[180px] flex-1 sm:max-w-xs" />
-              <SearchInput paramKey="objeto" placeholder="Tipo de objeto…" label="Filtrar por tipo de objeto" className="min-w-[160px] sm:max-w-[220px]" />
-              <SearchInput paramKey="id" placeholder="ID" label="Filtrar por ID de objeto" className="w-28" />
+              <MoreFilters objectType={objectType} />
             </FilterBar>
           )}
           empty={{
@@ -206,7 +214,7 @@ export default function AdminAudit() {
 
 /** Row detail (BACKLOG P4-8): who/when/what, the before/after diff of `changes`, and links. */
 function AuditEntryDrawer({ entry, onClose, onHistory }: { entry: AuditLogEntry | null; onClose: () => void; onHistory: (e: AuditLogEntry) => void }) {
-  const { diff, details } = splitChanges(entry?.changes);
+  const { diff, details } = splitChanges(entry?.changes, auditValueText);
   const link = entry ? auditObjectLink(entry.object_type, entry.object_id) : null;
   return (
     <Modal open={!!entry} onClose={onClose} title={entry ? `Registro #${entry.id}` : ''} maxWidth={640}>
@@ -215,14 +223,17 @@ function AuditEntryDrawer({ entry, onClose, onHistory }: { entry: AuditLogEntry 
           <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-1.5">
             <dt className="text-subtle">Fecha</dt>
             <dd className="text-ink">{format(new Date(entry.created_at), "d 'de' MMMM yyyy, HH:mm:ss", { locale: es })}</dd>
-            <dt className="text-subtle">Actor</dt>
+            <dt className="text-subtle">Usuario</dt>
             <dd className="break-all text-ink">{actorLabel(entry.actor_label)}</dd>
             <dt className="text-subtle">Acción</dt>
             <dd><Badge variant={ACTION_VARIANT[entry.action] ?? 'neutral'}>{actionLabel(entry.action, entry.action_display)}</Badge></dd>
             <dt className="text-subtle">Contexto</dt>
-            <dd className="break-all text-ink">{entry.context || '—'}</dd>
-            <dt className="text-subtle">Objeto</dt>
-            <dd className="break-all font-mono text-xs text-ink">{entry.object_type}#{entry.object_id}</dd>
+            <dd className="break-words text-ink">{contextLabel(entry.context) || '—'}</dd>
+            <dt className="text-subtle">Registro</dt>
+            <dd className="break-words text-ink">{objectRef(entry.object_type, entry.object_id)}</dd>
+            {/* The codes, for support: what the export and the API filters use. */}
+            <dt className="text-subtle">Código técnico</dt>
+            <dd className="break-all font-mono text-xs text-muted">{entry.object_type}#{entry.object_id}{entry.context ? ` · ${entry.context}` : ''}</dd>
           </dl>
 
           {diff.length > 0 && (
@@ -239,7 +250,7 @@ function AuditEntryDrawer({ entry, onClose, onHistory }: { entry: AuditLogEntry 
                 <tbody>
                   {diff.map((d) => (
                     <tr key={d.field} className="border-b border-cream align-top">
-                      <th scope="row" className="py-1.5 pr-3 font-mono font-medium text-ink">{d.field}</th>
+                      <th scope="row" className="py-1.5 pr-3 font-medium text-ink">{fieldLabel(d.field)}</th>
                       <td className="py-1.5 pr-3 break-all text-coral-700"><span className="sr-only">Antes: </span>{d.before}</td>
                       <td className={`py-1.5 break-all ${d.changed ? 'font-semibold text-green-700' : 'text-muted'}`}><span className="sr-only">Después: </span>{d.after}</td>
                     </tr>
@@ -253,7 +264,7 @@ function AuditEntryDrawer({ entry, onClose, onHistory }: { entry: AuditLogEntry 
             <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-1.5 rounded-sm bg-cream-2 p-3 text-xs" aria-label="Detalles">
               {details.map((d) => (
                 <div key={d.field} className="contents">
-                  <dt className="font-mono text-subtle">{d.field}</dt>
+                  <dt className="text-subtle">{fieldLabel(d.field)}</dt>
                   <dd className="break-all text-ink">{d.value}</dd>
                 </div>
               ))}

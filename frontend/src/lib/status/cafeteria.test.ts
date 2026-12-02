@@ -15,6 +15,12 @@ describe('movementSign (QA 2026-11-24: a «Descontar» read like a credit)', () 
     expect(movementSign(tx({}), { trail: new Map([[1, '-12.50']]) })).toBe(-1);
   });
 
+  it('the signed amount from the console API wins: a POS refund with no audit row credits (C5)', () => {
+    expect(movementSign(tx({ transaction_type: 'refund', signed_amount: '15.00' }))).toBe(1);
+    expect(movementSign(tx({ signed_amount: '-12.50', adjustment_amount: '-12.50' }))).toBe(-1);
+    expect(movementSign(tx({ signed_amount: null }))).toBeNull();
+  });
+
   it('else the step from the next older balance, only when it equals the amount', () => {
     expect(movementSign(tx({ balance_after: '107.50' }), { olderBalance: '120.00' })).toBe(-1);
     expect(movementSign(tx({ balance_after: '132.50' }), { olderBalance: '120.00' })).toBe(1);

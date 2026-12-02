@@ -64,6 +64,7 @@ const DETAIL = {
     {
       id: 55,
       student_id: 7,
+      student_name: 'Luis López',
       transaction_type: 'purchase' as const,
       amount: '25.00',
       description: 'Jugo',
@@ -71,6 +72,7 @@ const DETAIL = {
       balance_after: '95.00',
       date: '2026-08-02T15:00:00Z',
       loyverse_receipt_id: 'r-1',
+      refund_state: 'available' as const,
     },
   ],
   adjustments: [
@@ -171,12 +173,12 @@ describe('AdminCafeteriaStudent money actions', () => {
     const row = (text: string) => within(table).getByText(text).closest('tr') as HTMLElement;
     await within(table).findByText('Ajuste manual: Doble cobro');
     expect(row('Ajuste manual: Doble cobro')).toHaveTextContent('−$12.50');
-    expect(within(row('Ajuste manual: Doble cobro')).getByText(/−\$12\.50/)).toHaveClass('text-coral-600');
+    expect(within(row('Ajuste manual: Doble cobro')).getByText(/−\$12\.50/)).toHaveClass('text-ink');
     expect(row('Ajuste manual: Corrección')).toHaveTextContent('−$10.00');
     expect(row('Ajuste manual: Cortesía')).toHaveTextContent('+$5.00');
-    // Purchases read as before.
-    expect(row('Jugo')).toHaveTextContent('$25.00');
-    expect(row('Jugo')).not.toHaveTextContent('−$25.00');
+    // C5: a purchase is signed too, money out in ink.
+    expect(within(row('Jugo')).getByText(/−\$25\.00/)).toHaveClass('text-ink');
+    expect(within(row('Jugo')).getByText('Compra')).toBeInTheDocument();
   });
 
   it('a wallet that does not exist (404) says so with the way back to Cafetería (QA 2026-11-24)', async () => {

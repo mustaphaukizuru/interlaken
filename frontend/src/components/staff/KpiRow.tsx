@@ -95,7 +95,8 @@ export default function KpiRow({ data }: { data: AnalyticsPayload }) {
     {
       key: 'payments',
       icon: CreditCard,
-      title: 'Cobrado este mes',
+      // A14: every channel, the same money as the «Ingresos» report.
+      title: 'Ingresos este mes',
       value: fmtMXN(data.payments.this_month.total),
       // Compare month-to-date against the SAME span of last month, not the full
       // prior month — otherwise early in the month it's always a false decline.
@@ -105,7 +106,7 @@ export default function KpiRow({ data }: { data: AnalyticsPayload }) {
         points: data.payments.series.map((p) => ({ x: p.date, y: p.total })),
         color: theme.semantic.inflow,
       },
-      to: '/admin/cafeteria',
+      to: '/admin/ingresos?periodo=mes',
     },
     {
       key: 'preregs',

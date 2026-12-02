@@ -153,6 +153,29 @@ def totp_enabled(user) -> bool:
     return bool(dev and dev.confirmed)
 
 
+def count_failed_second_factor(request, user) -> None:
+    """A wrong or reused sign-in code counts as a failed login for the lockout.
+
+    django-axes only counts failures that ``authenticate()`` reports, and with
+    two-factor on the password step has already succeeded, so wrong codes were
+    limited only by the 10/min per IP login limit (security review 2026-11-24).
+    Sending Django's own ``user_login_failed`` signal with the account's email
+    lets axes count it against the same username + IP pair as a wrong password:
+    after AXES_FAILURE_LIMIT (5) failures the next sign-in is refused, even
+    with the right password and code, until the cool-off ends. Asking for the
+    code (no code sent yet) is not a failure and is not counted.
+    """
+    from django.contrib.auth.signals import user_login_failed
+
+    # The same credentials shape SimpleJWT hands to authenticate(): axes reads
+    # the username from AXES_USERNAME_FORM_FIELD, which defaults to USERNAME_FIELD.
+    user_login_failed.send(
+        sender=__name__,
+        credentials={user.USERNAME_FIELD: user.get_username()},
+        request=request,
+    )
+
+
 def _ua_label(ua: str) -> str:
     ua = ua or ''
     os_ = 'iPhone' if 'iPhone' in ua else 'iPad' if 'iPad' in ua else 'Android' if 'Android' in ua else 'Windows' if 'Windows' in ua else 'Mac' if 'Mac OS' in ua else 'Linux' if 'Linux' in ua else ''

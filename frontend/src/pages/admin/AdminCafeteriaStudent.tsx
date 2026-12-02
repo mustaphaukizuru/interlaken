@@ -4,7 +4,7 @@ import { shortDate, shortDateTime } from '@/lib/tableFormat';
 import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
-  ArrowLeft, ArrowDownCircle, ArrowUpCircle, RotateCcw, SlidersHorizontal,
+  ArrowLeft, ArrowDownCircle, SlidersHorizontal,
   Plus, Minus,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -23,7 +23,7 @@ import { ExportMenu } from '@/components/admin/ExportMenu';
 import { CardRefundConfirm } from '@/components/admin/CardRefundConfirm';
 import { AllergyNotice } from '@/components/admin/CafeteriaAllergy';
 import { isCardTopUp, isCardTopUpPart, movementSign } from '@/lib/status/cafeteria';
-import { MovementAmount } from '@/components/admin/MovementAmount';
+import { BalanceAfter, MovementAmount, MovementType, RefundAction, refundEffect } from '@/components/admin/MovementAmount';
 import { useAdjustmentsList, useTransactionsList, CAF_MONEY_VIEWS } from '@/hooks/queries/cafeteria';
 import { invalidateEntity } from '@/hooks/queries/keys';
 import { useUrlPage } from '@/hooks/useUrlFilters';
@@ -33,13 +33,6 @@ import { apiErrorMessage, apiErrorStatus, fieldErrorsOrNull } from '@/lib/apiErr
 import { RecordNotFound } from '@/components/admin/RecordNotFound';
 import type { AdminTransaction } from '@/services/cafeteriaAdmin';
 import type { ExportFormat } from '@/services/dataOps';
-
-const txIcon = (type: string) => {
-  if (type === 'topup')      return <ArrowUpCircle className="w-4 h-4 text-brand-500" />;
-  if (type === 'refund')     return <RotateCcw className="w-4 h-4 text-brand-500" />;
-  if (type === 'adjustment') return <SlidersHorizontal className="w-4 h-4 text-purple" />;
-  return <ArrowDownCircle className="w-4 h-4 text-subtle" />;
-};
 
 const txLabel = (type: string) => {
   if (type === 'topup')      return 'Recarga';
@@ -170,8 +163,6 @@ export default function AdminCafeteriaStudent() {
 
   const { balance, parents, loyverse, consumption } = data;
   const isLow = parseFloat(balance.balance) <= parseFloat(balance.low_balance_threshold ?? '20');
-  const refundable = (t: AdminTransaction) =>
-    t.transaction_type === 'purchase' || t.transaction_type === 'topup';
   // Which way an adjustment or a refund moved the balance (the ledger stores
   // it absolute): its row in the trail below, else the step from the next
   // older movement on this page (newest first).
@@ -311,22 +302,19 @@ export default function AdminCafeteriaStudent() {
             empty={{ icon: ArrowDownCircle, title: 'Sin movimientos' }}
             columns={[
               { header: 'Fecha', className: 'whitespace-nowrap text-muted', cell: (t) => fmtDate(t.date) },
-              { header: 'Tipo', cell: (t) => <span className="inline-flex items-center gap-1.5">{txIcon(t.transaction_type)} {txLabel(t.transaction_type)}</span> },
-              { header: 'Descripción', className: 'text-muted', cell: (t) => <span className="block min-w-0 max-w-xs truncate" title={t.description}>{t.description || '—'}</span> },
-              { header: 'Monto', align: 'right', className: 'font-medium text-ink', cell: (t) => (
-                <MovementAmount type={t.transaction_type} amount={t.amount}
+              // C5: one convention with Movimientos: the type in words with its arrow,
+              // every amount signed («+» green in, «−» ink out), «Devolver» only where valid.
+              { header: 'Tipo', cell: (t) => <MovementType type={t.transaction_type} sign={movementSign(t, { trail: adjTrail, olderBalance: olderBalance.get(t.id) })} /> },
+              // Narrow on a laptop so «Acción» stays in view (the full text is in the title).
+              { header: 'Descripción', className: 'text-muted', cell: (t) => <span className="block min-w-0 max-w-[12rem] truncate 2xl:max-w-xs" title={t.description}>{t.description || '—'}</span> },
+              { header: 'Monto', align: 'right', className: 'font-semibold', cell: (t) => (
+                <MovementAmount amount={t.amount}
                   sign={movementSign(t, { trail: adjTrail, olderBalance: olderBalance.get(t.id) })} />
               ) },
-              { header: 'Saldo', align: 'right', className: 'text-muted', cell: (t) => (t.applied === false ? (t.transaction_type === 'refund'
-                ? <span className="text-xs" title="Devolución del POS que el saldo ya tenía: saldo inicial, devolución hecha en la consola o recarga detectada en Loyverse antes de este recibo">ya en el saldo</span>
-                : <span className="text-xs" title="Compra anterior al alta: ya estaba incluida en el saldo inicial">incl. saldo inicial</span>) : t.balance_after !== null ? formatMXN(t.balance_after) : '—') },
+              { header: 'Saldo después', align: 'right', className: 'text-muted', cell: (t) => <BalanceAfter t={t} /> },
               {
                 header: 'Acción', align: 'right',
-                cell: (t) => refundable(t) && (
-                  <Button size="sm" variant="ghost" onClick={() => { setRefundTx(t); setRefundReason(''); setBankDone(false); }}>
-                    <RotateCcw className="w-3.5 h-3.5" /> Devolver
-                  </Button>
-                ),
+                cell: (t) => <RefundAction t={t} onRefund={(row) => { setRefundTx(row); setRefundReason(''); setBankDone(false); }} />,
               },
             ]}
           />
@@ -355,7 +343,7 @@ export default function AdminCafeteriaStudent() {
               {
                 header: 'Monto', align: 'right',
                 cell: (a) => (
-                  <span className={`font-medium ${parseFloat(a.amount) < 0 ? 'text-coral-600' : 'text-green-700'}`}>
+                  <span className={`whitespace-nowrap font-semibold tabular-nums ${parseFloat(a.amount) < 0 ? 'text-ink' : 'text-green-700'}`}>
                     {parseFloat(a.amount) < 0 ? '−' : '+'}{formatMXN(Math.abs(parseFloat(a.amount)))}
                   </span>
                 ),
@@ -456,7 +444,7 @@ export default function AdminCafeteriaStudent() {
             <>
               Se revertirá la {txLabel(refundTx.transaction_type).toLowerCase()} de{' '}
               <span className="font-semibold text-ink">{formatMXN(refundTx.amount)}</span> del{' '}
-              {fmtDate(refundTx.date)}. Se ajustará el saldo y se notificará a los tutores.
+              {fmtDate(refundTx.date)}: {refundEffect(refundTx)}. Se notificará a los tutores.
               Esta acción no se puede deshacer.
             </>
           )
