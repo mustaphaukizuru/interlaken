@@ -306,6 +306,10 @@ export interface BanorteVerifyResult {
 
 export interface BanorteOperation {
   control_number: string;
+  /** The whole card charge as MultiCobros shows it (one child's row may be a part of it). */
+  charge_amount?: string;
+  /** The charge paid for several children (D3). */
+  several_children?: boolean;
   /** When the attempt was opened (the date to look for in MultiCobros). */
   created_at?: string;
   referencia: string;
@@ -393,6 +397,8 @@ export interface PaymentChild {
   applied_via?: string;
   /** 'failed': the app could not write it into Loyverse; the school loads it. */
   loyverse_push_state?: string;
+  /** The app writes it into Loyverse by itself, now or within minutes. */
+  loyverse_auto?: boolean;
 }
 
 export interface Payment {

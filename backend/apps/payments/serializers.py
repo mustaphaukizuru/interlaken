@@ -81,10 +81,25 @@ class PaymentSerializer(serializers.ModelSerializer):
                 # ``failed``: the app could not write it into Loyverse; the
                 # school loads it by hand («Por aplicar»).
                 'loyverse_push_state': t.loyverse_push_state,
+                # The app writes it into Loyverse by itself (now or within
+                # minutes). False when it waits for «Verificar» (the charge is
+                # over the unverified maximum), the push is off, or it failed.
+                'loyverse_auto': self._loads_by_itself(obj, t),
                 **self._topup_dict(t),
             }
             for t in self._group(obj)
         ]
+
+    @staticmethod
+    def _loads_by_itself(payment, topup) -> bool:
+        from apps.cafeteria import loyverse_push
+        from apps.cafeteria.models import TopUpRequest
+
+        if topup.status != TopUpRequest.Status.PAID or not loyverse_push.is_enabled():
+            return False
+        if not (topup.student.loyverse_id or '').strip():
+            return False
+        return loyverse_push.ineligible_reason(payment, topup) == ''
 
     def get_bank_reference(self, obj):
         checkout = obj.banorte_checkout()

@@ -57,7 +57,7 @@ import { useAuthStore } from '@/store/authStore';
 import { LIVE } from '@/lib/live';
 import { GRADES } from '@/lib/grades';
 import { LOW_BALANCE_THRESHOLD_MAX, thresholdProblem } from '@/lib/validators';
-import { CUSTOMER_KIND, TOPUP_METHOD, TOPUP_STATUS, TX_TYPE, isCardTopUp, movementSign, options } from '@/lib/status/cafeteria';
+import { CUSTOMER_KIND, TOPUP_METHOD, TOPUP_STATUS, TX_TYPE, isCardTopUp, isCardTopUpPart, movementSign, options } from '@/lib/status/cafeteria';
 import { MovementAmount } from '@/components/admin/MovementAmount';
 import { PosMirrorDialog, type PosMirrorAsk } from '@/components/admin/PosMirrorChoice';
 import { PAYMENT_FAILURE, gatewayLabel } from '@/lib/status/payment';
@@ -674,7 +674,7 @@ function MovementsTab() {
           </>
         )}
       >
-        {cardRefund && <CardRefundConfirm checked={bankDone} onChange={setBankDone} />}
+        {cardRefund && <CardRefundConfirm checked={bankDone} onChange={setBankDone} partAmount={refundTx && isCardTopUpPart(refundTx) ? refundTx.amount : null} />}
         <Input label="Motivo (opcional)" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
       </ConfirmDialog>
     </Card>

@@ -835,6 +835,8 @@ export const paymentsApi = {
   getAvailability: () =>
     api.get<{
       online: boolean; test_mode: boolean; certification?: boolean; min_amount?: string; max_amount?: string;
+      /** The largest total of one card payment for several children. */
+      group_max_amount?: string;
       topup_policy?: import('@/types').TopUpPolicy;
     }>('/payments/availability/'),
 

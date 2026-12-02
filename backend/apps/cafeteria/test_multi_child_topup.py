@@ -718,3 +718,162 @@ class TestReading:
         totals = ingresos.report(today, today)["totals"]
         assert totals["portal"] == Decimal("250.00") == payment.amount
         assert totals["total"] == Decimal("250.00")
+
+
+# ── review fixes (2026-12-02) ────────────────────────────────────────────────
+def _pos_recarga(student, amount):
+    """An anonymous POS cash recarga the mirror wrote (``pos-topup-…``)."""
+    cb, _ = CafeteriaBalance.objects.get_or_create(student=student)
+    cb.balance = (cb.balance or Decimal("0")) + Decimal(amount)
+    cb.save(update_fields=["balance"])
+    now = timezone.now()
+    return CafeteriaTransaction.objects.create(
+        student=student,
+        transaction_type=CafeteriaTransaction.TxType.TOPUP,
+        amount=Decimal(amount),
+        description="Recarga en caja de cafetería (POS Loyverse)",
+        loyverse_receipt_id=f"pos-topup-{student.pk}-{int(now.timestamp())}",
+        balance_after=cb.balance,
+        date=now,
+    )
+
+
+class TestReviewFixes:
+    def test_a_reversed_child_unblocks_returning_the_rest_and_the_sibling_is_never_credited(
+        self, instant_push, cards, django_capture_on_commit_callbacks
+    ):
+        parent, (ana, luis) = family(balance=0, cards=cards)
+        cards.read_fails.add(luis.loyverse_id)
+        payment = group_payment(parent, [ana, luis], ["100", "150"], checkout="PRD")
+        with django_capture_on_commit_callbacks(execute=True):
+            _settle(payment, "success")
+        parts = topups_of(payment)
+        assert parts[ana.pk].status == TopUpRequest.Status.COMPLETED
+        assert parts[luis.pk].status == TopUpRequest.Status.PAID
+        admin = AdminFactory()
+        refund_kwargs = dict(
+            actor=admin,
+            note="la familia lo pidió",
+            bank_refund_confirmed=True,
+            pos_not_loaded_confirmed=True,
+        )
+        with pytest.raises(TopUpApplyError) as err:
+            refund_paid_topup(parts[luis.pk], **refund_kwargs)
+        assert err.value.code == "group_partly_applied"
+        assert "completo" not in str(err.value)  # only Ana's part goes back first
+        # Staff return Ana's part from her movements: she is recorded as returned.
+        refund_transaction(credits(payment).get(student=ana), reason="error", pos_guard=False)
+        parts = topups_of(payment)
+        assert parts[ana.pk].status == TopUpRequest.Status.REFUNDED
+        # Now the rest of the charge (Luis) can be returned: no dead end.
+        refund_paid_topup(parts[luis.pk], **refund_kwargs)
+        payment.refresh_from_db()
+        assert payment.status == Payment.Status.REFUNDED
+        assert topups_of(payment)[luis.pk].status == TopUpRequest.Status.REFUNDED
+        assert not paid_topups_pending().filter(student=luis).exists()
+        # Loyverse answers again: nothing is written or credited for Luis.
+        cards.read_fails.clear()
+        assert loyverse_push.push_due_topups()["pushed"] == 0
+        assert wallet(luis) == 0 and cards.points(luis.loyverse_id) == 0
+        assert not credits(payment).filter(student=luis).exists()
+
+    @pytest.mark.usefixtures("instant_topups")
+    def test_a_returned_childs_part_is_not_income_nor_a_pos_load(self, api_client, cards):
+        from apps.cafeteria import ingresos
+        from apps.cafeteria.serializers import TopUpLogSerializer
+
+        parent, (ana, luis) = family(balance=0)
+        payment = group_payment(parent, [ana, luis], ["100", "150"])
+        _settle(payment, "success")
+        refund_transaction(credits(payment).get(student=ana), reason="error", pos_guard=False)
+        payment.refresh_from_db()
+        assert payment.status == Payment.Status.SUCCESS  # Luis still has his part
+        today = timezone.localdate()
+        assert ingresos.report(today, today)["totals"]["portal"] == Decimal("150.00")
+        ana_topup = topups_of(payment)[ana.pk]
+        assert ana_topup.pk not in set(services.pending_pos_loads().values_list("pk", flat=True))
+        assert TopUpLogSerializer(ana_topup).data["needs_pos_load"] is False
+        api_client.force_authenticate(user=AdminFactory())
+        resp = api_client.post(reverse("admin-topup-pos-loaded", args=[ana_topup.pk]))
+        assert resp.status_code == 400 and "reembolsada" in str(resp.data)
+
+    def test_pending_paid_totals_count_each_childs_own_part(self, cards):
+        parent, (ana, luis) = family(balance=0)
+        payment = group_payment(parent, [ana, luis], ["100", "150"])
+        _settle(payment, "success")
+        assert services.pending_paid_totals([ana.pk, luis.pk]) == {
+            ana.pk: Decimal("100"),
+            luis.pk: Decimal("150"),
+        }
+
+    def test_es_esta_misma_matches_the_childs_own_part(self, cards):
+        from apps.cafeteria.hand_loads import HandLoadError, link_mirrored_topup
+
+        parent, (ana, luis) = family(balance=0)
+        payment = group_payment(parent, [ana, luis], ["100", "150"])
+        _settle(payment, "success")
+        parts = topups_of(payment)
+        admin = AdminFactory()
+        # The whole $250 charge typed on Luis's card is not Luis's part.
+        whole = _pos_recarga(luis, "250")
+        with pytest.raises(HandLoadError) as err:
+            link_mirrored_topup(parts[luis.pk].pk, whole.pk, actor=admin)
+        assert err.value.code == "mismatch"
+        # Ana's own $100 is hers, and keeps her own per-child reference.
+        own = _pos_recarga(ana, "100")
+        link_mirrored_topup(parts[ana.pk].pk, own.pk, actor=admin)
+        own.refresh_from_db()
+        assert own.loyverse_receipt_id == f"topup-payment-{payment.pk}-{parts[ana.pk].pk}"
+        assert topups_of(payment)[ana.pk].status == TopUpRequest.Status.COMPLETED
+        assert topups_of(payment)[luis.pk].status == TopUpRequest.Status.PAID
+
+    def test_a_child_waiting_for_a_manual_load_wins_over_an_applied_sibling(self, cards):
+        parent, (ana, luis) = family(balance=0)
+        payment = group_payment(parent, [ana, luis], ["100", "150"])
+        _settle(payment, "success")
+        TopUpRequest.objects.filter(pk=topups_of(payment)[ana.pk].pk).update(
+            status=TopUpRequest.Status.COMPLETED
+        )
+        type(luis).objects.filter(pk=luis.pk).update(loyverse_id="")
+        result = services.apply_after_verification(payment)
+        assert result["apply_state"] == "waiting_pos"
+
+    def test_the_total_of_one_payment_has_its_own_maximum(self, api_client, settings):
+        settings.CAFETERIA_TOPUP_GROUP_MAX = "3000"
+        parent, kids = family(4)
+        api_client.force_authenticate(user=parent)
+        children = [{"student": k.pk, "amount": "1000.00"} for k in kids]
+        resp = api_client.post(reverse(MULTI), {"children": children}, format="json")
+        assert resp.status_code == 400 and resp.data["code"] == "group_total_over_max"
+        assert not Payment.objects.exists()
+        resp = api_client.post(reverse(MULTI), {"children": children[:3]}, format="json")
+        assert resp.status_code == 201, resp.data
+
+    def test_the_family_is_told_which_child_loads_by_itself(
+        self, instant_push, cards, django_capture_on_commit_callbacks
+    ):
+        instant_push.CAFETERIA_TOPUP_PUSH_UNVERIFIED_MAX = "200"
+        parent, (ana, luis) = family(balance=0, cards=cards)
+        over = group_payment(parent, [ana, luis], ["150", "150"], checkout="PRD")
+        with django_capture_on_commit_callbacks(execute=True):
+            _settle(over, "success")
+        data = PaymentSerializer(Payment.objects.get(pk=over.pk)).data
+        # Over the unverified maximum: held for «Verificar», not «en unos minutos».
+        assert [c["loyverse_auto"] for c in data["children"]] == [False, False]
+        instant_push.CAFETERIA_TOPUP_PUSH_UNVERIFIED_MAX = "1000"
+        data = PaymentSerializer(Payment.objects.get(pk=over.pk)).data
+        assert [c["loyverse_auto"] for c in data["children"]] == [True, True]
+        instant_push.CAFETERIA_TOPUP_LOYVERSE_PUSH = "off"
+        data = PaymentSerializer(Payment.objects.get(pk=over.pk)).data
+        assert [c["loyverse_auto"] for c in data["children"]] == [False, False]
+
+    def test_staff_see_the_whole_charge_and_the_childs_part(self, cards):
+        from apps.cafeteria.serializers import TopUpLogSerializer
+
+        parent, (ana, luis) = family()
+        payment = group_payment(parent, [ana, luis], ["100", "150"], checkout="PRD")
+        _settle(payment, "success")
+        data = TopUpLogSerializer(topups_of(payment)[ana.pk]).data
+        assert data["amount"] == "100.00"
+        assert data["banorte"]["charge_amount"] == "250.00"
+        assert data["banorte"]["several_children"] is True

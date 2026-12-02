@@ -12,7 +12,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useMyCafeteriaPath } from '@/lib/cafeteriaScope';
 import { PAYMENT_FAILURE } from '@/lib/status/payment';
 import { apiErrorStatus } from '@/lib/apiErrors';
-import { applyNotice, applyPhrase, DEFAULT_WHATSAPP, formatWhatsapp, whatsappHref } from '@/lib/topupApply';
+import { applyNotice, applyPhrase, applyPhraseShort, DEFAULT_WHATSAPP, formatWhatsapp, whatsappHref } from '@/lib/topupApply';
 import type { Payment, PaymentChild } from '@/types';
 
 /** `notfound`: the API does not know this payment for this account (404). */
@@ -34,9 +34,13 @@ function childState(c: PaymentChild): { label: string; tone: string } {
       : { label: 'Aplicada', tone: 'text-green-dark' };
   }
   if (c.status === 'paid') {
-    return c.loyverse_push_state === 'failed'
-      ? { label: 'El colegio la carga en la cafetería', tone: 'text-amber' }
-      : { label: 'Se carga en unos minutos', tone: 'text-amber' };
+    // «En unos minutos» only when the app writes it into Loyverse by itself.
+    // Otherwise (held for «Verificar» when the charge is over the unverified
+    // maximum, the automatic load off, or it failed) the school loads it.
+    if (c.loyverse_auto) return { label: 'Se carga en unos minutos', tone: 'text-amber' };
+    return c.apply_due_at && c.loyverse_push_state !== 'failed'
+      ? { label: `Se aplica ${applyPhraseShort(c.apply_due_at)}`, tone: 'text-amber' }
+      : { label: 'El colegio la carga en la cafetería', tone: 'text-amber' };
   }
   if (c.status === 'refunded') return { label: 'Devuelta', tone: 'text-coral' };
   return { label: 'Pendiente', tone: 'text-muted' };

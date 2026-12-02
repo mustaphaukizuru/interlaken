@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { movementSign } from './cafeteria';
+import { isCardTopUp, isCardTopUpPart, movementSign } from './cafeteria';
 
 const tx = (over: Record<string, unknown>) => ({ id: 1, transaction_type: 'adjustment', amount: '12.50', balance_after: null, ...over });
 
@@ -22,5 +22,25 @@ describe('movementSign (QA 2026-11-24: a «Descontar» read like a credit)', () 
     expect(movementSign(tx({ balance_after: '100.00' }), { olderBalance: '120.00' })).toBeNull();
     expect(movementSign(tx({}), { olderBalance: '120.00' })).toBeNull();
     expect(movementSign(tx({}))).toBeNull();
+  });
+});
+
+describe('isCardTopUp (review 2026-12-02: a child of several could not be refunded)', () => {
+  const topup = (ref: string) => ({ transaction_type: 'topup', loyverse_receipt_id: ref });
+
+  it('matches a single-child card top-up and one child of a several-children payment', () => {
+    expect(isCardTopUp(topup('topup-payment-12'))).toBe(true);
+    expect(isCardTopUp(topup('topup-payment-12-34'))).toBe(true);
+  });
+
+  it('leaves out POS recargas, other rows and other references', () => {
+    expect(isCardTopUp(topup('pos-topup-5-1700000000'))).toBe(false);
+    expect(isCardTopUp(topup('topup-desk-4'))).toBe(false);
+    expect(isCardTopUp({ transaction_type: 'refund', loyverse_receipt_id: 'topup-payment-12' })).toBe(false);
+  });
+
+  it("tells a child's part of one payment for several children", () => {
+    expect(isCardTopUpPart(topup('topup-payment-12-34'))).toBe(true);
+    expect(isCardTopUpPart(topup('topup-payment-12'))).toBe(false);
   });
 });

@@ -1419,7 +1419,7 @@ def pending_paid_totals(student_ids) -> dict:
     """``{student_id: Decimal}``: the paid card top-ups on their way to each
     wallet, i.e. the ones the POS mirror may still apply (unverified approvals
     included; refunds and, in a live installation, simulations left out)."""
-    return {sid: sum((Decimal(str(p.amount)) for _, p in entries), Decimal('0'))
+    return {sid: sum((topup_amount(p, t) for t, p in entries), Decimal('0'))
             for sid, entries in _paid_topups_by_student(student_ids).items()}
 
 
@@ -1559,6 +1559,11 @@ def notify_staff_held_unverified(held, now=None) -> int:
     return len(claimed)
 
 
+# The group state after «Verificar»: the child state that needs the staff most first.
+GROUP_STATE_ORDER = {'waiting_pos': 0, 'pos_unknown': 1, 'waiting_verification': 2,
+                     'auto_waiting': 3}
+
+
 def apply_after_verification(payment, *, quick_read=False) -> dict:
     """Right after «Verificar en MultiCobros»: apply the top-up now when
     Loyverse already holds it, instead of waiting for the next 5-minute pass.
@@ -1596,10 +1601,15 @@ def apply_after_verification(payment, *, quick_read=False) -> dict:
     results = [_apply_after_verification_one(payment, t, quick_read=quick_read) for t in topups]
     if len(results) == 1:
         return results[0]
-    # Several children: «applied» only when every child is; otherwise what the
-    # first child still waiting for tells the staff. Each child's own state too.
-    waiting = [r for r in results if r['apply_state'] != 'applied']
-    return {'apply_state': waiting[0]['apply_state'] if waiting else 'applied', 'balance': None,
+    # Several children: the state that needs the staff most wins (a child to
+    # load by hand before one the app loads by itself); a child already
+    # applied earlier (``not_applicable``) never hides a sibling still waiting.
+    # Each child's own state too.
+    states = [r['apply_state'] for r in results]
+    waiting = sorted((s for s in states if s not in ('applied', 'not_applicable')),
+                     key=lambda s: GROUP_STATE_ORDER.get(s, len(GROUP_STATE_ORDER)))
+    state = waiting[0] if waiting else ('applied' if 'applied' in states else 'not_applicable')
+    return {'apply_state': state, 'balance': None,
             'children': [{'topup': t.pk, 'student': t.student_id, **r}
                          for t, r in zip(topups, results, strict=True)]}
 
@@ -1839,10 +1849,12 @@ def refund_paid_topup(topup, *, actor=None, note: str = '', bank_refund_confirme
     mirror as a cash recarga. The payment becomes REFUNDED and the top-up
     REFUNDED; the family is told. Returns the top-up.
 
-    One card payment for several children (``group_payment``) is one charge:
-    it is returned whole, every child's top-up with it, and only while none
-    of them is applied yet (an applied one is returned from that child's
-    movements first; ``code='group_partly_applied'``).
+    One card payment for several children (``group_payment``): every child's
+    part still PAID is returned here together (the rest of the charge). A
+    child whose part is already applied is returned first from that child's
+    own movements (``refund_transaction``, only that part in MultiCobros),
+    which records it REFUNDED; until then this is refused
+    (``code='group_partly_applied'``).
     """
     from apps.cafeteria.models import TopUpRequest
     from apps.core.audit import record
@@ -1874,15 +1886,20 @@ def refund_paid_topup(topup, *, actor=None, note: str = '', bank_refund_confirme
         applied = [t for t in group.values()
                    if t.status not in (TopUpRequest.Status.PAID, TopUpRequest.Status.REFUNDED)]
         if applied:
-            names = ', '.join(t.student.user.full_name for t in applied)
+            names = ', '.join(f'{t.student.user.full_name} ({format_amount(t.amount)})' for t in applied)
             raise TopUpApplyError(
-                f'Este pago fue para varios alumnos y la recarga de {names} ya está aplicada: el cargo '
-                f'se devuelve completo, así que primero devuelva esa recarga desde los movimientos del '
-                f'alumno.', code='group_partly_applied', status=409)
+                f'Este pago fue para varios alumnos y la recarga de {names} ya está aplicada. '
+                f'Primero devuélvala desde los movimientos de ese alumno (en MultiCobros se devuelve '
+                f'solo su parte); después vuelva aquí para devolver el resto del pago.',
+                code='group_partly_applied', status=409)
         payment = _paid_payment(topup, lock=True)
         if payment is not None and needs_bank_refund(payment) and not bank_refund_confirmed:
-            raise TopUpApplyError('Primero haga la devolución del cargo en MultiCobros (Banorte) '
-                                  'y confirme que ya la hizo.', code='bank_refund_required')
+            rest = sum((Decimal(str(t.amount)) for t in group.values()
+                        if t.status == TopUpRequest.Status.PAID), Decimal('0'))
+            what = (f'{format_amount(rest)} del cargo' if group_id is not None
+                    and rest != Decimal(str(payment.amount)) else 'el cargo')
+            raise TopUpApplyError(f'Primero devuelva {what} en MultiCobros (Banorte) '
+                                  'y confirme que ya lo hizo.', code='bank_refund_required')
         if not pos_not_loaded_confirmed:
             raise TopUpApplyError('Confirme que este monto no está cargado en el POS de Loyverse '
                                   '(o que ya lo quitó).', code='pos_confirmation_required')
@@ -2778,7 +2795,12 @@ def refund_transaction(tx, reason: str = '', admin=None, *, flag_pos_unload: boo
     transaction can't be refunded (already refunded, is itself a reversal, the
     debit would overdraw the balance, or it is blocked as described above).
     """
-    from apps.cafeteria.models import BalanceAdjustment, CafeteriaBalance, CafeteriaTransaction
+    from apps.cafeteria.models import (
+        BalanceAdjustment,
+        CafeteriaBalance,
+        CafeteriaTransaction,
+        TopUpRequest,
+    )
     from apps.payments.models import Payment
 
     if tx.transaction_type in (CafeteriaTransaction.TxType.REFUND,
@@ -2855,8 +2877,21 @@ def refund_transaction(tx, reason: str = '', admin=None, *, flag_pos_unload: boo
             payment.status = Payment.Status.REFUNDED
             payment.save(update_fields=['status', 'updated_at'])
 
+        topup = _topup_for_transaction(tx, payment) if payment is not None else None
         if flag_pos_unload and payment is not None:
-            flag_pos_unload_if_needed(_topup_for_transaction(tx, payment))
+            flag_pos_unload_if_needed(topup)
+        # One child of several (D3): only this child's part goes back and the
+        # shared payment may stay SUCCESS for a sibling. Record the child as
+        # returned, so Ingresos, the POS load queue and «Devolver» of the rest
+        # of the charge see it (a single-child top-up keeps COMPLETED; its
+        # payment becomes REFUNDED, as always).
+        if (topup is not None and topup.group_payment_id == payment.pk
+                and topup.status == TopUpRequest.Status.COMPLETED):
+            topup.status = TopUpRequest.Status.REFUNDED
+            topup.notes = '\n'.join(filter(None, [
+                topup.notes, f'Aplicada y devuelta desde los movimientos del alumno (#{tx.id})'
+                + (f': {reason}' if reason else '')]))
+            topup.save(update_fields=['status', 'notes'])
 
         if reversal < 0:
             # Raises (and rolls all of the above back) when Loyverse would

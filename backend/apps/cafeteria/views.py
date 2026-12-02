@@ -52,6 +52,7 @@ from .serializers import (
     build_consumption_map,
     build_pending_topups_map,
     build_spend_map,
+    topup_group_max_amount,
 )
 from .services import (
     LoyverseError,
@@ -1022,6 +1023,11 @@ class TopUpMultiCreateView(APIView):
         if errors:
             return Response({**error_body('Revise los alumnos y los montos.', code='children_invalid'),
                              'children': errors}, status=400)
+        group_max = topup_group_max_amount()
+        if sum((amount for _, amount in parts), Decimal('0')) > group_max:
+            return Response(error_body(f'El total de un solo pago no puede pasar de '
+                                       f'{format_amount(group_max)}. Haga dos pagos.',
+                                       code='group_total_over_max'), status=400)
 
         if not online_payments_status(user)['online']:
             return Response(
@@ -1510,6 +1516,13 @@ class AdminMarkTopUpPosLoadedView(APIView):
             return Response(
                 error_body('Esta recarga está pagada y pendiente de aplicar: cárguela en el POS '
                            'y use «Aplicar» en la cola «Por aplicar».', code='use_apply'),
+                status=400,
+            )
+        if topup.status == TopUpRequest.Status.REFUNDED:
+            # One child of several returned on its own (D3): its payment may
+            # still be SUCCESS for a sibling, but this child's part went back.
+            return Response(
+                error_body('Esta recarga fue reembolsada; no la cargue en el POS.'),
                 status=400,
             )
         if topup.status != TopUpRequest.Status.COMPLETED:

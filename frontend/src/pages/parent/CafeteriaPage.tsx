@@ -60,6 +60,8 @@ const TOPUP_MIN = 20;
 type Step = 1 | 2 | 3 | 4;
 // Fallback until /payments/availability/ answers (`max_amount`, $1,000 since 2026-11-22).
 const TOPUP_MAX = 1000;
+// The total of one card payment for several children (`group_max_amount`).
+const TOPUP_GROUP_MAX = 3000;
 // Quick amounts in the top-up form ($20 and $50 for a snack or a lunch).
 const TOPUP_PRESETS = [20, 50, 100, 200, 300, 500];
 
@@ -118,6 +120,8 @@ export default function CafeteriaPage() {
   // 2026-11-08: the "$1 (prueba)" option is gone).
   const topupMin = availability?.min_amount ? Number(availability.min_amount) || TOPUP_MIN : TOPUP_MIN;
   const topupMax = availability?.max_amount ? Number(availability.max_amount) || TOPUP_MAX : TOPUP_MAX;
+  const groupMax = availability?.group_max_amount
+    ? Number(availability.group_max_amount) || TOPUP_GROUP_MAX : TOPUP_GROUP_MAX;
   // Families pay by card only; there is no "pago en caja escolar" request.
   const topupMethod = 'online' as const;
   // Card top-ups reach the balance at the school's next POS load (7:30 on
@@ -331,8 +335,10 @@ export default function CafeteriaPage() {
     return { b, raw, num, issue };
   });
   const multiPicked = multiRows.filter((r) => r.raw !== '');
-  const multiValid = multiPicked.length >= 1 && multiPicked.every((r) => !r.issue);
   const multiTotal = multiPicked.reduce((sum, r) => sum + (Number.isFinite(r.num) ? r.num : 0), 0);
+  // The server refuses a larger total too (CAFETERIA_TOPUP_GROUP_MAX).
+  const multiOverMax = multiPicked.length >= 2 && multiTotal > groupMax;
+  const multiValid = multiPicked.length >= 1 && multiPicked.every((r) => !r.issue) && !multiOverMax;
   // One child picked in this mode is an ordinary single-child payment.
   const payMulti = multiMode && multiPicked.length >= 2;
   const payStudent = multiMode ? (multiPicked[0]?.b.student.id ?? null) : selectedStudent;
@@ -872,6 +878,11 @@ export default function CafeteriaPage() {
               <span className="text-muted">Total ({multiPicked.length} {multiPicked.length === 1 ? 'alumno' : 'alumnos'})</span>
               <strong className="text-ink">{formatMXN(multiTotal)} MXN</strong>
             </p>
+            {multiOverMax && (
+              <p className="text-xs text-coral" role="alert">
+                {`El total de un solo pago no puede pasar de $${groupMax.toLocaleString('es-MX')}. Haga dos pagos.`}
+              </p>
+            )}
             <button type="button" className="min-h-[44px] text-sm font-semibold text-purple underline-offset-2 hover:underline"
               onClick={() => { setMultiMode(false); setMultiAmounts({}); }}>
               Recargar a un solo alumno

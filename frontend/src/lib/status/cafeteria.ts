@@ -59,9 +59,15 @@ export function movementSign(
   return null;
 }
 
-/** A top-up paid with a card (ledger row `topup-payment-<id>`). */
+/** A top-up paid with a card: ledger row `topup-payment-<payment>`, or
+ *  `topup-payment-<payment>-<topup>` for one child of a payment for several
+ *  children (D3). Same rule as the backend's `TOPUP_REFERENCE_RE`. */
 export const isCardTopUp = (t: { transaction_type: string; loyverse_receipt_id?: string | null }) =>
-  t.transaction_type === 'topup' && /^topup-payment-\d+$/.test(t.loyverse_receipt_id ?? '');
+  t.transaction_type === 'topup' && /^topup-payment-\d+(?:-\d+)?$/.test(t.loyverse_receipt_id ?? '');
+
+/** One child's part of a card payment for several children (`topup-payment-<payment>-<topup>`). */
+export const isCardTopUpPart = (t: { transaction_type: string; loyverse_receipt_id?: string | null }) =>
+  t.transaction_type === 'topup' && /^topup-payment-\d+-\d+$/.test(t.loyverse_receipt_id ?? '');
 
 export const options = (map: Record<string, { label: string } | string>) =>
   Object.entries(map).map(([value, m]) => ({ value, label: typeof m === 'string' ? m : m.label }));

@@ -142,6 +142,27 @@ describe('CafeteriaPage · varios hijos en un solo pago', () => {
     expect(screen.queryByText(/no retenga el segundo pago/)).toBeNull();
   });
 
+  it('the total of one payment has its own maximum (review 2026-12-02)', async () => {
+    const availability = vi.mocked(paymentsApi.getAvailability);
+    availability.mockResolvedValue({ data: {
+      online: true, test_mode: false, min_amount: '20', max_amount: '1000', group_max_amount: '300',
+    } } as never);
+    try {
+      const u = await openMulti();
+      const fieldset = screen.getByRole('group', { name: 'Alumnos y montos' });
+      await u.type(within(fieldset).getByLabelText(/Leo Quintana/), '250');
+      expect(await within(fieldset).findByText('El total de un solo pago no puede pasar de $300. Haga dos pagos.'))
+        .toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Continuar' })).toBeDisabled();
+      await u.clear(within(fieldset).getByLabelText(/Leo Quintana/));
+      await u.type(within(fieldset).getByLabelText(/Leo Quintana/), '200');
+      expect(within(fieldset).queryByText(/no puede pasar de/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Continuar' })).toBeEnabled();
+    } finally {
+      availability.mockResolvedValue({ data: { online: true, test_mode: false, min_amount: '20', max_amount: '1000' } } as never);
+    }
+  });
+
   it('one child only: no several-children option', async () => {
     vi.mocked(cafeteriaApi.getMyBalance).mockResolvedValue({ data: [emma] } as never);
     renderWithProviders(<CafeteriaPage />, { route: '/portal/cafeteria?recarga=100' });
