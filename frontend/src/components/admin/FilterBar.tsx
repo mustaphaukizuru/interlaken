@@ -40,11 +40,15 @@ export interface FilterBarProps {
  * Phones (B1, live check 2026-12-02): the search stays in view and every
  * other filter goes behind one «Filtros» button that carries how many are on,
  * with a one-line summary under it, so the first records show on the first
- * screen (Admisiones put its first record at about 1,220 px).
+ * screen (Admisiones put its first record at about 1,220 px). Short laptop
+ * screens (720 px tall or less) get the same row (B2).
  */
 export function FilterBar({ search, tabs, selects = [], dateRange, extraChips = [], children, className = '' }: FilterBarProps) {
   const { get, set } = useUrlFilters();
   const phone = useMediaQuery('(max-width: 767px)');
+  // Short laptop screens too (B2: 1536 x 639 at 125 %, the office laptop, put
+  // the first row of Alumnos below the fold behind two rows of filters).
+  const short = useMediaQuery('(max-height: 720px)');
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -53,9 +57,9 @@ export function FilterBar({ search, tabs, selects = [], dateRange, extraChips = 
   const toKey = dateRange?.toKey ?? 'hasta';
   const tabsKey = tabs?.paramKey ?? 'estado';
   const hasPanel = Boolean(tabs || selects.length || dateRange || children);
-  const collapsed = phone && hasPanel;
+  const collapsed = (phone || short) && hasPanel;
   // The table's own options (columns, «Seleccionar varios») join this row on phones.
-  const tableOptions = useTableToolbarSlot(collapsed);
+  const tableOptions = useTableToolbarSlot(collapsed && phone);
 
   const chips: FilterChip[] = [];
   const q = search ? get(searchKey) : '';
@@ -125,7 +129,7 @@ export function FilterBar({ search, tabs, selects = [], dateRange, extraChips = 
       <div className={`space-y-2 ${className}`.trim()}>
         <div className="flex items-center gap-2">
           {search ? (
-            <SearchInput paramKey={searchKey} placeholder={search.placeholder} label={search.label} className="min-w-0 flex-1" />
+            <SearchInput paramKey={searchKey} placeholder={search.placeholder} label={search.label} className="min-w-0 flex-1 md:max-w-md" />
           ) : (
             <div className="flex-1" />
           )}
@@ -166,7 +170,7 @@ export function FilterBar({ search, tabs, selects = [], dateRange, extraChips = 
           </div>
         )}
         <div id={panelId} hidden={!open} className="space-y-3 rounded-md border border-line bg-white p-3">
-          {selectEls.length > 0 && <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2">{selectEls}</div>}
+          {selectEls.length > 0 && <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2 lg:grid-cols-4">{selectEls}</div>}
           {tabs && <StatusTabs {...tabs} />}
           {dateEl}
           {children && <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">{children}</div>}
@@ -177,7 +181,7 @@ export function FilterBar({ search, tabs, selects = [], dateRange, extraChips = 
               setOpen(false);
               toggleRef.current?.focus();
             }}
-            className="btn-primary min-h-[44px] w-full"
+            className="btn-primary min-h-[44px] w-full md:w-auto"
           >
             Ver resultados
           </button>
@@ -190,7 +194,7 @@ export function FilterBar({ search, tabs, selects = [], dateRange, extraChips = 
     <div className={`space-y-3 ${className}`.trim()}>
       {(search || selects.length > 0 || children) && (
         <div className="flex flex-wrap items-center gap-3">
-          {search && <SearchInput paramKey={searchKey} placeholder={search.placeholder} label={search.label} className="min-w-[200px] flex-1 sm:max-w-md" />}
+          {search && <SearchInput paramKey={searchKey} placeholder={search.placeholder} label={search.label} className="min-w-[220px] flex-[2_1_280px] sm:max-w-md" />}
           {selectEls}
           {children}
         </div>
