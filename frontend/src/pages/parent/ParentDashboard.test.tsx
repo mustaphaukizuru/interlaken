@@ -478,6 +478,33 @@ describe('ParentDashboard', () => {
     renderPage();
     const card = await screen.findByRole('article', { name: 'Monedero de Luis López' });
     expect(within(card).getByText('Cafetería aún no activa')).toBeInTheDocument();
+    expect(screen.getByText(/El colegio aún no activa la cafetería para su familia/)).toBeInTheDocument();
+  });
+
+  it('no child and no wallet, even without the API flag: the unlinked notice, never an empty slot', async () => {
+    getDashboard.mockResolvedValue({ data: {
+      ...LINKED_DATA, children_count: 0, children: [], cafeteria_balances: [], needs_family_link: false, unread_notifications: 0,
+    } } as never);
+    renderPage();
+    expect(await screen.findByText('Cuenta sin alumno vinculado')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Contactar al colegio/ })).toHaveAttribute('href', '/contacto');
+    expect(screen.queryByRole('article')).toBeNull();
+  });
+
+  it('a staff member’s own login without a wallet: their card says the cafetería is not active yet', async () => {
+    getDashboard.mockResolvedValue({ data: {
+      ...LINKED_DATA, children_count: 1, cafeteria_balances: [], unread_notifications: 0,
+      children: [{ id: 21, name: 'Rosa Lince', grade: '', group: '', student_id: 'rlince', tipo: 'personal', puesto_label: 'Docente' }],
+    } } as never);
+    renderPage();
+    const section = await screen.findByRole('region', { name: 'Su cuenta' });
+    const card = within(section).getByRole('article', { name: 'Monedero de Rosa Lince' });
+    expect(within(card).getByText('Docente')).toBeInTheDocument();
+    expect(within(card).getByText('Cafetería aún no activa')).toBeInTheDocument();
+    // A staff account has no «familia».
+    expect(screen.getByText(/El colegio aún no activa su cuenta de cafetería\./)).toBeInTheDocument();
+    expect(screen.queryByText(/para su familia/)).toBeNull();
+    expect(screen.queryByRole('link', { name: /Agregar otro hijo/ })).toBeNull();
   });
 });
 

@@ -341,7 +341,7 @@ export default function ParentDashboard() {
               )}
               {!hasCafeteria && (
                 <p className="mt-3 flex flex-wrap items-center gap-x-2 text-sm text-muted">
-                  El colegio aún no activa la cafetería para su familia.
+                  {staffOnly ? 'El colegio aún no activa su cuenta de cafetería.' : 'El colegio aún no activa la cafetería para su familia.'}
                   <Link to="/portal/cafeteria" className="inline-flex min-h-[44px] items-center gap-1 font-semibold text-purple hover:underline">
                     Ir a Cafetería <ArrowRight size={16} aria-hidden="true" />
                   </Link>
