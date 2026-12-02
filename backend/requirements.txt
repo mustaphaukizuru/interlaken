@@ -62,7 +62,9 @@ whitenoise==6.12.0
 sentry-sdk==2.77.0
 
 # Admin skin (IK-ADMIN). 0.103.0 supports Django 5.x/6.x.
-django-unfold==0.111.0
+# Held at 0.110.1: 0.111.0 requires Python >=3.13 and CI + the Docker image run
+# 3.12 (pip finds no matching distribution; #317, 2026-12-02). See dependabot.yml.
+django-unfold==0.110.1
 
 # Dev
 pytest-django==4.14.0
