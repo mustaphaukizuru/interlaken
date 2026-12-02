@@ -110,10 +110,12 @@ export function whatsappHref(number: string, { folio, amount }: { folio?: number
 /**
  * The school's message about when a card top-up reaches the balance (as the
  * school wrote it). With `auto_load: 'instant'` the app writes approvals up to
- * `auto_load_max` into the cafetería itself, so it says so instead.
+ * `auto_load_max` into the cafetería itself, so it says so instead. `several`:
+ * one payment for several children speaks of «sus hijos» (D15, 2026-12-02).
  */
 export function applyNotice(
   policy?: Pick<TopUpPolicy, 'apply_time' | 'whatsapp' | 'auto_load' | 'auto_load_max'> | null,
+  several = false,
 ): string {
   const clock = formatClock(policy?.apply_time || DEFAULT_APPLY_TIME);
   const max = Number(policy?.auto_load_max ?? 0);
@@ -125,7 +127,8 @@ export function applyNotice(
   const base = sentence(`Después de realizar el pago, el saldo se actualizará al siguiente día hábil a las ${clock}`);
   if (!whatsapp) return base;
   // «usted», never «tú», with families (QA 2026-11-24).
-  return `${base} Si necesita que se aplique de inmediato, para que su hijo use el saldo el mismo día, `
+  const who = several ? 'sus hijos usen' : 'su hijo use';
+  return `${base} Si necesita que se aplique de inmediato, para que ${who} el saldo el mismo día, `
     + `envíe un mensaje por WhatsApp al ${formatWhatsapp(whatsapp)} con el comprobante de pago `
     + 'y con gusto le ayudamos.';
 }

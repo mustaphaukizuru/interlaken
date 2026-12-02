@@ -184,92 +184,108 @@ describe('ParentDashboard', () => {
 
     renderPage();
 
-    // The selected child (Luis): the hero's quick amounts.
-    expect(await within(await screen.findByTestId('wallet-hero')).findByRole('link', { name: 'Recargar $200 a Luis López' }))
-      .toHaveAttribute('href', '/portal/cafeteria?recarga=200&hijo=11');
-    // The other child: one «Recargar» on her row.
-    const others = within(screen.getByRole('list', { name: 'Otros alumnos' }));
-    expect(others.getByRole('link', { name: 'Recargar a Sofía López' }))
-      .toHaveAttribute('href', '/portal/cafeteria?hijo=12');
-    expect(others.getByText('$180.00')).toBeInTheDocument();
+    // Several children: one card each, each with its own «Recargar» (D2, D3).
+    const luis = await screen.findByRole('article', { name: 'Monedero de Luis López' });
+    const sofia = screen.getByRole('article', { name: 'Monedero de Sofía López' });
+    expect(within(luis).getByRole('link', { name: 'Recargar a Luis López' }))
+      .toHaveAttribute('href', '/portal/cafeteria?hijo=11&recarga=');
+    expect(within(sofia).getByRole('link', { name: 'Recargar a Sofía López' }))
+      .toHaveAttribute('href', '/portal/cafeteria?hijo=12&recarga=');
+    expect(within(sofia).getByText('$180.00')).toBeInTheDocument();
     // Luis's low balance: its own «Recargar» in «Hoy».
     expect(hoy().getByRole('link', { name: 'Recargar a Luis López' }))
-      .toHaveAttribute('href', '/portal/cafeteria?hijo=11');
+      .toHaveAttribute('href', '/portal/cafeteria?hijo=11&recarga=');
+    // The Banorte note sits with the buttons (D13).
+    expect(screen.getByText(/ventana segura de Banorte/)).toBeInTheDocument();
   });
 
-  it('never adds siblings up: the hero is the selected child, and the header switcher re-scopes it', async () => {
+  it('never adds siblings up: equal cards for every child; the header switcher only re-scopes the figures (D2, D8)', async () => {
     getDashboard.mockResolvedValue({ data: LINKED_DATA } as never);
     renderPage({ withHeader: true });
 
-    // Luis (first) by default: his own balance, never 20 + 180.
-    expect(await screen.findByText('Saldo de Luis')).toBeInTheDocument();
-    expect(within(hero()).getByText('$20.00')).toBeInTheDocument();
+    const cards = await screen.findAllByRole('article', { name: /^Monedero de / });
+    expect(cards).toHaveLength(2);
+    expect(within(cards[0]).getByText('$20.00')).toBeInTheDocument();
+    expect(within(cards[1]).getByText('$180.00')).toBeInTheDocument();
+    // Never 20 + 180, and no child gets a bigger card than the other.
     expect(screen.queryByText('$200.00')).toBeNull();
     expect(screen.queryByText(/Suma de/)).toBeNull();
-    expect(within(hero()).getByRole('link', { name: 'Recargar $500 a Luis López' }))
-      .toHaveAttribute('href', '/portal/cafeteria?recarga=500&hijo=11');
-    expect(within(hero()).getByRole('link', { name: 'Elegir otro monto' }))
-      .toHaveAttribute('href', '/portal/cafeteria?hijo=11');
-    // The page itself has no picker any more: the header has the only one.
+    expect(screen.queryByTestId('wallet-hero')).toBeNull();
+    // The figures say whose they are (D8); the page has no picker of its own.
+    expect(await screen.findByRole('heading', { name: 'Consumo de Luis' })).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: /Seleccionar alumno/i })).toBeNull();
 
-    // Picking Sofía in the header moves the card, its top-ups and the charts to her alone.
+    // Picking Sofía in the header moves the figures and the charts to her alone.
     await userEvent.click(screen.getByRole('button', { name: /Alumno: Luis López/ }));
     const switcher = await screen.findByRole('group', { name: /Seleccionar alumno/i });
     await userEvent.click(within(switcher).getByRole('button', { name: /Sofía López/ }));
-    expect(await screen.findByText('Saldo de Sofía')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Consumo de Sofía' })).toBeInTheDocument();
     expect(useSelectedChildStore.getState().childId).toBe(12);
-    expect(within(hero()).getByText('$180.00')).toBeInTheDocument();
-    expect(within(hero()).queryByText('$20.00')).toBeNull();
-    expect(within(hero()).getByRole('link', { name: 'Recargar $500 a Sofía López' }))
-      .toHaveAttribute('href', '/portal/cafeteria?recarga=500&hijo=12');
-    // Luis is now one of «the other children», with his own balance.
-    expect(within(screen.getByRole('list', { name: 'Otros alumnos' })).getByText('$20.00')).toBeInTheDocument();
+    // The cards stay as they were: both children, their own balances.
+    const after = screen.getAllByRole('article', { name: /^Monedero de / });
+    expect(within(after[0]).getByText('$20.00')).toBeInTheDocument();
+    expect(within(after[1]).getByText('$180.00')).toBeInTheDocument();
     await waitFor(() => expect(trendProps[trendProps.length - 1]).toBe(12));
     expect(categoriesProps[categoriesProps.length - 1]).toBe(12);
     expect(trendProps).not.toContain('all');
     expect(screen.getByRole('button', { name: /Alumno: Sofía López/ })).toBeInTheDocument();
   });
 
-  it('a child the POS does not know yet gets a note, never «Recarga rápida» (QA 2026-11-24)', async () => {
+  it('a child the cafetería till does not know yet gets the reason, never «Recargar» (A12)', async () => {
     getDashboard.mockResolvedValue({ data: LINKED_DATA } as never);
-    // Luis is not on the POS (no Loyverse link); Sofía is.
+    // Luis is not on the till (no Loyverse link); Sofía is.
     getMyBalance.mockResolvedValue({ data: [wallet(11, 'Luis López', ''), wallet(12, 'Sofía López')] } as never);
     renderPage();
 
-    expect(await within(await screen.findByTestId('wallet-hero'))
-      .findByText('Las recargas en línea aún no están activas para Luis López. Contacte al colegio para activarlas.')).toBeInTheDocument();
-    expect(within(hero()).queryByText('Recarga rápida')).toBeNull();
-    expect(within(hero()).queryByRole('link', { name: /Recargar \$/ })).toBeNull();
-    expect(within(hero()).queryByRole('link', { name: 'Elegir otro monto' })).toBeNull();
-    expect(within(hero()).getByRole('link', { name: /Mostrar credencial/ })).toBeInTheDocument();
+    const luis = await screen.findByRole('article', { name: 'Monedero de Luis López' });
+    expect(await within(luis).findByText(
+      'Recarga en línea no disponible: la caja de cafetería aún no tiene dado de alta a Luis. Contacte al colegio para activarla.',
+    )).toBeInTheDocument();
+    expect(within(luis).queryByRole('link', { name: /Recargar/ })).toBeNull();
+    expect(within(luis).getByRole('link', { name: 'Ver credencial de Luis López' })).toBeInTheDocument();
+    // His low balance in «Hoy» says so too, and opens his cafetería instead.
+    expect(hoy().getByText('Quedan $20.00. Recarga en línea no disponible.')).toBeInTheDocument();
+    expect(hoy().queryByRole('link', { name: 'Recargar a Luis López' })).toBeNull();
+    expect(hoy().getByRole('link', { name: 'Ver la cafetería de Luis López' })).toHaveAttribute('href', '/portal/cafeteria?hijo=11');
+    // Sofía, who can: her own «Recargar».
+    expect(within(screen.getByRole('article', { name: 'Monedero de Sofía López' }))
+      .getByRole('link', { name: 'Recargar a Sofía López' })).toBeInTheDocument();
+    expect(screen.queryByText(/Loyverse/)).toBeNull();
+  });
 
-    // Sofía, who can: her own chips, for her alone.
-    act(() => useSelectedChildStore.getState().setChildId(12));
-    expect(await within(hero()).findByRole('link', { name: 'Recargar $100 a Sofía López' }))
-      .toHaveAttribute('href', '/portal/cafeteria?recarga=100&hijo=12');
-    expect(within(hero()).queryByText(/aún no están activas/)).toBeNull();
+  it('one child not on the till: the hero gives the reason and offers no amounts (A12)', async () => {
+    getDashboard.mockResolvedValue({ data: {
+      ...LINKED_DATA, children_count: 1, children: [LINKED_DATA.children[0]],
+      cafeteria_balances: [{ ...LINKED_DATA.cafeteria_balances[0], low: false }],
+    } } as never);
+    getMyBalance.mockResolvedValue({ data: [wallet(11, 'Luis López', '')] } as never);
+    renderPage();
+    expect(await within(await screen.findByTestId('wallet-hero'))
+      .findByText(/la caja de cafetería aún no tiene dado de alta a Luis/)).toBeInTheDocument();
+    expect(within(hero()).queryByRole('link', { name: /Recargar/ })).toBeNull();
+    expect(within(hero()).getByRole('link', { name: /Mostrar credencial/ })).toBeInTheDocument();
   });
 
   it('nothing picked yet: Inicio adopts the child it shows, so Cafetería and the Credencial agree (QA 2026-11-24)', async () => {
     getDashboard.mockResolvedValue({ data: LINKED_DATA } as never);
     renderPage();
-    expect(await screen.findByText('Saldo de Luis')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Consumo de Luis' })).toBeInTheDocument();
     await waitFor(() => expect(useSelectedChildStore.getState().childId).toBe(11));
   });
 
-  it('a child’s own school login with siblings gets the switcher and the per-child Inicio (QA 2026-11-24)', async () => {
+  it('a child’s own school login with siblings gets the switcher and the per-child Inicio (QA 2026-11-24, A3)', async () => {
     // Most families sign in with the pupil's account: role «student», siblings through the Family.
     useAuthStore.setState({ user: { ...SAMPLE_USER, role: 'student' }, accessToken: 'test', isAuthenticated: true });
     getDashboard.mockResolvedValue({ data: LINKED_DATA } as never);
     renderPage({ withHeader: true });
 
-    expect(await screen.findByText('Saldo de Luis')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Consumo de Luis' })).toBeInTheDocument();
+    // The family's money actions stay on a pupil login (A3: these logins are the families').
+    expect(screen.getByRole('link', { name: 'Recargar a Sofía López' })).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: /Alumno: Luis López/ }));
     const switcher = await screen.findByRole('group', { name: /Seleccionar alumno/i });
     await userEvent.click(within(switcher).getByRole('button', { name: /Sofía López/ }));
-    expect(await screen.findByText('Saldo de Sofía')).toBeInTheDocument();
-    expect(within(hero()).getByText('$180.00')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Consumo de Sofía' })).toBeInTheDocument();
   });
 
   it('a child without an active wallet gets its own note, not a sibling\'s balance', async () => {
@@ -278,8 +294,10 @@ describe('ParentDashboard', () => {
       data: { ...LINKED_DATA, cafeteria_balances: [LINKED_DATA.cafeteria_balances[0]] },
     } as never);
     renderPage();
-    expect(await screen.findByText('Sofía López no tiene monedero activo')).toBeInTheDocument();
-    expect(screen.queryByText(/^Saldo de /)).toBeNull();
+    const sofia = await screen.findByRole('article', { name: 'Monedero de Sofía López' });
+    expect(within(sofia).getByText('Sin monedero activo')).toBeInTheDocument();
+    expect(within(sofia).queryByText('$20.00')).toBeNull();
+    expect(within(sofia).queryByRole('link', { name: /Recargar/ })).toBeNull();
   });
 
   it('keeps money CTAs for a linked family', async () => {
@@ -306,16 +324,19 @@ describe('ParentDashboard', () => {
 
     renderPage();
 
-    expect(await screen.findByRole('link', { name: 'Elegir otro monto' })).toHaveAttribute(
+    // One «Recargar» (opens the dialog), quick amounts as $100.00 (D3, D10).
+    expect(await screen.findByRole('link', { name: 'Recargar a Luis López' })).toHaveAttribute(
       'href',
-      '/portal/cafeteria',
+      '/portal/cafeteria?recarga=',
     );
-    expect(screen.getByRole('link', { name: 'Recargar $100 a Luis López' }))
+    expect(screen.getByRole('link', { name: 'Recargar $100.00 a Luis López' }))
       .toHaveAttribute('href', '/portal/cafeteria?recarga=100');
+    expect(screen.queryByRole('link', { name: 'Elegir otro monto' })).toBeNull();
+    expect(screen.getByText(/ventana segura de Banorte/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Mostrar credencial/ })).toHaveAttribute('href', '/portal/credencial');
     expect(screen.queryByText(/Cuenta sin alumno vinculado/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Saldo Cafetería/i)).toBeInTheDocument();
-    expect(screen.getByText(/Luis López/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Luis López/i).length).toBeGreaterThan(0);
   });
 
   it('renders the v2 hierarchy in mobile-first DOM order without tuition strings', async () => {
@@ -323,14 +344,14 @@ describe('ParentDashboard', () => {
 
     renderPage();
 
-    const saldo = await screen.findByText('Saldo de Luis');
+    const wallets = await screen.findByRole('region', { name: 'Monederos de cafetería' });
     // «Hoy» names the child that is low (Luis), not the family.
     const alert = hoy().getByText('Saldo bajo de Luis');
     expect(screen.queryByText(/Saldo bajo de Sofía/)).toBeNull();
-    const others = screen.getByRole('list', { name: 'Otros alumnos' });
-    // (1) Hoy → (2) the selected child's wallet → (3) the other children.
-    expectBefore(alert, saldo);
-    expectBefore(saldo, others);
+    const figures = await screen.findByRole('heading', { name: 'Consumo de Luis' });
+    // (1) Hoy → (2) every child's wallet → (3) the picked child's figures.
+    expectBefore(alert, wallets);
+    expectBefore(wallets, figures);
     // No duplicate quick-action cards (the tab bar has Cafetería and Credencial).
     expect(screen.queryByText('Credencial digital')).toBeNull();
     expect(screen.queryByText('Recargar cafetería')).toBeNull();
@@ -344,15 +365,18 @@ describe('ParentDashboard', () => {
   });
 
   it('quick top-up chips carry the preselected amount into the cafetería link', async () => {
-    getDashboard.mockResolvedValue({ data: LINKED_DATA } as never);
+    getDashboard.mockResolvedValue({ data: {
+      ...LINKED_DATA, children_count: 1, children: [LINKED_DATA.children[0]],
+      cafeteria_balances: [LINKED_DATA.cafeteria_balances[0]],
+    } } as never);
 
     renderPage();
-    await screen.findByText('Saldo de Luis');
+    await within(await screen.findByTestId('wallet-hero')).findByRole('link', { name: 'Recargar $100.00 a Luis López' });
 
     for (const amt of [100, 200, 500]) {
       expect(
-        within(hero()).getByRole('link', { name: `Recargar $${amt} a Luis López` }),
-      ).toHaveAttribute('href', `/portal/cafeteria?recarga=${amt}&hijo=11`);
+        within(hero()).getByRole('link', { name: `Recargar $${amt}.00 a Luis López` }),
+      ).toHaveAttribute('href', `/portal/cafeteria?hijo=11&recarga=${amt}`);
     }
   });
 
@@ -389,7 +413,7 @@ describe('ParentDashboard', () => {
     getDashboard.mockResolvedValue({ data: LINKED_DATA } as never);
 
     renderPage();
-    await screen.findByText('Saldo de Luis');
+    await screen.findByRole('region', { name: 'Monederos de cafetería' });
     expect(getDashboard).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/Actualizado hace/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Actualizar' })).toBeNull();
@@ -473,7 +497,7 @@ describe('ParentDashboard: paid top-ups on their way (owner, 2026-11-19)', () =>
     expect(within(hero()).getByText('El lunes 7 de enero a las 7:30 a.m.: $250.00 · recarga de $100.00 pagada')).toBeVisible();
   });
 
-  it('two children: only the hero, row and «Hoy» line of the one with a paid top-up change', async () => {
+  it('two children: only the card and «Hoy» line of the one with a paid top-up change', async () => {
     getDashboard.mockResolvedValue({ data: {
       ...LINKED_DATA,
       cafeteria_balances: [
@@ -482,11 +506,11 @@ describe('ParentDashboard: paid top-ups on their way (owner, 2026-11-19)', () =>
       ],
     } } as never);
     renderPage();
-    expect(await within(await screen.findByTestId('wallet-hero')).findByText('Saldo en caja de Luis')).toBeInTheDocument();
-    expect(within(hero()).getByText('$20.00')).toBeInTheDocument();
-    expect(within(hero()).getByText('$220.00')).toBeInTheDocument();
-    expect(within(hero()).getByText('Recarga de $200.00 pagada · disponible el lunes 7 de enero a las 7:30 a.m.')).toBeInTheDocument();
-    const [sofia] = within(screen.getByRole('list', { name: 'Otros alumnos' })).getAllByRole('listitem');
+    const luis = await screen.findByRole('article', { name: 'Monedero de Luis López' });
+    expect(within(luis).getByText('$20.00')).toBeInTheDocument();
+    expect(within(luis).getByText('$220.00')).toBeInTheDocument();
+    expect(luis.querySelector('.sr-only')).toHaveTextContent('Con la recarga pagada de $200.00 será $220.00');
+    const sofia = screen.getByRole('article', { name: 'Monedero de Sofía López' });
     expect(within(sofia).getByText('$180.00')).toBeInTheDocument();
     expect(sofia.querySelector('.sr-only')).toBeNull();
     expect(within(sofia).queryByText(/pagada/)).toBeNull();
@@ -615,8 +639,10 @@ describe('ParentDashboard «Hoy» (Phase 6 pilot)', () => {
     getDashboard.mockResolvedValue({ data: LINKED_DATA } as never);
     renderPage();
     expect(await screen.findByText('$450.00')).toBeInTheDocument();
-    expect(screen.getByText('Consumo en 30 días')).toBeInTheDocument();
-    expect(screen.getByText('$15.00')).toBeInTheDocument();
+    // Whose figures these are (D8).
+    const figures = screen.getByRole('region', { name: 'Consumo de Luis' });
+    expect(within(figures).getByText('Últimos 30 días')).toBeInTheDocument();
+    expect(within(figures).getByText('$15.00')).toBeInTheDocument();
     expect(getSpendingTrend).toHaveBeenCalledWith(30, 11);
   });
 });

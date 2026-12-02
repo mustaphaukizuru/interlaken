@@ -30,6 +30,14 @@ describe('Modal', () => {
     expect(backdrop).toHaveClass('fixed', 'inset-0', 'm-0');
   });
 
+  it('the «×» shows its ring for the keyboard only, not after a tap opens the dialog (D16)', async () => {
+    render(<Harness />);
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir' }));
+    const close = screen.getByRole('button', { name: 'Cerrar' });
+    expect(close.className).toMatch(/focus-visible:ring-2/);
+    expect(close.className).not.toMatch(/(^|\s)focus:ring/);
+  });
+
   it('keeps focus inside, Escape, scroll lock and focus return', async () => {
     const onClose = vi.fn();
     render(<Harness onClose={onClose} />);

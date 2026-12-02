@@ -1,10 +1,7 @@
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import {
-  Coffee, CreditCard, Plus, ArrowDownCircle, ArrowUpCircle, RotateCcw,
-  Search, X, Download, Wallet, SlidersHorizontal, AlertTriangle,
-} from 'lucide-react';
+import { Coffee, CreditCard, Plus, Search, X, Wallet } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -18,8 +15,13 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Modal } from '@/components/ui/Modal';
 import { BanortePaymentNotice } from '@/components/ui/BanortePaymentNotice';
 import { Pagination } from '@/components/ui/Pagination';
-import { ChildSwitcher } from '@/components/portal/ChildSwitcher';
 import CafeteriaCategoriesCard from '@/components/portal/CafeteriaCategoriesCard';
+import { MovementAmount, MovementIcon } from '@/components/portal/Movement';
+import { movementDirection, movementLabel } from '@/components/portal/movementRules';
+import { SecurePaymentNote, TopUpUnavailable } from '@/components/portal/TopUp';
+import { TOPUP_CTA_CLASS, topUpBlock } from '@/components/portal/topUpRules';
+import { HistoryToolbar } from '@/components/portal/HistoryToolbar';
+import { holderLine } from '@/components/portal/gradeLabel';
 import { PendingTopUps } from '@/components/portal/PendingTopUps';
 import { BalanceWithPending, PendingProjectionNote } from '@/components/portal/BalanceWithPending';
 import { CardholderStep } from '@/components/portal/CardholderStep';
@@ -41,7 +43,7 @@ import { useSingleFlight } from '@/hooks/useSingleFlight';
 import { apiErrorMessage, fieldErrorsOrNull } from '@/lib/apiErrors';
 import { budgetProblem, thresholdProblem } from '@/lib/validators';
 import {
-  applyNotice, applyPhrase, canTopUp, DEFAULT_WHATSAPP, formatCents, isScheduled, loadsInstantly, pendingCoversLowBalance, projectBalance, sentence,
+  applyNotice, applyPhrase, canTopUp, DEFAULT_WHATSAPP, formatCents, isScheduled, loadsInstantly, pendingCoversLowBalance, projectBalance,
 } from '@/lib/topupApply';
 import { formatMXN } from '@/lib/format';
 import { plural } from '@/lib/plural';
@@ -64,31 +66,6 @@ const TOPUP_MAX = 1000;
 const TOPUP_GROUP_MAX = 2000;
 // Quick amounts in the top-up form ($20 and $50 for a snack or a lunch).
 const TOPUP_PRESETS = [20, 50, 100, 200, 300, 500];
-
-const txIcon = (type: string) => {
-  if (type === 'topup')   return <ArrowUpCircle className="w-4 h-4 text-green-600" />;
-  if (type === 'refund')  return <RotateCcw className="w-4 h-4 text-purple" />;
-  if (type === 'adjustment') return <SlidersHorizontal className="w-4 h-4 text-subtle" />;
-  return <ArrowDownCircle className="w-4 h-4 text-subtle" />;
-};
-
-const txLabel = (type: string) => {
-  if (type === 'topup')  return 'Recarga';
-  if (type === 'refund') return 'Devolución';
-  if (type === 'adjustment') return 'Ajuste';
-  return 'Compra';
-};
-
-/** The sign a movement had on the balance: purchases debit, top-ups credit; a
- *  refund or an adjustment carries its own (from its audit row): reversing a
- *  top-up is a charge. A POS refund has no audit row and gives a purchase back. */
-const txSign = (tx: { transaction_type: string; adjustment_amount?: string | null }): '-' | '+' | '' => {
-  if (tx.transaction_type === 'purchase') return '-';
-  if (tx.adjustment_amount != null && (tx.transaction_type === 'adjustment' || tx.transaction_type === 'refund')) {
-    return parseFloat(tx.adjustment_amount) < 0 ? '-' : '+';
-  }
-  return tx.transaction_type === 'adjustment' ? '' : '+';
-};
 
 type TypeFilter = '' | 'purchase' | 'topup' | 'refund';
 
@@ -290,7 +267,9 @@ export default function CafeteriaPage() {
       next.delete('recarga');
       return next;
     }, { replace: true });
-    const amount = Number(raw);
+    // `?recarga=` with no amount (the portal's «Recargar» buttons, D3) opens
+    // the dialog empty; an amount (the dashboard chips) prefills it.
+    const amount = raw === '' ? null : Number(raw);
     // The dashboard tile names its child (?hijo=); otherwise the child on
     // screen, or the only one. Never a sibling instead: a family must not pay
     // for the wrong child when the one asked for cannot take a top-up
@@ -300,7 +279,8 @@ export default function CafeteriaPage() {
     const target = wanted != null
       ? balances.find((b) => b.student.id === wanted)
       : balances.length === 1 ? balances[0] : undefined;
-    if (!target || !Number.isFinite(amount) || amount < TOPUP_MIN || amount > topupMax) return;
+    if (!target) return;
+    if (amount != null && (!Number.isFinite(amount) || amount < TOPUP_MIN || amount > topupMax)) return;
     if (!canTopUp(target)) {
       toast(`Por ahora no es posible recargar en línea a ${target.student.user.full_name}. Contacte al colegio para activar el servicio.`,
         { id: 'recarga-no-disponible' });
@@ -311,7 +291,7 @@ export default function CafeteriaPage() {
     // derived from it and these one-time writes cannot cascade.
     /* eslint-disable react-hooks/set-state-in-effect */
     setSelectedStudent(target.student.id);
-    setTopupAmount(String(amount));
+    setTopupAmount(amount == null ? '' : String(amount));
     setShowTopup(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [searchParams, setSearchParams, balances, childId, topupMax]);
@@ -330,8 +310,8 @@ export default function CafeteriaPage() {
     const num = parseFloat(raw);
     const issue = raw === '' ? null
       : !Number.isFinite(num) || num <= 0 ? 'Escriba un monto válido.'
-        : num < topupMin ? `El mínimo por alumno es $${topupMin}.`
-          : num > topupMax ? `El máximo por alumno es $${topupMax.toLocaleString('es-MX')}.` : null;
+        : num < topupMin ? `El mínimo por alumno es ${formatMXN(topupMin)}.`
+          : num > topupMax ? `El máximo por alumno es ${formatMXN(topupMax)}.` : null;
     return { b, raw, num, issue };
   });
   const multiPicked = multiRows.filter((r) => r.raw !== '');
@@ -343,6 +323,8 @@ export default function CafeteriaPage() {
   const payMulti = multiMode && multiPicked.length >= 2;
   const payStudent = multiMode ? (multiPicked[0]?.b.student.id ?? null) : selectedStudent;
   const payAmount = multiMode ? multiTotal : topupAmountNum;
+  // This payment waits for the school's load (not credited in seconds).
+  const applyWaits = scheduled && !loadsInstantly(policy, payAmount);
   const stepOneReady = multiMode ? multiValid : topupAmountValid && !!selectedStudent;
   const resetTopup = () => {
     setShowTopup(false); setTopupAmount(''); setTopupStep(1); setMultiMode(false); setMultiAmounts({});
@@ -510,13 +492,14 @@ export default function CafeteriaPage() {
         queryClient.invalidateQueries({ queryKey: ['cafeteria-spending-categories'] }),
       ]);
       const created = data?.created ?? 0;
+      // The families' words: «la caja de cafetería», never the POS vendor (D5).
       toast.success(
         created > 0
-          ? `Actualizado: ${plural(created, 'compra nueva', 'compras nuevas')} desde Loyverse.`
-          : 'Saldos y movimientos actualizados desde Loyverse.',
+          ? `Actualizado: ${plural(created, 'compra nueva', 'compras nuevas')} de la caja de cafetería.`
+          : 'Saldo y movimientos al día con la caja de cafetería.',
       );
     } catch {
-      toast.error('No se pudo sincronizar con Loyverse. Intente de nuevo.');
+      toast.error('No se pudo actualizar con la caja de cafetería. Intente de nuevo.');
     } finally {
       setRefreshing(false);
     }
@@ -558,20 +541,16 @@ export default function CafeteriaPage() {
     );
   }
 
-  const switcherStudents = (balances ?? []).map((b) => ({
-    id: b.student.id,
-    name: b.student.user.full_name,
-    grade: b.student.grade,
-    group: b.student.group,
-  }));
-
   const visibleBalances = childId == null
     ? (balances ?? [])
     : (balances ?? []).filter((b) => b.student.id === childId);
 
-  // Only offer the "Recargar saldo" shortcut when some child is actually
-  // linked to Loyverse (otherwise there is no top-up section to jump to).
-  const anyLinked = (balances ?? []).some(canTopUp);
+  // With several children the history says whose it is (D8).
+  const shownFirst = visibleBalances[0]?.student.user.full_name.split(' ')[0];
+  const historyTitle = (balances?.length ?? 0) > 1 && shownFirst ? `Movimientos de ${shownFirst}` : 'Historial de movimientos';
+  // The empty history offers «Recargar» only for a wallet that takes one.
+  const shownTopUp = visibleBalances.find(canTopUp);
+  const openTopup = (studentId: number) => { setSelectedStudent(studentId); setShowTopup(true); };
   // A staff member's own wallet (2026-11-18): «Mi cafetería», no «Grupo».
   const ownWallet = mine || (!!balances?.length && balances.every((b) => b.student.tipo === 'personal'));
   // The wizard speaks of «la cuenta» when it tops up a staff wallet, never
@@ -589,15 +568,10 @@ export default function CafeteriaPage() {
               ? 'Consulte el saldo y los movimientos. Una recarga con tarjeta se suma al saldo en unos segundos, al confirmarse el pago.'
               : scheduled
                 ? 'Consulte el saldo y los movimientos. Una recarga con tarjeta se suma al saldo cuando el colegio la carga en la caja de cafetería (días hábiles, 7:30 a.m.).'
-                : 'Consulte el saldo y los movimientos. Tras una recarga en línea, el saldo aparece aquí al confirmar el pago; el colegio lo carga en el POS para compras en cafetería.'}
+                : 'Consulte el saldo y los movimientos. Tras una recarga en línea, el saldo aparece aquí al confirmarse el pago.'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2 self-start print:hidden">
-          {statementStudent && (
-            <Button variant="secondary" size="sm" onClick={downloadStatement} className="min-h-[44px] focus-visible:ring-2 focus-visible:ring-purple/40">
-              <Download size={16} aria-hidden="true" /> Descargar estado de cuenta
-            </Button>
-          )}
           {mine && (
             <Link to={`${myCafeteria}/credencial`} className="btn-outline min-h-[44px] text-sm">
               Ver mi credencial
@@ -615,24 +589,17 @@ export default function CafeteriaPage() {
 
       {balancesLoading ? (
         <div className="space-y-4" aria-busy="true" aria-label="Cargando cafetería">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {[0, 1].map((i) => <div key={i} className="skeleton h-[260px] rounded-md" />)}
           </div>
           <Card><ListSkeleton rows={4} /></Card>
         </div>
       ) : null}
 
-      {!balancesLoading && switcherStudents.length > 1 && (
-        <ChildSwitcher
-          students={switcherStudents}
-          selected={filterStudent === 'all' ? null : filterStudent}
-          className="mb-1 print:hidden"
-        />
-      )}
-
-      {/* Balance cards */}
-      {!balancesLoading && (
-      <div id="saldos-cafeteria" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {/* The child on screen (picked in the header's one switcher, D2): the
+          wallet and, beside it from the iPad up, where the money goes. */}
+      {!balancesLoading && balances && balances.length > 0 && (
+      <div id="saldos-cafeteria" className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 lg:gap-5">
         {visibleBalances.map((b) => {
           // Prefer API flag (balance <= threshold); fall back to same inequality.
           const isLow = typeof b.is_low_balance === 'boolean'
@@ -640,21 +607,18 @@ export default function CafeteriaPage() {
             : parseFloat(b.balance) <= parseFloat(b.low_balance_threshold ?? '20');
           // Not while paid card top-ups on their way cover the alert level (same rule as the e-mail).
           const showLow = isLow && !pendingCoversLowBalance(b.balance, b.low_balance_threshold, b.pending_topups);
-          const left = b.student.is_active === false;
-          const notLinked = !b.student.loyverse_id;
-          const isSelected = childId === b.student.id;
+          const block = topUpBlock(b);
+          const staffWallet = b.student.tipo === 'personal';
           return (
-            <Card
-              key={b.id}
-              className={`flex flex-col ${isSelected ? 'ring-2 ring-purple/35' : ''}`}
-            >
-              <div className="flex items-center gap-3">
+            <Card key={b.id} className="flex flex-col">
+              {/* Name and grade wrap, never cut (D7). */}
+              <div className="flex items-start gap-3">
                 <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-md bg-green-50 text-green-700">
-                  <Coffee className="h-5 w-5" />
+                  <Coffee className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-ink">{b.student.user.full_name}</p>
-                  <p className="truncate text-xs text-muted">{b.student.tipo === 'personal' ? (b.student.puesto_label || 'Personal del colegio') : `${b.student.grade} · Grupo ${b.student.group}`}</p>
+                  <h2 className="break-words font-head text-base font-bold leading-snug text-ink">{b.student.user.full_name}</h2>
+                  <p className="break-words text-xs text-muted">{holderLine(b.student)}</p>
                 </div>
                 {showLow && <Badge variant="warning">Saldo bajo</Badge>}
               </div>
@@ -684,34 +648,24 @@ export default function CafeteriaPage() {
 
               <PendingTopUps items={b.pending_topups ?? []} whatsapp={whatsapp} applyTime={policy?.apply_time} />
 
-              {left ? (
-                <p className="mt-3 flex items-start gap-2 rounded-sm bg-warning-bg px-3 py-2 text-xs leading-snug text-ink">
-                  <AlertTriangle size={16} className="shrink-0 text-warning" aria-hidden="true" />
-                  <span>{b.student.tipo === 'personal'
-                    ? 'Esta cuenta ya no está activa en el colegio. Para aclarar su saldo, contacte al colegio.'
-                    : 'Este alumno ya no está activo en el colegio. Para aclarar su saldo, contacte al colegio.'}</span>
-                </p>
-              ) : notLinked && (
-                <p className="mt-3 flex items-start gap-2 rounded-sm bg-warning-bg px-3 py-2 text-xs leading-snug text-ink">
-                  <AlertTriangle size={16} className="shrink-0 text-warning" aria-hidden="true" />
-                  <span>{b.student.tipo === 'personal'
-                    ? 'Esta cuenta aún no está vinculada a cafetería/Loyverse. Contacte al colegio para activar el servicio.'
-                    : 'Este alumno aún no está vinculado a cafetería/Loyverse. Contacte al colegio para activar el servicio.'}</span>
-                </p>
+              {/* No online top-up for this wallet: the reason, not a button (A12). */}
+              {block && (
+                <TopUpUnavailable className="mt-3" block={block} staff={staffWallet}
+                  name={b.student.user.full_name.split(' ')[0]} />
               )}
 
               {canTopUp(b) && (
                 <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => { setSelectedStudent(b.student.id); setShowTopup(true); }}
+                  variant="primary"
+                  onClick={() => openTopup(b.student.id)}
                   loading={paying}
                   disabled={paying}
-                  className="mt-4 min-h-[44px] w-full focus-visible:ring-2 focus-visible:ring-purple/40 print:hidden"
+                  className={`mt-4 w-full ${TOPUP_CTA_CLASS}`}
                 >
                   <Plus size={16} aria-hidden="true" /> {paying ? 'Abriendo pago seguro…' : 'Recargar'}
                 </Button>
               )}
+              {canTopUp(b) && <SecurePaymentNote className="mt-2" />}
 
               <button
                 type="button"
@@ -724,7 +678,7 @@ export default function CafeteriaPage() {
                 {/* One text run: in an inline-flex button the spaces at the edges
                     of separate text nodes collapse («saldo bajo:$20· Cambiar»). */}
                 <span>
-                  Alerta de saldo bajo: <span className="font-semibold">${parseFloat(b.low_balance_threshold ?? '20').toFixed(0)}</span> · Cambiar
+                  Alerta de saldo bajo: <span className="font-semibold">{formatMXN(b.low_balance_threshold ?? '20')}</span> · Cambiar
                 </span>
               </button>
 
@@ -759,7 +713,7 @@ export default function CafeteriaPage() {
                           <div className="mb-1 flex items-baseline justify-between text-xs">
                             <span className="font-medium text-subtle">Presupuesto {label}</span>
                             <span className={over ? 'font-semibold text-coral' : 'text-muted'}>
-                              ${spent.toFixed(0)} / ${limit.toFixed(0)}
+                              {formatMXN(spent)} / {formatMXN(limit)}
                             </span>
                           </div>
                           <div
@@ -791,12 +745,9 @@ export default function CafeteriaPage() {
             </Card>
           );
         })}
+        {/* Spend-by-category breakdown (#14), for the child on screen. */}
+        <CafeteriaCategoriesCard student={childId ?? 'all'} childName={(balances?.length ?? 0) > 1 ? shownFirst : undefined} />
       </div>
-      )}
-
-      {/* Spend-by-category breakdown (#14) — follows the child switcher selection. */}
-      {!balancesLoading && balances && balances.length > 0 && (
-        <CafeteriaCategoriesCard student={childId ?? 'all'} />
       )}
 
       {/* No wallet at all: the API opens one for every linked child, so this
@@ -846,7 +797,11 @@ export default function CafeteriaPage() {
             <legend className="label">Alumnos y montos</legend>
             <p className="text-xs text-subtle">
               Un solo pago con tarjeta para varios hijos: escriba el monto de cada uno y deje vacío el de quien no recarga.
-              Mínimo ${topupMin} y máximo ${topupMax.toLocaleString('es-MX')} por alumno.
+            </p>
+            {/* Both limits up front, not found through an error (D14). */}
+            <p className="rounded-md bg-cream-2 px-3 py-2 text-xs leading-relaxed text-ink">
+              De {formatMXN(topupMin)} a {formatMXN(topupMax)} por alumno, y hasta{' '}
+              <strong>{formatMXN(groupMax)} en total</strong> por pago.
             </p>
             <ul className="divide-y divide-line rounded-md border border-line">
               {multiRows.map((r) => (
@@ -880,7 +835,7 @@ export default function CafeteriaPage() {
             </p>
             {multiOverMax && (
               <p className="text-xs text-coral" role="alert">
-                {`El total de un solo pago no puede pasar de $${groupMax.toLocaleString('es-MX')}. Haga dos pagos.`}
+                {`El total de un solo pago no puede pasar de ${formatMXN(groupMax)}. Haga dos pagos.`}
               </p>
             )}
             <button type="button" className="min-h-[44px] text-sm font-semibold text-purple underline-offset-2 hover:underline"
@@ -925,12 +880,12 @@ export default function CafeteriaPage() {
                 value={topupAmount}
                 onChange={(e) => setTopupAmount(e.target.value)}
               />
-              <p className="mt-1 text-xs text-subtle">Mínimo ${topupMin} · Máximo ${topupMax.toLocaleString('es-MX')}</p>
+              <p className="mt-1 text-xs text-subtle">De {formatMXN(topupMin)} a {formatMXN(topupMax)} por recarga</p>
               {topupAmount !== '' && Number.isFinite(topupAmountNum) && topupAmountNum > topupMax && (
-                <p className="mt-1 text-xs text-coral">El monto máximo por recarga es ${topupMax.toLocaleString('es-MX')}.</p>
+                <p className="mt-1 text-xs text-coral">El monto máximo por recarga es {formatMXN(topupMax)}.</p>
               )}
               {topupAmount !== '' && Number.isFinite(topupAmountNum) && topupAmountNum > 0 && topupAmountNum < topupMin && (
-                <p className="mt-1 text-xs text-coral">El monto mínimo por recarga es ${topupMin}.</p>
+                <p className="mt-1 text-xs text-coral">El monto mínimo por recarga es {formatMXN(topupMin)}.</p>
               )}
               <div className="mt-2.5 flex flex-wrap gap-2">
                 {TOPUP_PRESETS.map((amt) => (
@@ -944,7 +899,7 @@ export default function CafeteriaPage() {
                         : 'border-line bg-white text-muted hover:border-purple/40 hover:text-purple'
                     }`}
                   >
-                    {`$${amt}`}
+                    {formatMXN(amt)}
                   </button>
                 ))}
               </div>
@@ -985,15 +940,17 @@ export default function CafeteriaPage() {
                     </span>
                   )}
                 </span>
-                <span className="block text-xs text-muted">
-                  {!onlineAvailable
-                    ? 'Muy pronto podrá pagar con tarjeta desde el portal. Mientras tanto, recargue en efectivo en la caja de cafetería.'
-                    : loadsInstantly(policy, payAmount)
-                      ? 'El saldo se aplica en unos segundos.'
-                      : scheduled
-                        ? sentence(`El saldo se aplica ${applyPhrase(policy?.next_apply_at)}`)
+                {/* When the money arrives is said once (D15): here, or in the
+                    school's note below when the payment waits for the load. */}
+                {(!onlineAvailable || !applyWaits) && (
+                  <span className="block text-xs text-muted">
+                    {!onlineAvailable
+                      ? 'Muy pronto podrá pagar con tarjeta desde el portal. Mientras tanto, recargue en efectivo en la caja de cafetería.'
+                      : loadsInstantly(policy, payAmount)
+                        ? 'El saldo se aplica en unos segundos.'
                         : 'El saldo se aplica en minutos.'}
-                </span>
+                  </span>
+                )}
                 {onlineAvailable && (
                   <AmexNotAccepted className="mt-1.5" />
                 )}
@@ -1010,9 +967,9 @@ export default function CafeteriaPage() {
                 ven esta opción; el pago puede devolverse desde MultiCobros.
               </p>
             )}
-            {onlineAvailable && scheduled && (
+            {onlineAvailable && applyWaits && (
               <p role="note" className="rounded-md border border-amber/40 bg-amber/[0.07] px-3 py-2.5 text-xs leading-relaxed text-ink">
-                {applyNotice(policy)}
+                {applyNotice(policy, payMulti)}
               </p>
             )}
             {onlineAvailable && <BanortePaymentNotice />}
@@ -1052,7 +1009,7 @@ export default function CafeteriaPage() {
             )}
             <div className="px-4 py-3 text-xs text-muted">
               {scheduled
-                ? `Al continuar se abrirá la ventana segura de Banorte. No se acepta American Express. ${applyNotice(policy)}`
+                ? `Al continuar se abrirá la ventana segura de Banorte. No se acepta American Express. ${applyNotice(policy, payMulti)}`
                 : 'Al continuar se abrirá la ventana segura de Banorte. No se acepta American Express. Cuando el banco confirme, verá el saldo en el portal.'}
             </div>
           </dl>
@@ -1197,69 +1154,61 @@ export default function CafeteriaPage() {
 
       {/* Transactions — only when the family actually has cafeteria accounts */}
       {!balancesLoading && balances && balances.length > 0 && (
-      <Card title="Historial de movimientos">
-        {/* Filters (screen only: the printout is the list itself) */}
-        <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2 print:hidden lg:flex lg:flex-wrap">
-          {(balances?.length ?? 0) > 1 && (
-            <select
-              className="input-field min-h-[44px] text-base sm:text-sm lg:w-auto"
-              value={filterStudent}
-              onChange={(e) => {
-                // The sync effect mirrors this into ?alumno= and resets ?page=.
-                setChildId(Number(e.target.value));
-              }}
-              aria-label="Filtrar por alumno"
-            >
-              {balances?.map((b) => (
-                <option key={b.student.id} value={b.student.id}>{b.student.user.full_name}</option>
-              ))}
-            </select>
+      <Card title={historyTitle}>
+        {/* One filter in sight; dates and order folded; files in «Descargar»
+            (D4). The child is the header's switcher: no second picker here (D2).
+            Screen only: the printout is the list itself. */}
+        <HistoryToolbar
+          className="mb-4"
+          primary={(
+            <>
+              <select
+                className="input-field min-h-[44px] w-auto text-base sm:text-sm"
+                value={filterType}
+                onChange={(e) => set({ tipo: e.target.value || null, page: null })}
+                aria-label="Filtrar por tipo"
+              >
+                <option value="">Todos los movimientos</option>
+                <option value="purchase">Compras</option>
+                <option value="topup">Recargas</option>
+                <option value="refund">Devoluciones</option>
+              </select>
+              {filtersActive && (
+                <Button variant="ghost" size="sm" onClick={clearFilters} className="min-h-[44px] text-muted">
+                  <X size={16} aria-hidden="true" /> Limpiar filtros
+                </Button>
+              )}
+            </>
           )}
-          <select
-            className="input-field min-h-[44px] text-base sm:text-sm lg:w-auto"
-            value={filterType}
-            onChange={(e) => set({ tipo: e.target.value || null, page: null })}
-            aria-label="Filtrar por tipo"
-          >
-            <option value="">Todos los tipos</option>
-            <option value="purchase">Compras</option>
-            <option value="topup">Recargas</option>
-            <option value="refund">Devoluciones</option>
-          </select>
-          {filtersActive && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={clearFilters}
-              className="min-h-[44px] text-muted lg:w-auto"
-            >
-              <X size={16} aria-hidden="true" /> Limpiar filtros
-            </Button>
+          moreActive={!!filterFrom || !!filterTo || !!sort.key}
+          more={(
+            <>
+              {/* Presets first: "este mes" is what a parent actually wants to see. */}
+              <DateRangeFilter
+                idPrefix="mov"
+                value={{ from: filterFrom, to: filterTo }}
+                onChange={(r) => set({ desde: r.from || null, hasta: r.to || null, page: null })}
+              />
+              <SortChips
+                options={TX_SORT_OPTIONS}
+                sort={sort}
+                onSort={(next) => set({ orden: serializeSort(next), page: null })}
+              />
+            </>
           )}
-        </div>
-
-        {/* Presets first: "este mes" is what a parent actually wants to see, and
-            on a phone it used to cost two native date pickers. */}
-        <DateRangeFilter
-          idPrefix="mov"
-          className="mb-4 print:hidden"
-          value={{ from: filterFrom, to: filterTo }}
-          onChange={(r) => set({ desde: r.from || null, hasta: r.to || null, page: null })}
+          download={(
+            <PortalExportButtons
+              what="movimientos"
+              filenamePrefix="movimientos_cafeteria"
+              fetch={exportMovements}
+              extra={statementStudent ? [{
+                label: 'Estado de cuenta del mes (PDF)',
+                hint: 'Saldo y movimientos de este mes',
+                run: downloadStatement,
+              }] : []}
+            />
+          )}
         />
-
-        {/* Sort (server-side, whole history) + download of exactly this view. */}
-        <div className="mb-4 flex flex-col gap-3 print:hidden sm:flex-row sm:items-center sm:justify-between">
-          <SortChips
-            options={TX_SORT_OPTIONS}
-            sort={sort}
-            onSort={(next) => set({ orden: serializeSort(next), page: null })}
-          />
-          <PortalExportButtons
-            what="movimientos"
-            filenamePrefix="movimientos_cafeteria"
-            fetch={exportMovements}
-          />
-        </div>
 
         {txError ? (
           <ErrorState onRetry={() => refetchTx()} />
@@ -1278,15 +1227,9 @@ export default function CafeteriaPage() {
               icon={Coffee}
               title="Sin movimientos"
               description="Los movimientos de cafetería aparecerán aquí."
-              action={anyLinked ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() =>
-                    document.getElementById('saldos-cafeteria')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                  }
-                >
-                  <Plus size={16} aria-hidden="true" /> Recargar saldo
+              action={shownTopUp ? (
+                <Button variant="primary" onClick={() => openTopup(shownTopUp.student.id)} className={TOPUP_CTA_CLASS}>
+                  <Plus size={16} aria-hidden="true" /> Recargar
                 </Button>
               ) : undefined}
             />
@@ -1298,12 +1241,14 @@ export default function CafeteriaPage() {
               {filtersActive ? ' · filtros aplicados' : ''}
             </p>
             <div className="divide-y divide-cream">
-            {transactions.map((tx) => (
+            {transactions.map((tx) => {
+              const direction = movementDirection(tx);
+              return (
               <div key={tx.id} className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 print:break-inside-avoid sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                 <div className="flex min-w-0 items-start gap-3">
-                  <span className="mt-0.5 flex-shrink-0">{txIcon(tx.transaction_type)}</span>
+                  <MovementIcon direction={direction} />
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-ink">{txLabel(tx.transaction_type)}</p>
+                    <p className="text-sm font-medium text-ink">{movementLabel(tx.transaction_type)}</p>
                     <p className="text-xs text-subtle">
                       {format(new Date(tx.date), 'd MMM yyyy · HH:mm', { locale: es })}
                     </p>
@@ -1318,12 +1263,8 @@ export default function CafeteriaPage() {
                     ) : null}
                   </div>
                 </div>
-                <div className="flex flex-shrink-0 items-baseline justify-between gap-2 pl-7 sm:block sm:pl-0 sm:text-right">
-                  <span className={`text-sm font-semibold ${
-                    txSign(tx) === '+' ? 'text-green-700' : 'text-ink'
-                  }`}>
-                    {txSign(tx)}{formatMXN(Math.abs(parseFloat(tx.amount)))}
-                  </span>
+                <div className="flex flex-shrink-0 items-baseline justify-between gap-2 pl-11 sm:block sm:pl-0 sm:text-right">
+                  <MovementAmount amount={tx.amount} direction={direction} />
                   {tx.applied === false && (
                     // History only: a purchase older than the opening balance, or a
                     // POS refund the balance already holds (opening balance, a
@@ -1337,7 +1278,8 @@ export default function CafeteriaPage() {
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
             </div>
             <div className="print:hidden">
               <Pagination page={page} pageSize={TX_PAGE_SIZE} count={txCount}

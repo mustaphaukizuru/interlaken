@@ -140,7 +140,10 @@ export function Modal({ open, onClose, title, children, maxWidth = 384, fullScre
             type="button"
             onClick={onClose}
             aria-label="Cerrar"
-            className="-mr-1.5 -mt-1.5 rounded-sm p-2.5 text-subtle hover:bg-cream hover:text-ink focus:outline-none focus:ring-2 focus:ring-purple/30"
+            // focus-visible, not focus: the dialog moves focus here on open, and
+            // after a tap that drew a ring that looked like a pressed «×» (D16).
+            // Keyboard users still see it.
+            className="-mr-1.5 -mt-1.5 rounded-sm p-2.5 text-subtle hover:bg-cream hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-purple/40"
           >
             <X className="h-5 w-5" />
           </button>

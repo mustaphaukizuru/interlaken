@@ -4,6 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Bell, CalendarDays, Coffee, FileText, Megaphone, Receipt, Sparkles } from 'lucide-react';
 import { SectionCard, SectionEmpty } from '@/components/ui/SectionCard';
 import { portalApi, type NovedadItem } from '@/services/api';
+import { format, parseISO } from 'date-fns';
+import { es } from 'date-fns/locale';
 import { formatDateTime } from '@/lib/format';
 
 const KEY = 'interlaken:novedades-seen';
@@ -18,14 +20,26 @@ export function writeSeen(iso: string) {
   try { localStorage.setItem(KEY, iso); } catch { /* private mode */ }
 }
 
-function NovedadRow({ it, Icon }: { it: NovedadItem; Icon: typeof Bell }) {
+/** A school date is a whole day (the API's `all_day` + `day`): «Lunes 7 de
+ *  diciembre», never «12:00 a.m.» (D11, live check 2026-12-02). */
+type Item = NovedadItem & { all_day?: boolean; day?: string };
+
+function whenOf(it: Item): string {
+  if (it.all_day && it.day && /^\d{4}-\d{2}-\d{2}$/.test(it.day)) {
+    const line = format(parseISO(it.day), "EEEE d 'de' MMMM", { locale: es });
+    return line.charAt(0).toUpperCase() + line.slice(1);
+  }
+  return formatDateTime(it.at);
+}
+
+function NovedadRow({ it, Icon }: { it: Item; Icon: typeof Bell }) {
   return (
     <>
       <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-sm ${it.unread ? 'bg-purple/10 text-purple' : 'bg-cream text-subtle'}`}><Icon size={16} aria-hidden="true" /></span>
       <span className="min-w-0 flex-1">
         <span className={`block truncate text-sm ${it.unread ? 'font-semibold text-ink' : 'text-ink'}`}>{it.title}</span>
         {it.text && <span className="block truncate text-xs text-muted">{it.text}</span>}
-        <span className="block text-xs text-subtle">{formatDateTime(it.at)}</span>
+        <span className="block text-xs text-subtle">{whenOf(it)}</span>
       </span>
       {it.unread && <><span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-pink" aria-hidden="true" /><span className="sr-only">Nuevo</span></>}
     </>
@@ -37,7 +51,7 @@ export function NovedadesPanel({ className = '' }: { className?: string }) {
   const [since] = useState<string | null>(readSeen);
   const { data, isLoading } = useQuery({ queryKey: ['novedades', since], queryFn: async () => (await portalApi.novedades(since ?? undefined)).data, staleTime: 60_000 });
   useEffect(() => { if (data) writeSeen(new Date().toISOString()); }, [data]);
-  const items: NovedadItem[] = (data?.items ?? []).slice(0, MAX_ROWS);
+  const items: Item[] = (data?.items ?? []).slice(0, MAX_ROWS);
   // The server counts every item it sent; the panel has no «ver todas» page,
   // so the title counts the new rows it actually lists.
   const unread = items.filter((it) => it.unread).length;

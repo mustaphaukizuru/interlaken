@@ -45,13 +45,13 @@ const SAMPLE_USER: User = {
   },
 };
 
-function renderPage() {
+function renderPage(route = "/portal/perfil") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[route]}>
         <ProfilePage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -112,14 +112,32 @@ describe('ProfilePage', () => {
     expect(updateMe).not.toHaveBeenCalled();
   });
 
-  it('shows a read-only profile to families: no save, no photo upload, a correction link', () => {
+  it('shows a read-only profile to families: text, not boxes; no save, no photo upload, a correction link', () => {
     renderPage(); // SAMPLE_USER is a parent
-    expect(screen.getByLabelText('Nombre')).toBeDisabled();
-    expect(screen.getByLabelText('Apellidos')).toBeDisabled();
-    expect(screen.getByLabelText('WhatsApp')).toBeDisabled();
+    // D12 (live check 2026-12-02): the school's data reads as text, never a grey input.
+    expect(screen.queryByRole('textbox')).toBeNull();
+    const term = (t: string) => screen.getByText(t, { selector: 'dt' }).parentElement!;
+    expect(term('Nombre')).toHaveTextContent('Ana López');
+    expect(term('Correo')).toHaveTextContent('padre@example.com');
+    expect(term('WhatsApp')).toHaveTextContent('5512345678');
+    expect(term('Tipo de cuenta')).toHaveTextContent('Padre, madre o tutor');
     expect(screen.queryByRole('button', { name: /guardar cambios/i })).not.toBeInTheDocument();
     expect(screen.getByText(/Sus datos los actualiza el colegio/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Solicite la corrección/ })).toHaveAttribute('href', expect.stringContaining('mailto:info@interlaken.com.mx'));
+    // One wording for every correction link.
+    const fixes = screen.getAllByRole('link', { name: 'Solicitar corrección' });
+    expect(fixes[0]).toHaveAttribute('href', expect.stringContaining('mailto:info@interlaken.com.mx'));
+    expect(screen.queryByText(/Solicite la corrección/)).toBeNull();
     expect(updateMe).not.toHaveBeenCalled();
+  });
+
+  it('a pupil login reads as the school account it is, and the privacy card has no acronyms (A3, D5)', () => {
+    useAuthStore.setState({ user: { ...SAMPLE_USER, role: 'student' } });
+    const { unmount } = renderPage();
+    expect(screen.getByText('Tipo de cuenta', { selector: 'dt' }).parentElement).toHaveTextContent('Correo escolar del alumno');
+    unmount();
+    renderPage('/portal/perfil?tab=privacidad');
+    expect(screen.getByRole('heading', { name: 'Privacidad y sus datos' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Abrir Privacidad' })).toHaveAttribute('href', '/portal/privacidad');
+    expect(screen.queryByText(/LFPDPPP|ARCO/)).toBeNull();
   });
 });

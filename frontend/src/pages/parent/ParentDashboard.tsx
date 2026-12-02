@@ -18,6 +18,9 @@ import { cafeteriaApi, portalApi } from '@/services/api';
 import { PushOptIn } from '@/components/portal/PushOptIn';
 import { InstallHint } from '@/components/portal/InstallHint';
 import { BalanceWithPending } from '@/components/portal/BalanceWithPending';
+import { SecurePaymentNote, TopUpLink, TopUpUnavailable } from '@/components/portal/TopUp';
+import { TOPUP_CTA_CLASS, topUpBlock, topUpHref, type TopUpBlock } from '@/components/portal/topUpRules';
+import { holderLine } from '@/components/portal/gradeLabel';
 import type { CafeteriaBalance, DashboardData, PendingTopUp } from '@/types';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -80,7 +83,8 @@ interface HoyItem {
   tone: 'warning' | 'info' | 'danger' | 'neutral';
   title: string;
   text?: string;
-  action?: { label: string; to: string; aria?: string; onClick?: () => void };
+  /** `topup`: the portal's one «Recargar» button (D3), not a text link. */
+  action?: { label: string; to: string; aria?: string; onClick?: () => void; topup?: boolean };
 }
 
 const TONE: Record<HoyItem['tone'], string> = {
@@ -138,7 +142,8 @@ export default function ParentDashboard() {
   const selectedBalance = balances.find((b) => b.student === selectedChild?.id)
     ?? (children.length <= 1 && balances.length === 1 ? balances[0] : undefined);
   const hasCafeteria = balances.length > 0;
-  const otherChildren = children.filter((c) => c.id !== selectedChild?.id);
+  // The figures card: a child's consumption, or a staff member's puesto.
+  const showKpis = (hasCafeteria && !!selectedChild) || staffOnly;
   // Whether the selected wallet takes an online top-up (on the POS, still
   // attending): the cafetería page's own list, same key and request. A child
   // who cannot gets a note instead of «Recarga rápida», whose chips would open
@@ -153,21 +158,31 @@ export default function ParentDashboard() {
     enabled: hasCafeteria,
     staleTime: 60_000,
   });
-  const selectedWallet = wallets?.find((w) => w.student.id === selectedChild?.id);
-  const topUpBlocked = !!selectedWallet && !canTopUp(selectedWallet);
+  // Why a child takes no online top-up (not yet on the cafetería's till, or
+  // gone), from the same list; unknown until it answers.
+  const blockOf = (id?: number): TopUpBlock | null => {
+    const w = id == null ? undefined : wallets?.find((x) => x.student.id === id);
+    return w && !canTopUp(w) ? topUpBlock(w) : null;
+  };
+  const selectedBlock = blockOf(selectedChild?.id);
 
   // ── «Hoy»: what needs attention now, built only from data already here ──
   const hoy: HoyItem[] = [];
   // `low` already honours the paid top-ups on their way (backend).
   const lowBalances = balances.filter((b) => b.low);
   for (const b of lowBalances) {
+    // A12: no «Recargar» for a child whose online top-ups are not active; the
+    // row says so and opens the child's cafetería, where the reason is.
+    const blocked = blockOf(b.student) != null;
     hoy.push({
       key: `low-${b.student ?? b.student_name}`,
       icon: AlertTriangle,
       tone: 'warning',
       title: balances.length > 1 ? `Saldo bajo de ${firstName(b.student_name)}` : 'Saldo bajo en cafetería',
-      text: `Quedan ${formatMXN(b.balance)}.`,
-      action: { label: 'Recargar', to: cafeteriaLink(b), aria: balances.length > 1 ? `Recargar a ${b.student_name}` : undefined },
+      text: blocked ? `Quedan ${formatMXN(b.balance)}. Recarga en línea no disponible.` : `Quedan ${formatMXN(b.balance)}.`,
+      action: blocked
+        ? { label: 'Ver detalle', to: cafeteriaLink(b), aria: `Ver la cafetería de ${b.student_name}` }
+        : { label: 'Recargar', to: topUpHref(b.student), aria: balances.length > 1 ? `Recargar a ${b.student_name}` : undefined, topup: true },
     });
   }
   for (const b of balances) {
@@ -291,18 +306,49 @@ export default function ParentDashboard() {
           </section>
         </Reveal>
 
-        {/* 2. The selected child's wallet + ≤ 3 KPIs */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-5">
-          <Reveal className="lg:col-span-2" delay={40}>
+        {/* 2. Several children: one card each, all alike (D2). The header's
+               switcher only chooses whose figures the charts below show. */}
+        {several && hasCafeteria && (
+          <Reveal delay={40}>
+            <section aria-labelledby="monederos-title">
+              <h2 id="monederos-title" className="mb-3 font-head text-base font-bold text-ink">Monederos de cafetería</h2>
+              <ul className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${children.length >= 3 ? 'xl:grid-cols-3' : ''}`}>
+                {children.map((c) => {
+                  const b = balances.find((x) => x.student === c.id);
+                  return (
+                    <li key={c.id}>
+                      <ChildWallet
+                        id={c.id}
+                        name={c.name}
+                        meta={holderLine(c)}
+                        balance={b}
+                        block={blockOf(c.id)}
+                        onCredential={() => setChildId(c.id)}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+              {children.some((c) => balances.some((x) => x.student === c.id) && !blockOf(c.id)) && (
+                <SecurePaymentNote className="mt-3" />
+              )}
+            </section>
+          </Reveal>
+        )}
+
+        {/* 2. One child: the wallet + its figures */}
+        {(!several || !hasCafeteria) && (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:gap-5">
+          <Reveal className={showKpis ? 'md:col-span-2' : 'md:col-span-3'} delay={40}>
             {hasCafeteria && selectedBalance ? (
               <WalletHero
                 childId={selectedBalance.student}
                 name={selectedBalance.student_name}
-                several={several}
                 balance={selectedBalance.balance || '0'}
                 pending={pendingOf(selectedBalance)}
                 low={!!selectedBalance.low}
-                topUp={!topUpBlocked}
+                block={selectedBlock}
+                staff={staffOnly}
               />
             ) : hasCafeteria ? (
               <div className="card h-full">
@@ -327,14 +373,17 @@ export default function ParentDashboard() {
               </div>
             )}
           </Reveal>
-          <Reveal delay={70}>
-            <Kpis
-              childId={hasCafeteria ? selectedChild?.id : undefined}
-              staffPuesto={staffOnly ? (children[0].puesto_label || 'Sin asignar') : null}
-              count={data?.children_count ?? children.length}
-            />
-          </Reveal>
+          {showKpis && (
+            <Reveal delay={70}>
+              <Kpis
+                childId={hasCafeteria ? selectedChild?.id : undefined}
+                childName={hasCafeteria && selectedChild && !staffOnly ? firstName(selectedChild.name) : undefined}
+                staffPuesto={staffOnly ? (children[0].puesto_label || 'Sin asignar') : null}
+              />
+            </Reveal>
+          )}
         </div>
+        )}
 
         {/* Install + web-push hints (each renders only when relevant) */}
         <div className="space-y-3 empty:hidden">
@@ -342,52 +391,26 @@ export default function ParentDashboard() {
           <PushOptIn />
         </div>
 
-        {/* 3. Novedades and the other children, as rows */}
-        <div className={`grid grid-cols-1 gap-5 ${several ? 'lg:grid-cols-2' : ''}`}>
-          <Reveal delay={20}><NovedadesPanel className="h-full" /></Reveal>
-          {several && (
+        {/* 3. Several children: the picked child's figures beside Novedades,
+               titled with the child's name (D8). One child: Novedades alone. */}
+        <div className={`grid grid-cols-1 gap-5 ${several && hasCafeteria ? 'md:grid-cols-2' : ''}`}>
+          {several && hasCafeteria && (
             <Reveal delay={20}>
-              <section aria-labelledby="otros-title" className="card h-full !p-0">
-                <h2 id="otros-title" className="border-b border-cream px-5 py-4 font-head text-base font-bold text-ink">
-                  {otherChildren.length === 1 ? 'Su otro alumno' : 'Sus otros alumnos'}
-                </h2>
-                <ul aria-label="Otros alumnos">
-                  {otherChildren.map((c) => {
-                    const b = balances.find((x) => x.student === c.id);
-                    return (
-                      <li key={c.id} className="flex items-center gap-3 border-b border-line px-5 py-3 last:border-0">
-                        <Avatar user={avatarOf(c.name)} size={36} />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-ink">{c.name}</p>
-                          {b ? (
-                            <BalanceWithPending variant="tile" label={null} balance={b.balance} pending={pendingOf(b)} low={b.low} />
-                          ) : (
-                            <p className="text-xs text-subtle">Sin monedero activo</p>
-                          )}
-                        </div>
-                        {b?.student && (
-                          <Link to={cafeteriaLink(b)} aria-label={`Recargar a ${c.name}`} className="inline-flex min-h-[44px] shrink-0 items-center rounded-sm px-3 text-sm font-semibold text-purple transition-colors hover:bg-purple/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40">
-                            Recargar
-                          </Link>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
+              <Kpis childId={selectedChild?.id} childName={selectedChild ? firstName(selectedChild.name) : undefined} staffPuesto={null} />
             </Reveal>
           )}
+          <Reveal delay={20}><NovedadesPanel className="h-full" /></Reveal>
         </div>
 
         {/* 4. Cafeteria spending trend + category breakdown — cafeteria families only (lazy chunks) */}
         {hasCafeteria && (
           <Reveal delay={20}>
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               <Suspense fallback={<div className="skeleton h-[300px] rounded-md" aria-hidden="true" />}>
-                <CafeteriaTrendCard student={selectedChild?.id ?? 'all'} />
+                <CafeteriaTrendCard student={selectedChild?.id ?? 'all'} childName={several && selectedChild ? firstName(selectedChild.name) : undefined} />
               </Suspense>
               <Suspense fallback={<div className="skeleton h-[300px] rounded-md" aria-hidden="true" />}>
-                <CafeteriaCategoriesCard student={selectedChild?.id ?? 'all'} />
+                <CafeteriaCategoriesCard student={selectedChild?.id ?? 'all'} childName={several && selectedChild ? firstName(selectedChild.name) : undefined} />
               </Suspense>
             </div>
           </Reveal>
@@ -418,7 +441,11 @@ function HoyRow({ item, ok = false }: { item: HoyItem; ok?: boolean }) {
         <p className="line-clamp-2 text-sm font-semibold text-ink">{item.title}</p>
         {item.text && <p className="text-[13px] leading-snug text-muted">{item.text}</p>}
       </div>
-      {a && (
+      {a && (a.topup ? (
+        <Link to={a.to} aria-label={a.aria} className={`shrink-0 ${TOPUP_CTA_CLASS}`}>
+          <Plus size={16} aria-hidden="true" /> {a.label}
+        </Link>
+      ) : (
         <Link
           to={a.to}
           onClick={a.onClick}
@@ -427,29 +454,27 @@ function HoyRow({ item, ok = false }: { item: HoyItem; ok?: boolean }) {
         >
           {a.label} <ArrowRight size={16} aria-hidden="true" />
         </Link>
-      )}
+      ))}
     </li>
   );
 }
 
 /**
- * Hero: the SELECTED child's cafetería wallet (never a sum of siblings),
- * quick top-up chips and the credential. The chips deep-link into
+ * Hero (one child): the child's cafetería wallet, the portal's «Recargar»
+ * with quick amounts beside it, and the credential. The chips deep-link into
  * CafeteriaPage with `?recarga=<monto>&hijo=<id>` so its top-up wizard opens
  * for this child with the amount prefilled (no payment logic here). A wallet
- * that takes no online top-up (`topUp` false) shows a note instead.
+ * that takes no online top-up (`block`) says why instead (A12).
  */
-function WalletHero({ childId, name, several, balance, pending, low, topUp = true }: {
-  childId?: number; name: string; several: boolean; balance: string;
+function WalletHero({ childId, name, balance, pending, low, block = null, staff = false }: {
+  childId?: number; name: string; balance: string;
   /** Paid card top-ups waiting for the 7:30 POS load: «$150.00 → $350.00». */
   pending: Pick<PendingTopUp, 'amount' | 'apply_due_at'>[];
   low: boolean;
-  /** False when the wallet is not on the POS yet (or its holder left). */
-  topUp?: boolean;
+  /** Why the wallet takes no online top-up (not on the till yet, or its holder left). */
+  block?: TopUpBlock | null;
+  staff?: boolean;
 }) {
-  const first = firstName(name);
-  const hijo = childId ? `hijo=${childId}` : '';
-  const page = hijo ? `/portal/cafeteria?${hijo}` : '/portal/cafeteria';
   return (
     <section data-testid="wallet-hero" aria-label={`Monedero de ${name}`} className="card flex h-full flex-col gap-5">
       <BalanceWithPending
@@ -457,38 +482,30 @@ function WalletHero({ childId, name, several, balance, pending, low, topUp = tru
         balance={balance}
         pending={pending}
         low={low}
-        label={several ? `Saldo de ${first}` : 'Saldo Cafetería'}
-        pendingLabel={several ? `Saldo en caja de ${first}` : 'Saldo en caja'}
+        label="Saldo Cafetería"
+        pendingLabel="Saldo en caja"
         caption={<p className="mt-0.5 text-xs text-subtle">{name}</p>}
         expandable
       />
       <div className="mt-auto space-y-3">
-        {!topUp ? (
-          <p className="flex items-start gap-2 rounded-sm bg-warning-bg px-3 py-2 text-xs leading-snug text-ink">
-            <AlertTriangle size={16} className="shrink-0 text-warning" aria-hidden="true" />
-            <span>Las recargas en línea aún no están activas para {name}. Contacte al colegio para activarlas.</span>
-          </p>
+        {block ? (
+          <TopUpUnavailable block={block} name={firstName(name)} staff={staff} />
         ) : (
         <div>
-          <p className="mb-2 text-xs font-semibold text-subtle">Recarga rápida</p>
           <div className="flex flex-wrap items-center gap-2">
+            <TopUpLink studentId={childId} name={name} />
             {QUICK_TOPUP_AMOUNTS.map((amt) => (
               <Link
                 key={amt}
-                to={`/portal/cafeteria?recarga=${amt}${hijo ? `&${hijo}` : ''}`}
-                aria-label={`Recargar $${amt} a ${name}`}
-                className="inline-flex min-h-[44px] items-center gap-1 rounded-sm bg-purple-light px-4 text-sm font-bold text-purple transition-colors hover:bg-purple-xlight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40"
+                to={topUpHref(childId, amt)}
+                aria-label={`Recargar ${formatMXN(amt)} a ${name}`}
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-sm bg-purple-light px-3.5 text-sm font-bold tabular-nums text-purple transition-colors hover:bg-purple-xlight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40"
               >
-                <Plus size={16} aria-hidden="true" /> ${amt}
+                <Plus size={16} aria-hidden="true" /> {formatMXN(amt)}
               </Link>
             ))}
-            <Link
-              to={page}
-              className="inline-flex min-h-[44px] items-center rounded-sm px-3 text-sm font-semibold text-purple transition-colors hover:bg-purple/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40"
-            >
-              Elegir otro monto
-            </Link>
           </div>
+          <SecurePaymentNote className="mt-2.5" />
         </div>
         )}
         <Link
@@ -502,8 +519,52 @@ function WalletHero({ childId, name, several, balance, pending, low, topUp = tru
   );
 }
 
-/** At most three figures for the selected child, from queries the page already makes. */
-function Kpis({ childId, staffPuesto, count }: { childId?: number; staffPuesto: string | null; count: number }) {
+/**
+ * One child's wallet among several (D2): every child gets the same card, with
+ * the portal's «Recargar» (or the reason there is none, A12) and the
+ * credential. Nothing here depends on which child the header has picked.
+ */
+function ChildWallet({ id, name, meta, balance, block, onCredential }: {
+  id: number; name: string; meta: string;
+  balance?: DashboardBalance;
+  block: TopUpBlock | null;
+  /** The credential page shows the picked child: pick this one first. */
+  onCredential: () => void;
+}) {
+  return (
+    <article aria-label={`Monedero de ${name}`} className="card flex h-full flex-col gap-4 !p-5">
+      <div className="flex items-start gap-3">
+        <Avatar user={avatarOf(name)} size={40} />
+        <div className="min-w-0 flex-1">
+          <h3 className="break-words font-head text-base font-bold leading-snug text-ink">{name}</h3>
+          {meta && <p className="break-words text-xs text-muted">{meta}</p>}
+        </div>
+      </div>
+      {balance ? (
+        <BalanceWithPending variant="card" label="Saldo" balance={balance.balance || '0'} pending={pendingOf(balance)} low={balance.low} />
+      ) : (
+        <p className="text-sm text-subtle">Sin monedero activo</p>
+      )}
+      <div className="mt-auto flex flex-wrap items-center gap-2">
+        {balance && (block
+          ? <TopUpUnavailable className="w-full" block={block} name={firstName(name)} />
+          : <TopUpLink studentId={id} name={name} />)}
+        <Link
+          to="/portal/credencial"
+          onClick={onCredential}
+          aria-label={`Ver credencial de ${name}`}
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-sm px-3 text-sm font-semibold text-ink transition-colors hover:bg-ink/5 hover:text-purple focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40"
+        >
+          <QrCode size={18} aria-hidden="true" /> Credencial
+        </Link>
+      </div>
+    </article>
+  );
+}
+
+/** The picked child's consumption, titled with whose it is (D8), or a staff
+ *  member's puesto; from queries the page already makes. */
+function Kpis({ childId, childName, staffPuesto }: { childId?: number; childName?: string; staffPuesto: string | null }) {
   // The trend chart's own query (same key and payload): one request for both.
   const { data: trend, isError: trendError } = useQuery({
     queryKey: ['cafeteria-spending-trend', 30, childId ?? 'all'],
@@ -515,20 +576,23 @@ function Kpis({ childId, staffPuesto, count }: { childId?: number; staffPuesto: 
   if (childId != null) {
     // «…» while it loads, words if it fails: never a bare «—» (QA 2026-11-24).
     const pending = trendError ? 'Sin datos' : '…';
-    items.push({ label: 'Consumo en 30 días', value: trend ? formatMXN(trend.total) : pending });
+    items.push({ label: 'Últimos 30 días', value: trend ? formatMXN(trend.total) : pending });
     items.push({ label: 'Promedio por día', value: trend ? formatMXN(trend.average) : pending });
   }
-  items.push(staffPuesto != null
-    ? { label: 'Personal del colegio', value: staffPuesto }
-    : { label: 'Alumnos', value: count });
+  if (staffPuesto != null) items.push({ label: 'Personal del colegio', value: staffPuesto });
+  if (!items.length) return null;
+  const title = staffPuesto != null && childId == null ? 'Su cuenta' : childName ? `Consumo de ${childName}` : 'Consumo en cafetería';
   return (
-    <dl className="card grid h-full grid-cols-3 content-start gap-4 lg:grid-cols-1">
-      {items.map((k) => (
-        <div key={k.label} className="min-w-0">
-          <dt className="text-xs font-medium text-muted">{k.label}</dt>
-          <dd className="mt-1 truncate font-head text-lg font-bold tabular-nums text-ink">{k.value}</dd>
-        </div>
-      ))}
-    </dl>
+    <section aria-label={title} className="card h-full">
+      <h2 className="font-head text-base font-bold text-ink">{title}</h2>
+      <dl className="mt-3 grid grid-cols-2 content-start gap-4 md:grid-cols-1">
+        {items.map((k) => (
+          <div key={k.label} className="min-w-0">
+            <dt className="text-xs font-medium text-muted">{k.label}</dt>
+            <dd className="mt-1 break-words font-head text-lg font-bold tabular-nums text-ink">{k.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }

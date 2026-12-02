@@ -58,9 +58,9 @@ describe('CafeteriaTopupReturn polling', () => {
     renderAt('?payment_id=9');
 
     expect(await screen.findByText('Pago confirmado')).toBeInTheDocument();
-    expect(screen.getByText(/cargará el monto en el POS/i)).toBeInTheDocument();
+    expect(screen.getByText(/cargará el monto en la caja de cafetería/i)).toBeInTheDocument();
     expect(toastSuccess).toHaveBeenCalledWith(
-      'Pago confirmado. El colegio cargará el saldo en el POS.',
+      'Pago confirmado. El colegio cargará el saldo en la caja de cafetería.',
     );
   });
 
@@ -73,7 +73,7 @@ describe('CafeteriaTopupReturn polling', () => {
 
     expect(await screen.findByText('Pago confirmado')).toBeInTheDocument();
     expect(screen.getByText(/ya está cargado en la cafetería: su hijo\(a\) ya puede usarlo/)).toBeInTheDocument();
-    expect(screen.queryByText(/cargará el monto en el POS/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/cargará el monto en la caja de cafetería/)).not.toBeInTheDocument();
     expect(toastSuccess).toHaveBeenCalledWith('Pago confirmado. El saldo ya está en la cafetería.');
   });
 
