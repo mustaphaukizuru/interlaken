@@ -331,24 +331,49 @@ as a portal notification and by email (`topup_apply_report`).
 
 **Many at once: «Subir reporte de MultiCobros»** (button in «Por aplicar» and
 in Depósitos). In MultiCobros go to Analítica → Reportes → Transacciones
-Payworks 2, choose the dates (yesterday and today, say) and export
-(`MovimientosPayworks_export_<n>.xlsx`, or .csv). Upload it: the preview lists
-one result per operation before anything changes. **Verificar N pagos**
-verifies the real (PRD) approved sales whose amount, referencia and
-authorization code equal ours, through exactly the rule of step 1 (same
-checks, same lock, same audit row plus `via: multicobros-upload`), and
-applies at once the ones Loyverse already holds. Nothing else changes:
+Payworks 2, choose the dates (at least the last 7 days, so the unanswered
+attempts below can close) and export (`MovimientosPayworks_export_<n>.xlsx`, or
+.csv). Upload it: the preview lists one result per operation before anything
+changes. The confirm button (**Verificar N pagos**, or **Aplicar N cambios**
+when there is more than verifying) does three things, each through the rule a
+person would use (same checks, same lock, same audit row plus `via:
+multicobros-upload`, the uploader as actor):
+
+1. verifies the real (PRD) approved sales whose amount, referencia and
+   authorization code equal ours (the rule of step 1), and applies at once the
+   ones Loyverse already holds;
+2. settles the approvals the app never received (*Se acreditará*: expired,
+   replaced, bank timeout) through «Conciliar» (`reconcile_approved`) with the
+   report's referencia, authorization and amount: credited exactly once and
+   verified (owner points 2026-12-01, D4);
+3. closes as not charged the unanswered attempts the file proves were never
+   charged (*Se cerrará sin cargo*, `reconcile_not_charged`): listed declined
+   and never approved, or not listed at all while the file runs from the
+   attempt's date to at least **2 bank business days** after it (weekends and
+   the CNBV bank holidays skipped, `payments/bank_days.py`). An attempt the
+   file does not reach that far yet stays *Sigue abierto*; a later, wider
+   report closes it.
+
+Uploading the same file again changes nothing. Everything else is left for a
+person:
 
 - *Diferencia* (amount, referencia, authorization, PAGO id or state differ) and
   *No aprobada en MultiCobros*: never verified; do not load them and tell the
   direction.
 - *Banorte no muestra* (`no_aparece`): an approval of ours inside the file's
   dates that the file does not list. Do not load it.
-- *Requiere conciliación* (`por_conciliar`): MultiCobros shows an approved sale
-  the app never received (expired, replaced, bank timeout). «Conciliar» opens
-  the usual dialog pre-filled with the report's values; staff confirm each one.
-- Refunds and cancellations of our payments, declined attempts, sales of other
-  channels and simulations are listed for information only.
+- *Requiere conciliación* (`por_conciliar` the upload could not settle: values
+  the dialog would refuse, such as a referencia of another payment, or the
+  15-second budget ran out): «Conciliar» opens the usual dialog pre-filled with
+  the report's values.
+- Refunds and cancellations of our payments, declined final payments, sales of
+  other channels and simulations are listed for information only.
+
+Closing an attempt is soft, like «No aparece» below: nothing moves in any
+wallet, and if a genuine approval from Banorte still arrives it is credited
+(staff can also still «Conciliar» it). A bank-timeout family is told the
+payment was not charged. A later approved payment of the same child never
+closes an attempt by itself: only the report decides.
 
 The file is read in memory, never stored or logged; the answer carries at most
 the last 4 card digits. A report of another afiliación is refused whole. Caps:
@@ -396,26 +421,32 @@ each has a **Conciliar con MultiCobros** button:
   operation is marked verified (it can go straight to the POS) and a later
   answer from the parent's browser changes nothing.
 - If it does **not appear** (or appears declined): choose "No aparece" and write
-  a note. It is closed as "No aparece en MultiCobros" without moving money. If a
-  genuine approval from Banorte still arrives later, it is recorded as paid.
+  a note. It is closed as "No cobrado (no aparece en MultiCobros)" without
+  moving money. If a genuine approval from Banorte still arrives later, it is
+  recorded as paid. The report upload does the same by itself (above).
 
 **Never fix these with a manual balance adjustment.** The adjustment left the
 payment open, so a late answer from the browser credited the wallet a second
 time.
 
 `banorte_pending_report` runs hourly and emails the admins the real-money
-operations of the last 72 hours that need that check: pending past the 45-minute
-window, an answer that was not trusted, expired or superseded without an
-answer, or a bank timeout (Payworks `T`). Cancellations, authentication errors
-and operations already closed with "Conciliar con MultiCobros" are left out. It
-emails only when an operation appears that the previous email did not list,
-plus one reminder a day while any stays open.
+operations of the last 72 hours, in two sections (owner points 2026-12-01, D4):
+«Aprobadas por verificar en MultiCobros» (approvals received through the
+browser, not verified yet) and «Intentos sin respuesta del banco (pueden
+haberse cobrado)» (pending past the 45-minute window, an answer that was not
+trusted, expired or superseded without an answer, or a bank timeout, Payworks
+`T`). Declined payments, cancellations, authentication errors and operations
+already closed (by staff or by the report upload) are never listed; the email
+says so. Each operation is emailed once, plus at most one reminder 24 hours
+later while it stays open; a resolved one never appears again, and nothing
+pending means no email.
 
 **Failure labels.** A failed payment says why, for staff and families:
 Cancelado por el usuario (in Banorte's window or its 3D Secure step), Expirado,
 Reemplazado por otro intento, Rechazado por el banco (Payworks `D`/`N`), Sin
 respuesta del banco (`T`), Error de configuración (`R`/`E`, AUT-10, checkout not
-opened) and No aparece en MultiCobros. The admin "Rechazados / reembolsados" tile
+opened) and No cobrado (no aparece en MultiCobros). An attempt the report
+upload found declined reads Rechazado por el banco. The admin "Rechazados / reembolsados" tile
 does not count cancelled, expired or superseded attempts.
 
 ## 7. Yearly certificate rotation

@@ -240,7 +240,7 @@ export const sections = [
       emptyText: 'Por ahora no hay documentos publicados para este nivel. Consulte a admisiones.',
       errorTitle: 'No se pudo cargar la lista de documentos', errorText: 'Revise su conexión e intente de nuevo, o escríbanos.', retryLabel: 'Reintentar',
       ctaTitle: '¿Listo para conocernos?',
-      ctaText: 'Agende una visita guiada. Después del examen de valoración, si su hijo/a es admitido, le enviamos su ficha de inscripción y coordinamos con usted la entrega de documentos.',
+      ctaText: 'Agende una visita guiada. Después de la visita le enviamos su ficha de inscripción personal y coordinamos con usted la entrega de documentos.',
       cta: VISIT_CTA,
       illustration: 'documentos', ctaIllustration: 'agenda',
     },

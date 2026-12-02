@@ -26,7 +26,9 @@ FAILURE_LABELS = {
     'card_not_accepted': 'Tarjeta no aceptada (American Express)',
     'bank_timeout': 'Sin respuesta del banco',
     'config_error': 'Error de configuración',
-    'not_found': 'No aparece en MultiCobros',
+    # Closed by staff («No aparece en MultiCobros») or by an uploaded report
+    # that covers the attempt's date plus 2 bank days without it (D4).
+    'not_found': 'No cobrado (no aparece en MultiCobros)',
 }
 _STAGE_REASONS = {
     'cancel': 'cancelled',
@@ -35,6 +37,8 @@ _STAGE_REASONS = {
     'create_checkout': 'config_error',
     'bank_timeout': 'bank_timeout',
     'not_found': 'not_found',
+    # An uploaded MultiCobros report shows the attempt declined (D4).
+    'mc_declined': 'declined',
 }
 
 
@@ -128,12 +132,15 @@ class Payment(models.Model):
 
     # Local soft-fails: the checkout may still complete after expire/supersede,
     # never started (create_checkout), was cancelled in the lightbox before a
-    # result (cancel), the bank timed out (bank_timeout), or staff found no such
-    # operation in MultiCobros (not_found: closed for staff, but a genuine late
-    # approval is still credited). Distinct from a bank DECLINED result, which
-    # is final.
+    # result (cancel), the bank timed out (bank_timeout), or MultiCobros shows
+    # no charge: staff or an uploaded report found no such operation
+    # (not_found) or the report shows it declined (mc_declined). Both are
+    # closed for staff, but a genuine late approval is still credited.
+    # Distinct from a bank DECLINED result received from the browser, which is
+    # final.
     SOFT_FAIL_STAGES = frozenset({
-        'expire', 'supersede', 'create_checkout', 'cancel', 'bank_timeout', 'not_found'})
+        'expire', 'supersede', 'create_checkout', 'cancel', 'bank_timeout', 'not_found',
+        'mc_declined'})
 
     FAILURE_LABELS = FAILURE_LABELS
 

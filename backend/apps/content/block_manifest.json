@@ -602,7 +602,7 @@
         "imageAlt": "Salón de clases del Colegio Interlaken",
         "badge": "Inscripciones abiertas · Ciclo {{ciclo}}",
         "title": "¿Listo para comenzar?",
-        "text": "El primer paso es conocernos: agende una visita guiada o escríbanos para recibir informes. Después del examen de valoración, si su hijo/a es admitido, le enviamos su ficha de inscripción.",
+        "text": "El primer paso es conocernos: agende una visita guiada o escríbanos para recibir informes. Después de la visita le enviamos su ficha de inscripción personal.",
         "primary": {
           "label": "Agendar visita",
           "href": "/agendar-visita"
@@ -801,12 +801,12 @@
           {
             "cat": "Inscripción",
             "q": "¿Cuándo se llena la ficha de inscripción?",
-            "a": "Cuando su hijo/a es admitido después del examen de valoración, el colegio le envía por correo o WhatsApp un enlace personal a su ficha de inscripción. Se llena en línea en unos 15 minutos y puede guardarla y continuar después."
+            "a": "Después de la visita guiada, el colegio le envía por correo o WhatsApp un enlace personal a su ficha de inscripción. Se llena en línea en unos 15 minutos y puede guardarla y continuar después."
           },
           {
             "cat": "Inscripción",
             "q": "¿Cómo es el proceso de admisión?",
-            "a": "Informes, visita guiada y examen de valoración. Si su hijo/a es admitido, le enviamos su ficha de inscripción, entrega los documentos y confirma su lugar. Un asesor le guía en cada paso."
+            "a": "Informes, visita guiada, ficha de inscripción con sus documentos y examen de valoración. Si su hijo/a es admitido, cubre la inscripción y su lugar queda asegurado. Un asesor le guía en cada paso."
           },
           {
             "cat": "Documentos",
@@ -963,12 +963,12 @@
             }
           },
           {
-            "icon": "FileText",
-            "illustration": "examen",
+            "icon": "ClipboardList",
+            "illustration": "inscripcion",
             "step": "03",
-            "key": "examen",
-            "title": "Examen de valoración",
-            "text": "Después de la visita agendamos el examen de valoración de su hijo/a. Consulte los documentos que se piden.",
+            "key": "ficha",
+            "title": "Ficha de inscripción",
+            "text": "Después de la visita le enviamos por correo o WhatsApp su ficha de inscripción personal. La llena en línea y entrega los documentos que se piden.",
             "color": "var(--pink)",
             "link": {
               "label": "Ver documentación",
@@ -976,12 +976,12 @@
             }
           },
           {
-            "icon": "ClipboardList",
-            "illustration": "inscripcion",
+            "icon": "FileText",
+            "illustration": "examen",
             "step": "04",
-            "key": "inscripcion",
-            "title": "Inscripción",
-            "text": "Si su hijo/a es admitido, le enviamos por correo o WhatsApp su ficha de inscripción personal para llenarla en línea y asegurar su lugar.",
+            "key": "examen",
+            "title": "Examen de valoración",
+            "text": "Su hijo/a presenta el examen de valoración. Si es admitido, cubre la inscripción y su lugar queda asegurado.",
             "color": "var(--green)",
             "link": {
               "label": "Ver costos",
@@ -1624,7 +1624,7 @@
           "href": "/contacto"
         },
         "ctaTitle": "Asegure el lugar de su hijo/a",
-        "ctaText": "Agende una visita para el ciclo {{ciclo}} o escríbanos para recibir informes. Después del examen de valoración, si su hijo/a es admitido, le enviamos su ficha de inscripción.",
+        "ctaText": "Agende una visita para el ciclo {{ciclo}} o escríbanos para recibir informes. Después de la visita le enviamos su ficha de inscripción personal.",
         "ctaPrimary": {
           "label": "Agendar visita",
           "href": "/agendar-visita"
@@ -1735,7 +1735,7 @@
         "errorText": "Revise su conexión e intente de nuevo, o escríbanos.",
         "retryLabel": "Reintentar",
         "ctaTitle": "¿Listo para conocernos?",
-        "ctaText": "Agende una visita guiada. Después del examen de valoración, si su hijo/a es admitido, le enviamos su ficha de inscripción y coordinamos con usted la entrega de documentos.",
+        "ctaText": "Agende una visita guiada. Después de la visita le enviamos su ficha de inscripción personal y coordinamos con usted la entrega de documentos.",
         "cta": {
           "label": "Agendar visita",
           "href": "/agendar-visita"
@@ -4170,10 +4170,10 @@
             "text": "Agende una visita o solicite informes."
           },
           {
-            "text": "Su hijo/a presenta el examen de valoración."
+            "text": "Después de la visita le enviamos su ficha de inscripción personal."
           },
           {
-            "text": "Si su hijo/a es admitido, le enviamos su ficha de inscripción."
+            "text": "La llena en línea, entrega los documentos y su hijo/a presenta el examen de valoración."
           }
         ]
       }
@@ -4203,7 +4203,7 @@
       "defaults": {
         "label": "Ciclo Escolar {{ciclo}} · Admisiones",
         "title": "Ficha de inscripción",
-        "subtitle": "Es el último paso de la admisión: el colegio envía a cada familia admitida su enlace personal para llenarla en línea.",
+        "subtitle": "Después de la visita guiada, el colegio envía a cada familia su enlace personal para llenarla en línea.",
         "image": "/assets/hopscotch.webp"
       }
     },

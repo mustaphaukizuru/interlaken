@@ -835,15 +835,28 @@ class TestAdminAlerts:
 
         out = StringIO()
         call_command("banorte_pending_report", stdout=out)
-        text = out.getvalue()
-        assert pending.control_number in text
-        assert expired.control_number in text
-        assert cancelled.control_number not in text
-        assert approved.control_number not in text
+        lines = out.getvalue().splitlines()
+
+        def section(control):
+            return next((ln.split("]")[0] for ln in lines if control in ln), None)
+
+        unanswered = "[Intentos sin respuesta del banco (pueden haberse cobrado)"
+        assert section(pending.control_number) == unanswered
+        assert section(expired.control_number) == unanswered
+        assert section(cancelled.control_number) is None
+        # Approved through the browser, not verified yet: its own section (D4).
+        assert section(approved.control_number) == "[Aprobadas por verificar en MultiCobros"
         reports = [m for m in mailoutbox if "por revisar en MultiCobros" in m.subject]
         assert len(reports) == 1
-        assert "2 pagos Banorte por revisar" in reports[0].subject
+        assert "3 pagos Banorte por revisar" in reports[0].subject
         assert "direccion@interlaken.test" in reports[0].to
+        body = reports[0].body
+        verify_at = body.index("Aprobadas por verificar en MultiCobros:")
+        attempts_at = body.index("Intentos sin respuesta del banco (pueden haberse cobrado):")
+        assert verify_at < body.index(approved.control_number) < attempts_at
+        assert attempts_at < body.index(expired.control_number)
+        assert cancelled.control_number not in body
+        assert "Los pagos rechazados por el banco no aparecen en este correo." in body
 
     def test_pending_report_skips_simulations_and_stays_quiet(
         self, api_client, banorte, mailoutbox

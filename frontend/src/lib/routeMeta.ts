@@ -160,7 +160,7 @@ export const ROUTE_META: Record<string, RouteMeta> = {
     parent: '/admisiones',
     noindex: true,
     description:
-      'La ficha de inscripción del Colegio Interlaken es personal: el colegio envía el enlace a cada familia admitida después del examen de valoración.',
+      'La ficha de inscripción del Colegio Interlaken es personal: el colegio envía el enlace a cada familia después de su visita guiada.',
   },
   '/inscripcion/documentos': {
     title: 'Documentos de inscripción',

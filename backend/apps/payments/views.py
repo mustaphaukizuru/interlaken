@@ -249,12 +249,15 @@ class AdminMulticobrosUploadView(APIView):
     (Transacciones Payworks 2, ``.xlsx`` or ``.csv``, 2 MB / 5,000 rows). With
     ``dry_run`` (the default) it answers the preview: one outcome per file row
     plus the approvals the file does not list (see ``multicobros_report``).
-    ``dry_run=0`` re-reads the same file and verifies every ``verificar`` row
-    through ``multicobros.verify_approval``, the rule of «Verificar en
-    MultiCobros», then applies them like the dialog (``apply_state`` per row).
-    Nothing else changes: a ``por_conciliar`` row is confirmed one by one in
-    «Conciliar con MultiCobros». The file is read in memory only and never
-    stored or logged; the answer never carries card data (last 4 digits at most).
+    ``dry_run=0`` re-reads the same file and, each through the rule a person
+    would use: verifies every ``verificar`` row (``multicobros.verify_approval``,
+    «Verificar en MultiCobros») and applies them like the dialog
+    (``apply_state`` per row); settles every ``por_conciliar`` row the file's
+    values allow (``reconcile_approved``, «Conciliar»); and closes as not
+    charged every ``no_cobrado`` attempt (``reconcile_not_charged``, owner points
+    D4). What it cannot decide stays for «Conciliar con MultiCobros». The file is
+    read in memory only and never stored or logged; the answer never carries
+    card data (last 4 digits at most).
     """
     admin_area = 'cafeteria'
     permission_classes = [IsAdmin]

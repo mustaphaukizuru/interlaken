@@ -55,9 +55,9 @@ export const FICHA_HELP: Record<string, string> = {
   resumeError: 'Se ve si la solicitud del enlace no se pudo enviar.',
   // Ficha personal (sin enlace)
   privateTitle: 'Título de lo que ve quien abre la ficha sin el enlace personal que envía el colegio.',
-  privateText: 'Explica que el colegio envía la ficha a cada familia admitida, después del examen de valoración.',
+  privateText: 'Explica que el colegio envía la ficha a cada familia después de su visita guiada.',
   privateStepsTitle: 'Encabezado de los pasos del proceso de admisión.',
-  privateSteps: 'Los pasos para llegar a la ficha, en orden: visita o informes, examen de valoración y la ficha que envía el colegio.',
+  privateSteps: 'Los pasos para llegar a la ficha, en orden: visita o informes, la ficha que envía el colegio y el examen de valoración.',
   'privateSteps[].text': 'Un paso del proceso, por ejemplo «Su hijo/a presenta el examen de valoración».',
   privateVisit: 'Botón principal del aviso: lleva a agendar la visita.',
   privateWhatsapp: button('de WhatsApp (el número de Ajustes)'),

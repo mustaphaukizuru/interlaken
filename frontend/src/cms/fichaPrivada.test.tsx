@@ -26,7 +26,11 @@ import { PRICING_COPY } from '@/components/public/PricingSections';
 import { CHROME_DEFAULTS, VISIT_HREF } from '@/lib/siteChrome';
 import { ROUTE_META } from '@/lib/routeMeta';
 
-const MIGRATION = readFileSync(resolve(process.cwd(), '../backend/apps/content/migrations/0033_ficha_privada_links.py'), 'utf8');
+/** The content migrations that bring stored pages to these defaults: 0033 (ficha privada) and 0039 (the
+ * ficha after the visit, owner points 2026-12-01). Python's adjacent string literals are joined. */
+const readMigration = (name: string) =>
+  readFileSync(resolve(process.cwd(), `../backend/apps/content/migrations/${name}.py`), 'utf8').replace(/["']\s*\n\s*["']/g, '');
+const MIGRATION = ['0033_ficha_privada_links', '0039_ficha_after_visit'].map(readMigration).join('\n');
 /** Copy that sends a family to fill the ficha on its own («Llene la ficha», «pre-registro»). */
 const ASKS_TO_FILL = /\b(llene|llenar)\s+(en línea\s+)?la ficha|pre-?registro/i;
 
@@ -63,10 +67,11 @@ describe('the private ficha: public defaults', () => {
       signupText: '¿No tiene cuenta? Su cuenta se crea al inscribirse.',
       signupLink: { label: 'Conozca el proceso de admisión', href: '/admisiones' },
     });
-    // The «Inscripción» step says the school sends the ficha after admission.
+    // Owner points 2026-12-01 (B1): the school sends the ficha after the visit, before the exam.
     const steps = defaultsOf('admisiones.steps').items as { key: string; text: string; link: { href: string } }[];
-    expect(steps.map((s) => s.key)).toEqual(['informes', 'visita_guiada', 'examen', 'inscripcion']);
-    expect(steps[3].text).toMatch(/^Si su hijo\/a es admitido, le enviamos por correo o WhatsApp su ficha de inscripción/);
+    expect(steps.map((s) => s.key)).toEqual(['informes', 'visita_guiada', 'ficha', 'examen']);
+    expect(steps[2].text).toMatch(/^Después de la visita le enviamos por correo o WhatsApp su ficha de inscripción/);
+    expect(steps[3].text).toMatch(/^Su hijo\/a presenta el examen de valoración/);
   });
 
   it('menus, header, mobile bar, prices and the funnel steps never point at the ficha', () => {
@@ -116,7 +121,7 @@ describe('«Solicitar informes» (WhatsApp from Ajustes)', () => {
   });
 });
 
-describe('backend migration 0033 writes the same defaults', () => {
+describe('backend migrations 0033 and 0039 write the same defaults', () => {
   it('has the new buttons and texts, verbatim', async () => {
     await loadAllGroups();
     const texts = [
