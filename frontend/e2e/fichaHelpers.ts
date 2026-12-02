@@ -6,8 +6,9 @@ import { DEV_ADMIN } from './helpers';
  * family does: valid synthetic CURPs, tap-to-choose option cards and the
  * «Guardar y continuar» step change. Shared by ficha.spec.ts and the
  * admissions journey. The ficha is private (2026-11-21): a family reaches
- * it only through the personal link the office sends once the exam is
- * «Aceptado» (`admitAndSendFicha` does that through the admin API).
+ * it only through the personal link the office sends once the family decided
+ * to enrol (2026-12: no longer after the exam; `admitAndSendFicha` sends it
+ * with the «Aceptado» result through the admin API).
  */
 const ALPHABET = '0123456789ABCDEFGHIJKLMNÑOPQRSTUVWXYZ';
 
@@ -56,8 +57,8 @@ export interface Prospect {
 /**
  * What the office does in the Expediente before a family can fill the ficha:
  * «Nuevo prospecto», the exam (date, then «Aceptado») and «Enviar resultado
- * y ficha» (as WhatsApp). Before «Aceptado» the ficha link is refused (409
- * not_admitted). Returns the case and the family's link.
+ * y ficha» (as WhatsApp). In «Informes» the ficha link is refused (409
+ * not_ready). Returns the case and the family's link.
  */
 export async function admitAndSendFicha(request: APIRequestContext, auth: Record<string, string>, prospect: Prospect) {
   const created = await request.post('/api/v1/admissions/admin/cases/', { headers: auth, data: { ...prospect, cycle: 'actual' } });
@@ -67,7 +68,7 @@ export async function admitAndSendFicha(request: APIRequestContext, auth: Record
 
   const early = await request.post(`${base}/actions/send-ficha-link/`, { headers: auth, data: { channel: 'whatsapp' } });
   expect(early.status(), await early.text()).toBe(409);
-  expect((await early.json()).code).toBe('not_admitted');
+  expect((await early.json()).code).toBe('not_ready');
 
   const exam = new Date();
   exam.setDate(exam.getDate() - 1);
@@ -75,7 +76,7 @@ export async function admitAndSendFicha(request: APIRequestContext, auth: Record
   expect(scheduled.status(), await scheduled.text()).toBe(200);
   const accepted = await request.patch(`${base}/examen/`, { headers: auth, data: { result: 'aceptado' } });
   expect(accepted.status(), await accepted.text()).toBe(200);
-  expect((await accepted.json()).stage).toBe('documentacion');
+  expect((await accepted.json()).stage).toBe('inscripcion');
 
   const sent = await request.post(`${base}/actions/send-exam-result/`, { headers: auth, data: { channel: 'whatsapp' } });
   expect(sent.status(), await sent.text()).toBe(200);
