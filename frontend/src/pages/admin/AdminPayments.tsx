@@ -146,14 +146,25 @@ export default function AdminPayments() {
 
       {s && s.series.length > 0 && (
         <Card title="Cobros por día (30 días)" className="mb-6">
+          {/* A2: each bar's % height needs a parent with a height, so every li fills the 7rem row. */}
           <ul className="flex h-28 items-end gap-1" aria-label="Serie diaria de cobros">
             {(() => {
               const max = Math.max(...s.series.map((d) => Number(d.total)), 1);
-              return s.series.map((d) => (
-                <li key={d.date} className="group relative flex-1" title={`${d.date}: ${formatMXN(d.total)} (${d.count})`}>
-                  <div className="w-full rounded-t-sm bg-green/70 transition group-hover:bg-green" style={{ height: `${Math.max(4, (Number(d.total) / max) * 100)}%` }} />
-                </li>
-              ));
+              return s.series.map((d) => {
+                const total = Number(d.total);
+                const label = `${d.date}: ${formatMXN(d.total)} (${d.count})`;
+                return (
+                  <li key={d.date} data-testid="payments-day-bar" className="group relative flex h-full flex-1 items-end" title={label}>
+                    <span className="sr-only">{label}</span>
+                    {/* A day without payments is a hairline, not a short bar that reads as money. */}
+                    <div
+                      aria-hidden="true"
+                      className={total > 0 ? 'w-full rounded-t-sm bg-green/70 transition group-hover:bg-green' : 'h-0.5 w-full bg-line'}
+                      style={total > 0 ? { height: `${Math.max(4, (total / max) * 100)}%` } : undefined}
+                    />
+                  </li>
+                );
+              });
             })()}
           </ul>
           <p className="mt-2 text-xs text-subtle">Desde {s.since}. Pase el cursor sobre una barra para ver el día.</p>

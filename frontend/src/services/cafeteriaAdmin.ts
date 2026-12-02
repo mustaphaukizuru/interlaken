@@ -21,7 +21,15 @@ export interface AdminTransaction extends Omit<CafeteriaTransaction, 'transactio
   student_tipo?: import('@/types').PersonTipo;
   loyverse_code: string;
   type_display: string;
+  /** C5: the row's effect on the balance, signed («200.00» in, «-60.00» out); null = direction unknown. */
+  signed_amount?: string | null;
+  /** C5: what «Devolver» would do, by the server's own rules (null = it does not apply). */
+  refund_state?: RefundState | null;
 }
+
+/** `available`: the server accepts «Devolver»; `refunded`: reversed from the console already;
+ *  `pos_refunded`: a purchase returned on the POS; `spent`: the wallet no longer holds that top-up. */
+export type RefundState = 'available' | 'refunded' | 'pos_refunded' | 'spent';
 
 export interface ReconcileRowV2 extends ReconcileRow {
   loyverse_code?: string;

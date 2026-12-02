@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/Badge';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { PendingList } from '@/components/admin/PendingList';
-import { activitySentence, actorLabel } from '@/components/admin/auditLabels';
+import { activitySentence, actorLabel, contextLabel } from '@/components/admin/auditLabels';
 import { portalApi } from '@/services/api';
 import { cycleLabel, runningCycleStart } from '@/lib/siteMeta';
 import { PriceYearsReminder } from '@/components/admin/pricing/PriceYearsReminder';
@@ -35,11 +35,6 @@ const SHORTCUTS: { to: string; label: string }[] = [
 ];
 
 const linkCls = 'inline-flex min-h-[44px] items-center gap-1 rounded-sm text-[13px] font-semibold text-purple hover:text-purple-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 sm:min-h-0';
-
-/** First day of this month, YYYY-MM-DD (the «Cobrado este mes» list). */
-function monthStart(now = new Date()) {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
-}
 
 function Shortcuts({ items }: { items: { to: string; label: string }[] }) {
   if (!items.length) return null;
@@ -122,7 +117,8 @@ function AdminHome() {
               // institutional ones above $20,000) would distort the pupils' figure.
               <StatCard key="b" to="/admin/cafeteria" title="Saldo alumnos" value={formatMXN(data?.cafeteria_students_balance ?? data?.cafeteria_total_balance ?? 0)} icon={Coffee} color="green"
                 subtitle={data?.cafeteria_staff_balance != null ? `Saldo personal: ${formatMXN(data.cafeteria_staff_balance)}${data.total_staff_accounts ? ` (${data.total_staff_accounts} ${data.total_staff_accounts === 1 ? 'cuenta' : 'cuentas'})` : ''}` : undefined} />,
-              <StatCard key="c" to={`/admin/pagos?estado=success&desde=${monthStart()}`} title="Cobrado este mes" value={formatMXN(data?.total_revenue ?? 0)} icon={CreditCard} color="green" subtitle="Recargas en línea" />,
+              // A14: the «Ingresos» report for this month, every channel, each load once.
+              <StatCard key="c" to="/admin/ingresos?periodo=mes" title="Ingresos este mes" value={formatMXN(data?.total_revenue ?? 0)} icon={CreditCard} color="green" subtitle="En línea, recepción y caja" />,
             ].map((card, i) => (
               <Reveal key={i} delay={i * 70} className={i === 2 ? 'col-span-2 lg:col-span-1' : undefined}>{card}</Reveal>
             ))
@@ -154,7 +150,8 @@ function AdminHome() {
 
       {/* Large screens (P1-B10): activity and avisos side by side at 2xl */}
       <div className="grid gap-6 2xl:grid-cols-2">
-        {/* Recent activity (audit trail), in words: «Ana López modificó un alumno». */}
+        {/* Recent activity (audit trail), in words: «Ana López modificó un alumno · Ficha del alumno».
+            C32: the same labels as Auditoría (auditLabels), never a raw code. */}
         {!isError && data?.recent_activity && data.recent_activity.length > 0 && (
           <Reveal delay={40} className="card min-w-0 mb-6 2xl:mb-0">
             <div className="mb-3 flex items-center justify-between gap-3">
@@ -162,15 +159,18 @@ function AdminHome() {
               <Link to="/admin/auditoria" className={linkCls}>Auditoría <ArrowRight size={16} aria-hidden="true" /></Link>
             </div>
             <ul className="divide-y divide-line text-sm">
-              {data.recent_activity.map((a) => (
+              {data.recent_activity.map((a) => {
+                const where = contextLabel(a.context);
+                return (
                 <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2">
                   <span className="min-w-0 truncate text-ink">
                     <span className="font-semibold">{actorLabel(a.actor)}</span> {activitySentence(a.action, a.object_type)}
-                    {a.context ? <span className="text-subtle"> · {a.context}</span> : null}
+                    {where ? <span className="text-subtle"> · {where}</span> : null}
                   </span>
                   <span className="text-xs text-subtle">{shortDateTime(a.when)}</span>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           </Reveal>
         )}

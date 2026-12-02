@@ -77,7 +77,9 @@ describe('AdminDashboard', () => {
     renderWithProviders(<AdminDashboard />, { route: '/admin' });
     expect(await screen.findByRole('link', { name: /Alumnos activos/ })).toHaveAttribute('href', '/admin/alumnos');
     expect(screen.getByRole('link', { name: /Saldo alumnos/ })).toHaveAttribute('href', '/admin/cafeteria');
-    expect(screen.getByRole('link', { name: /Cobrado este mes/ }).getAttribute('href')).toMatch(/^\/admin\/pagos\?estado=success&desde=\d{4}-\d{2}-01$/);
+    // A14: every channel, so the card opens the «Ingresos» report on «Este mes».
+    expect(screen.getByRole('link', { name: /Ingresos este mes/ })).toHaveAttribute('href', '/admin/ingresos?periodo=mes');
+    expect(screen.getByText('En línea, recepción y caja')).toBeInTheDocument();
     // Queues are no longer tiles: they live in «Pendientes».
     expect(screen.queryByText('Admisiones en cola')).toBeNull();
     expect(screen.queryByText('Por atender')).toBeNull();
@@ -162,6 +164,24 @@ describe('AdminDashboard', () => {
     expect(screen.queryByText(/studentprofile/)).toBeNull();
     expect(screen.getAllByText('Padres').length).toBeGreaterThan(0);
     expect(screen.queryByText('parents')).toBeNull();
+  });
+
+  it('the activity feed uses the Auditoría labels: «Sistema», records and contexts in words (C32)', async () => {
+    getDashboard.mockResolvedValue({ data: {
+      ...DASHBOARD,
+      recent_activity: [
+        { id: 1, when: '2026-12-01T10:00:00Z', actor: 'system', action: 'update', object_type: 'cafeteria.cafeteriabalance', object_id: '4', context: 'cafeteria.wallet' },
+        { id: 2, when: '2026-12-01T09:00:00Z', actor: 'system:banorte', action: 'update', object_type: 'payments.payment', object_id: '8', context: 'payments.banorte.verify' },
+        { id: 3, when: '2026-12-01T08:00:00Z', actor: 'Ana López', action: 'delete', object_type: 'bulk:bookings.availabilityslot', object_id: '', context: 'bulk:bookings.availabilityslot:delete' },
+      ],
+    } } as never);
+    renderWithProviders(<AdminDashboard />, { route: '/admin' });
+    expect(await screen.findByText(/modificó un saldo de cafetería/)).toBeInTheDocument();
+    expect(screen.getAllByText('Sistema')).toHaveLength(2);
+    expect(screen.getByText(/Monedero de cafetería/)).toBeInTheDocument();
+    expect(screen.getByText(/Verificación con Banorte/)).toBeInTheDocument();
+    expect(screen.getByText(/eliminó horarios de visita \(acción masiva\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/cafeteria\.wallet|system|bulk:|payments\./)).toBeNull();
   });
 
   it('shows announcements empty state when there are none', async () => {

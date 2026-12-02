@@ -29,18 +29,22 @@ export function auditValue(value: unknown): string {
   return String(value);
 }
 
-/** Split `changes` into diff rows (`[before, after]` pairs) and detail rows (everything else). */
-export function splitChanges(changes: unknown): { diff: AuditDiffRow[]; details: AuditDetailRow[] } {
+/** Split `changes` into diff rows (`[before, after]` pairs) and detail rows (everything else).
+ *  `text` words each value (the audit page passes `auditValueText`: money, dates, codes). */
+export function splitChanges(
+  changes: unknown,
+  text: (field: string, value: unknown) => string = (_field, value) => auditValue(value),
+): { diff: AuditDiffRow[]; details: AuditDetailRow[] } {
   const diff: AuditDiffRow[] = [];
   const details: AuditDetailRow[] = [];
   if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return { diff, details };
   for (const [field, value] of Object.entries(changes as Record<string, unknown>)) {
     if (Array.isArray(value) && value.length === 2) {
-      const before = auditValue(value[0]);
-      const after = auditValue(value[1]);
+      const before = text(field, value[0]);
+      const after = text(field, value[1]);
       diff.push({ field, before, after, changed: before !== after });
     } else {
-      details.push({ field, value: auditValue(value) });
+      details.push({ field, value: text(field, value) });
     }
   }
   return { diff, details };

@@ -34,6 +34,7 @@ from .cookies import (
     csrf_ok,
     issue_session,
     new_csrf_token,
+    refresh_session_key,
     set_csrf_cookie,
     set_refresh_cookie,
     start_session,
@@ -373,7 +374,15 @@ class LogoutView(APIView):
     AllowAny on purpose: the SPA's access token is 15 min but the idle logout
     fires at 30, so requiring a valid Bearer left the 7-day refresh cookie
     un-revoked. The CSRF double-submit + the httpOnly cookie identify the session.
+
+    No authentication classes either (live check 2026-12-02, A1): AllowAny alone
+    was not enough. DRF still ran JWTAuthentication on the expired Bearer the
+    tab sent and answered 401 before ``post`` ran, so a logout after 15 idle
+    minutes left the refresh cookie alive (every logout in the production log
+    from 26 Nov to 2 Dec). Nothing here needs ``request.user``: the cookie names
+    the session and the CSRF check protects it.
     """
+    authentication_classes = []
     permission_classes = [permissions.AllowAny]
     # «Cree su contraseña» offers «Salir» (apps/accounts/authentication.py).
     password_change_allowed = True
@@ -436,7 +445,7 @@ class RateLimitedTokenObtainView(TokenObtainPairView):
         return self.login_serializer
 
     def post(self, request, *args, **kwargs):
-        from .security import record_login, totp_enabled, use_totp
+        from .security import count_failed_second_factor, record_login, totp_enabled, use_totp
         email = str(request.data.get('email') or '').strip()[:254]
         try:
             response = super().post(request, *args, **kwargs)
@@ -458,6 +467,8 @@ class RateLimitedTokenObtainView(TokenObtainPairView):
                 # not count as an open session in Seguridad for 7 days.
                 _discard_refresh(response.data.get('refresh'))
                 record_login(request, user=user, success=False, reason=failure)
+                if failure != 'totp_required':
+                    count_failed_second_factor(request, user)
                 return Response({'totp_required': True, 'detail': TOTP_MESSAGES[failure]},
                                 status=status.HTTP_401_UNAUTHORIZED)
         record_login(request, user=user, email=email)
@@ -473,14 +484,23 @@ class RateLimitedTokenObtainView(TokenObtainPairView):
         return response
 
 
-@method_decorator(ratelimit('token-refresh', '60/m', key='ip', method='POST'), name='dispatch')
+# Two limits (live check 2026-12-02, A5). The school shares one public IP, so
+# the old 60/min per IP was one allowance for everybody on the school network:
+# - per account (the verified refresh cookie, else the IP): 30 a minute is far
+#   above one person's use (a refresh per page load and every 15 minutes);
+# - per IP, a generous ceiling that still stops a flood of forged cookies.
+@method_decorator(ratelimit('token-refresh-ip', '600/m', key='ip', method='POST'), name='dispatch')
+@method_decorator(ratelimit('token-refresh', '30/m', key=refresh_session_key, method='POST'), name='dispatch')
 class CookieTokenRefreshView(APIView):
     """POST /api/v1/accounts/token/refresh/ — rotate the httpOnly refresh cookie.
 
     Reads the refresh token from the cookie (never the body), requires a valid
     double-submit CSRF header, rotates (blacklisting the old token), re-sets the
-    cookie, and returns a fresh in-memory access token.
+    cookie, and returns a fresh in-memory access token. Like logout it runs no
+    authentication class: an expired Bearer sent along must not 401 the call
+    that exists to replace it.
     """
+    authentication_classes = []
     permission_classes = [permissions.AllowAny]
     password_change_allowed = True  # the session lives on while the password is created
 

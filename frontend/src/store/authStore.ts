@@ -48,6 +48,13 @@ interface AuthState {
   user: User | null;
   accessToken: string | null;
   isAuthenticated: boolean;
+  /**
+   * «Salir» could not reach the server (no signal), so the session cookie may
+   * still be valid there. Kept across reloads: the next page load closes it on
+   * the server before anything may restore a session (services/api.ts
+   * `finishPendingLogout`). Every sign-in clears it.
+   */
+  pendingLogout: boolean;
 
   /** Set after login: user + fresh in-memory access token. */
   setAuth: (user: User, access: string) => void;
@@ -55,6 +62,7 @@ interface AuthState {
   setAccess: (access: string) => void;
   setUser: (user: User) => void;
   logout: () => void;
+  setPendingLogout: (pending: boolean) => void;
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -63,15 +71,18 @@ export const useAuthStore = create<AuthState>()(
       user: null,
       accessToken: null,
       isAuthenticated: false,
+      pendingLogout: false,
 
       setAuth: (user, access) =>
-        set({ user, accessToken: access, isAuthenticated: true }),
+        set({ user, accessToken: access, isAuthenticated: true, pendingLogout: false }),
 
       setAccess: (access) => set({ accessToken: access, isAuthenticated: true }),
 
       setUser: (user) => set({ user }),
 
       logout: () => set({ user: null, accessToken: null, isAuthenticated: false }),
+
+      setPendingLogout: (pendingLogout) => set({ pendingLogout }),
     }),
     {
       name: 'interlaken-auth',
@@ -79,6 +90,7 @@ export const useAuthStore = create<AuthState>()(
       partialize: (state) => ({
         user: state.user,
         isAuthenticated: state.isAuthenticated,
+        pendingLogout: state.pendingLogout,
       }),
     }
   )

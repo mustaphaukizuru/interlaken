@@ -344,13 +344,15 @@ describe('AdminCafeteria Movimientos', () => {
     api.transactions.mockResolvedValue(page([{
       id: 55, student_id: 7, student_name: 'Luis López', student_code: '07', loyverse_code: 'ci07', type_display: 'Compra',
       transaction_type: 'purchase', amount: '25.00', description: 'Jugo', items: [], balance_after: '95.00',
-      date: '2026-08-02T15:00:00Z', loyverse_receipt_id: 'r-1',
+      date: '2026-08-02T15:00:00Z', loyverse_receipt_id: 'r-1', signed_amount: '-25.00', refund_state: 'available',
     }]));
     vi.mocked(cafeteriaApi.refundTransaction).mockResolvedValue(ok({}));
     const u = await openTab(/Movimientos/);
     expect(await screen.findByText('Jugo')).toBeInTheDocument();
-    await u.click(screen.getByRole('button', { name: /Devolver movimiento 55/ }));
+    // C5: the button says what it does.
+    await u.click(screen.getByRole('button', { name: 'Devolver compra de $25.00 de Luis López: abona $25.00 al saldo' }));
     const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('abona $25.00 al saldo');
     const confirm = within(dialog).getByRole('button', { name: /Procesar devolución/ });
     expect(confirm).toBeDisabled();
     await u.type(within(dialog).getByPlaceholderText('DEVOLVER'), 'DEVOLVER');
@@ -358,7 +360,7 @@ describe('AdminCafeteria Movimientos', () => {
     await waitFor(() => expect(cafeteriaApi.refundTransaction).toHaveBeenCalledWith(55, '', false));
   });
 
-  it('a «Descontar» adjustment shows a minus sign in the debit colour when the API gives its sign (QA 2026-11-24)', async () => {
+  it('a «Descontar» adjustment shows a minus sign in ink when the API gives its sign (QA 2026-11-24, C5)', async () => {
     api.transactions.mockResolvedValue(page([{
       id: 61, student_id: 7, student_name: 'Luis López', student_code: '07', loyverse_code: 'ci07', type_display: 'Ajuste',
       transaction_type: 'adjustment', amount: '12.50', adjustment_amount: '-12.50', description: 'Ajuste manual: Doble cobro',
@@ -366,18 +368,60 @@ describe('AdminCafeteria Movimientos', () => {
     }]));
     await openTab(/Movimientos/);
     const row = (await screen.findByText('Ajuste manual: Doble cobro')).closest('tr') as HTMLElement;
-    expect(within(row).getByText(/−\$12\.50/)).toHaveClass('text-coral-600');
+    expect(within(row).getByText(/−\$12\.50/)).toHaveClass('text-ink');
+  });
+
+  it('money in is «+» green with an up arrow, money out «−» ink; no «✓» pill (C5)', async () => {
+    const base = { student_id: 7, student_name: 'Luis López', student_code: '07', loyverse_code: 'ci07', items: [], date: '2026-08-02T15:00:00Z' };
+    api.transactions.mockResolvedValue(page([
+      { ...base, id: 70, type_display: 'Recarga', transaction_type: 'topup', amount: '200.00', description: 'Recarga en caja',
+        balance_after: '300.00', loyverse_receipt_id: 'pos-topup-1', signed_amount: '200.00', refund_state: 'available' },
+      { ...base, id: 71, type_display: 'Compra', transaction_type: 'purchase', amount: '60.00', description: 'Torta',
+        balance_after: '100.00', loyverse_receipt_id: 'r-71', signed_amount: '-60.00', refund_state: 'available' },
+    ]));
+    await openTab(/Movimientos/);
+    const row = async (text: string) => (await screen.findByText(text)).closest('tr') as HTMLElement;
+    const credit = await row('Recarga en caja');
+    expect(within(credit).getByText(/\+\$200\.00/)).toHaveClass('text-green-700');
+    expect(within(credit).getByText('Recarga')).toBeInTheDocument();
+    expect(credit.querySelector('.lucide-arrow-up')).not.toBeNull();
+    expect(credit.textContent).not.toContain('✓');
+    const debit = await row('Torta');
+    expect(within(debit).getByText(/−\$60\.00/)).toHaveClass('text-ink');
+    expect(within(debit).getByText('Compra')).toBeInTheDocument();
+    expect(debit.querySelector('.lucide-arrow-down')).not.toBeNull();
+    expect(screen.getByRole('columnheader', { name: /Saldo después/ })).toBeInTheDocument();
+  });
+
+  it('«Devolver» only where the server accepts it; the other rows say why (C5)', async () => {
+    const base = { student_id: 7, student_name: 'Luis López', student_code: '07', loyverse_code: 'ci07', items: [], date: '2026-08-02T15:00:00Z', balance_after: '50.00' };
+    api.transactions.mockResolvedValue(page([
+      { ...base, id: 80, type_display: 'Compra', transaction_type: 'purchase', amount: '30.00', description: 'Ya devuelta aquí', loyverse_receipt_id: 'r-80', refund_state: 'refunded' },
+      { ...base, id: 81, type_display: 'Compra', transaction_type: 'purchase', amount: '30.00', description: 'Devuelta en caja', loyverse_receipt_id: 'r-81', refund_state: 'pos_refunded' },
+      { ...base, id: 82, type_display: 'Recarga', transaction_type: 'topup', amount: '900.00', description: 'Recarga grande', loyverse_receipt_id: 'r-82', refund_state: 'spent' },
+      { ...base, id: 83, type_display: 'Compra', transaction_type: 'purchase', amount: '9.00', description: 'Historial', loyverse_receipt_id: 'r-83', applied: false, refund_state: null },
+      { ...base, id: 84, type_display: 'Devolución', transaction_type: 'refund', amount: '30.00', description: 'Devolución de compra #80', loyverse_receipt_id: 'refund-tx-80', signed_amount: '30.00', refund_state: null },
+    ]));
+    await openTab(/Movimientos/);
+    await screen.findByText('Ya devuelta aquí');
+    expect(screen.queryByRole('button', { name: /Devolver|Revertir/ })).toBeNull();
+    const row = (text: string) => screen.getByText(text).closest('tr') as HTMLElement;
+    expect(row('Ya devuelta aquí')).toHaveTextContent('Ya devuelta');
+    expect(row('Devuelta en caja')).toHaveTextContent('Devuelta en el POS');
+    expect(row('Recarga grande')).toHaveTextContent('Saldo ya gastado');
+    expect(row('Historial')).toHaveTextContent('incl. saldo inicial');
+    expect(within(row('Devolución de compra #80')).getByText(/\+\$30\.00/)).toHaveClass('text-green-700');
   });
 
   it('a card top-up refund requires confirming the MultiCobros refund first', async () => {
     api.transactions.mockResolvedValue(page([{
       id: 56, student_id: 7, student_name: 'Luis López', student_code: '07', loyverse_code: 'ci07', type_display: 'Recarga',
       transaction_type: 'topup', amount: '200.00', description: 'Recarga cafetería', items: [], balance_after: '200.00',
-      date: '2026-08-02T15:00:00Z', loyverse_receipt_id: 'topup-payment-91',
+      date: '2026-08-02T15:00:00Z', loyverse_receipt_id: 'topup-payment-91', refund_state: 'available',
     }]));
     vi.mocked(cafeteriaApi.refundTransaction).mockResolvedValue(ok({}));
     const u = await openTab(/Movimientos/);
-    await u.click(await screen.findByRole('button', { name: /Devolver movimiento 56/ }));
+    await u.click(await screen.findByRole('button', { name: 'Revertir recarga de $200.00 de Luis López: descuenta $200.00 del saldo' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/la devolución del cargo a la tarjeta se hace en/)).toBeInTheDocument();
     await u.type(within(dialog).getByPlaceholderText('DEVOLVER'), 'DEVOLVER');

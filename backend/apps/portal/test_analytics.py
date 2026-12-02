@@ -11,12 +11,13 @@ from django.core.cache import cache
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.accounts.factories import StudentProfileFactory, UserFactory
+from apps.accounts.factories import ParentFactory, StudentProfileFactory, UserFactory
 from apps.accounts.models import User
 from apps.admissions.models import PreRegistration, Registration, RegistrationDocument
-from apps.cafeteria.models import CafeteriaTransaction
+from apps.cafeteria import ingresos
+from apps.cafeteria.models import BalanceAdjustment, CafeteriaTransaction
+from apps.cafeteria.test_corte_ingresos import _portal, _pos, at, desk_row
 from apps.core.models import AuditLog
-from apps.payments.models import Payment
 
 pytestmark = pytest.mark.django_db
 
@@ -115,10 +116,9 @@ class TestAggregation:
             registration=reg, doc_type='photo', file='admissions/1/x.jpg',
             filename='x.jpg', file_size=10)
 
-        Payment.objects.create(amount=Decimal('1500.00'),
-                               status=Payment.Status.SUCCESS,
-                               payment_type='cafeteria', completed_at=now)
-        profile = StudentProfileFactory()
+        profile = StudentProfileFactory(parents=[ParentFactory()])
+        # A14: income is the «Ingresos» report (here a portal card top-up).
+        _portal(profile, '1500.00', now)
 
         # loyverse_receipt_id is unique — give each test row a distinct one.
         CafeteriaTransaction.objects.create(
@@ -137,7 +137,8 @@ class TestAggregation:
         assert data['admissions']['referrals'] == [{'source': 'Facebook', 'count': 2}]
         assert data['payments']['this_month'] == {'total': 1500.0, 'count': 1}
         today_point = data['cafeteria']['series'][-1]
-        assert today_point['topups'] == 200.0
+        # Wallet credits: the 200 above plus the portal load's own ledger row.
+        assert today_point['topups'] == 1700.0
         assert today_point['purchases'] == 45.5
         assert data['admissions']['series'][-1]['count'] == 2
         assert data['payments']['series'][-1]['total'] == 1500.0
@@ -149,10 +150,8 @@ class TestMonthOverMonthWindow:
     last month, not the full prior month (which fakes a decline early on)."""
 
     def _pay(self, day, amount):
-        Payment.objects.create(
-            amount=Decimal(amount), status=Payment.Status.SUCCESS,
-            payment_type='cafeteria',
-            completed_at=timezone.make_aware(datetime.combine(day, dt_time(12, 0))))
+        child = StudentProfileFactory(parents=[ParentFactory()])
+        _portal(child, amount, timezone.make_aware(datetime.combine(day, dt_time(12, 0))))
 
     def test_prev_month_to_date_is_a_clamped_prefix(self, api_client, director):
         today = timezone.localdate()
@@ -171,6 +170,50 @@ class TestMonthOverMonthWindow:
         assert pay['last_month']['total'] == 1500.0
         assert pay['last_month_to_date']['total'] >= 1000.0
         assert pay['last_month_to_date']['total'] <= pay['last_month']['total']
+
+
+class TestIncomeMatchesIngresosReport:
+    """A14: the Inicio «Ingresos» card counted only online card payments. It now
+    uses the «Ingresos» report itself, so the two can never disagree."""
+
+    def test_thirty_day_income_equals_the_ingresos_report(self, api_client, director):
+        today = timezone.localdate()
+        child = StudentProfileFactory(parents=[ParentFactory()], loyverse_id='lv-a14')
+        desk = UserFactory(role=User.Role.STAFF, staff_areas=['caja'])
+        _portal(child, '300', at(today - timedelta(days=2), 8))       # portal card
+        _portal(child, '999', at(today - timedelta(days=2), 9), refunded=True)  # refunded: out
+        desk_row(desk, child, '200', 'cash', when=at(today - timedelta(days=3), 10))
+        desk_row(desk, child, '150', 'card', when=at(today - timedelta(days=5), 11))
+        desk_row(desk, child, '70', 'transfer', when=at(today, 9))
+        desk_row(desk, child, '500', 'cash', when=at(today - timedelta(days=1), 12), voided=True)  # out
+        _pos(child, '80', at(today - timedelta(days=1), 13))           # POS cash recarga
+        reversed_pos = _pos(child, '45', at(today - timedelta(days=1), 14))
+        BalanceAdjustment.objects.create(
+            student=child, amount=Decimal('-45'), reason='Recarga duplicada',
+            source_transaction=reversed_pos)                            # reversed: out
+        _portal(child, '400', at(today - timedelta(days=40), 10))      # outside the 30 days
+
+        api_client.force_authenticate(director)
+        pay = api_client.get(URL).json()['payments']
+        rep = ingresos.report(today - timedelta(days=29), today)
+
+        assert sum(p['total'] for p in pay['series']) == float(rep['totals']['total']) == 800.0
+        assert [p['date'] for p in pay['series']] == [r['day'].isoformat() for r in rep['rows']]
+        assert [p['total'] for p in pay['series']] == [float(r['total']) for r in rep['rows']]
+        month = ingresos.report(today.replace(day=1), today)['totals']
+        assert pay['this_month'] == {'total': float(month['total']), 'count': month['count']}
+
+    def test_mirrored_loads_are_not_counted_twice(self, api_client, director):
+        """A portal top-up writes its own «topup-payment-» ledger row when it is
+        loaded: income counts the payment once, not the mirror too."""
+        child = StudentProfileFactory(parents=[ParentFactory()])
+        _portal(child, '250', timezone.now())
+        assert CafeteriaTransaction.objects.filter(student=child).count() == 1  # the mirror row
+
+        api_client.force_authenticate(director)
+        pay = api_client.get(URL).json()['payments']
+        assert pay['this_month'] == {'total': 250.0, 'count': 1}
+        assert pay['series'][-1]['total'] == 250.0
 
 
 class TestPerformanceAndCache:

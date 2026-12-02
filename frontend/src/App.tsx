@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastHost } from '@/components/ui/ToastHost';
 
-import { bootstrapSession } from './services/api';
+import { finishPendingLogout, restoreSession } from './services/api';
 import { useAuthStore } from './store/authStore';
 import { bindQueryCacheToUser } from './lib/queryCacheOwner';
 
@@ -89,10 +89,14 @@ function RouteFallback() {
 
 export default function App() {
   // On reload, a previously-authenticated user has no in-memory access token;
-  // silently re-mint one from the httpOnly refresh cookie (see AUTH.md).
+  // silently re-mint one from the httpOnly refresh cookie (see AUTH.md). It
+  // starts here, while the console chunk downloads; ProtectedRoute waits for
+  // the same single restore before the console sends any request (A4). A
+  // «Salir» the server never heard is closed there first (pendingLogout).
   useEffect(() => {
     const s = useAuthStore.getState();
-    if (s.isAuthenticated && !s.accessToken) void bootstrapSession();
+    if (s.isAuthenticated && !s.accessToken) void restoreSession();
+    else void finishPendingLogout();
   }, []);
 
   return (

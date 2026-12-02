@@ -32,12 +32,13 @@ export const CUSTOMER_KIND: Record<string, { label: string; variant: BadgeVarian
  * The sign a ledger row had on the balance (QA 2026-11-24: a «Descontar»
  * adjustment read like a credit). Purchases debit and top-ups credit; an
  * adjustment or a refund goes either way and its sign lives on its audit row:
- * `adjustment_amount` when the API sends it, else that row in the loaded
- * trail (`trail`: transaction id → signed amount), else the move from the
- * next older row's balance when it equals the amount. null = not known.
+ * the console API's `signed_amount` (C5) or `adjustment_amount` when it sends
+ * them, else that row in the loaded trail (`trail`: transaction id → signed
+ * amount), else the move from the next older row's balance when it equals
+ * the amount. null = not known.
  */
 export function movementSign(
-  t: { id: number; transaction_type: string; amount: string; adjustment_amount?: string | null; balance_after?: string | null },
+  t: { id: number; transaction_type: string; amount: string; adjustment_amount?: string | null; balance_after?: string | null; signed_amount?: string | null },
   hints: { trail?: ReadonlyMap<number, string>; olderBalance?: string | null } = {},
 ): 1 | -1 | null {
   if (t.transaction_type === 'purchase') return -1;
@@ -47,7 +48,7 @@ export function movementSign(
     if (!Number.isFinite(n) || n === 0) return null;
     return n < 0 ? -1 : 1;
   };
-  const audited = signOf(t.adjustment_amount) ?? signOf(hints.trail?.get(t.id));
+  const audited = signOf(t.signed_amount) ?? signOf(t.adjustment_amount) ?? signOf(hints.trail?.get(t.id));
   if (audited) return audited;
   const after = parseFloat(t.balance_after ?? '');
   const before = parseFloat(hints.olderBalance ?? '');

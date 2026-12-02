@@ -44,8 +44,22 @@ describe('ChartsSection copy (QA 2026-11-24)', () => {
       'Inscripciones formales: expedientes por etapa',
       '¿Cómo nos conocieron? Pre-registros por fuente',
       'Cafetería: flujo diario de los últimos 30 días',
-      'Ingresos diarios: cafetería y otros cobros',
+      'Ingresos diarios: recargas en línea, en recepción y en caja',
     ]) expect(screen.getByText(text)).toBeInTheDocument();
     expect(container.textContent).not.toContain('—');
+  });
+
+  it('the income card speaks of «ingresos» from every channel (A14)', () => {
+    const data = payload();
+    data.payments.series = data.payments.series.map((p, i) => ({ ...p, total: i === 3 ? 500 : i === 10 ? 300 : 0 }));
+    render(<ChartsSection data={data} />);
+    expect(screen.getByText(/^\$800 de ingresos en 30 días · pico el /)).toBeInTheDocument();
+    expect(screen.queryByText(/cobrados/)).toBeNull();
+  });
+
+  it('no income reads as such, with what feeds the card (A14)', () => {
+    render(<ChartsSection data={payload()} />);
+    expect(screen.getByText('Sin ingresos registrados en 30 días')).toBeInTheDocument();
+    expect(screen.getByText('Cada recarga cobrada en línea, en recepción o en la caja de cafetería alimenta esta tendencia.')).toBeInTheDocument();
   });
 });
