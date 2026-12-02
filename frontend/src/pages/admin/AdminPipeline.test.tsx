@@ -48,10 +48,17 @@ describe('AdminPipeline (stages board)', () => {
     renderWithProviders(<AdminPipeline />, { route: '/admin/admisiones/pipeline' });
     expect(await screen.findByText('Lucía Prueba')).toBeInTheDocument();
     const columns = screen.getAllByRole('listitem').filter((el) => el.tagName === 'SECTION');
-    expect(columns.map((c) => within(c).getByRole('heading').textContent)).toEqual([
-      'Informes2', 'Visita guiada1', 'Becas y descuentos1', 'Ficha de inscripción y documentación1', 'Examen0', 'Inscripción2',
-      'Inscrito40', 'Cerrados3',
+    const headings = columns.map((c) => within(c).getByRole('heading'));
+    // Short names (as in the list's tabs) so eight columns never cut them; the full name on hover.
+    expect(headings.map((h) => h.textContent)).toEqual([
+      'Informes, 2 expedientes', 'Visita, 1 expediente', 'Becas, 1 expediente', 'Ficha y documentos, 1 expediente',
+      'Examen, 0 expedientes', 'Inscripción, 2 expedientes', 'Inscrito, 40 expedientes', 'Cerrados, 3 expedientes',
     ]);
+    expect(headings.map((h) => h.getAttribute('title'))).toEqual([
+      'Informes', 'Visita guiada', 'Becas y descuentos', 'Ficha de inscripción y documentación', 'Examen', 'Inscripción',
+      'Inscrito', 'Cerrados',
+    ]);
+    expect(headings.every((h) => !h.querySelector('.truncate'))).toBe(true);
     const informes = columns[0];
     expect(within(informes).getByText('Enviar cuotas')).toBeInTheDocument();
     expect(within(informes).getByText('9 días')).toBeInTheDocument();
