@@ -25,6 +25,7 @@ vi.mock('react-hot-toast', () => ({
 import BookVisitPage from './BookVisitPage';
 import { bookingsApi, contentApi } from '@/services/api';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { runningCycleStart } from '@/lib/siteMeta';
 
 const mockedAvail = vi.mocked(bookingsApi.getAvailability);
 const mockedCreate = vi.mocked(bookingsApi.createBooking);
@@ -162,16 +163,29 @@ describe('BookVisitPage', () => {
     expect(screen.queryByLabelText('Fecha de nacimiento del alumno')).toBeNull();
     await fillChild(user, '2° Preescolar');
     const dob = screen.getByLabelText('Fecha de nacimiento del alumno');
-    expect(screen.getByRole('note')).toHaveTextContent(/Para 2° Preescolar, el alumno debe tener al menos 4 años cumplidos al 31 de diciembre de \d{4}\./);
+    // Families may apply for the school year in progress or the next one (owner, 2026-12-02): both cut-offs.
+    const year = runningCycleStart(new Date());
+    expect(screen.getByRole('note')).toHaveTextContent(
+      `Para 2° Preescolar, el alumno debe tener al menos 4 años cumplidos al 31 de diciembre de ${year} (ciclo ${year}-${year + 1}) o de ${year + 1} (ciclo ${year + 1}-${year + 2}).`,
+    );
 
     await user.click(screen.getByRole('button', { name: /Confirmar visita/i }));
     expect(await screen.findByText('Escriba la fecha de nacimiento del alumno.')).toBeInTheDocument();
     expect(mockedCreate).not.toHaveBeenCalled();
 
-    // Too young for 2° Preescolar: the note says so, and the booking still goes through.
+    // Old enough only for next year's cycle: the note says which one.
+    await user.type(dob, `${year - 3}-06-01`);
+    expect(screen.getByRole('note')).toHaveTextContent(
+      `Para 2° Preescolar en el ciclo ${year}-${year + 1} aún no tiene la edad (tendrá 3 años al 31 de diciembre de ${year}); para el ciclo ${year + 1}-${year + 2} sí.`,
+    );
+    await user.clear(dob);
+
+    // Too young for both cycles: the note says so, and the booking still goes through.
     const thisYear = new Date().getFullYear();
     await user.type(dob, `${thisYear - 1}-03-05`);
-    expect(screen.getByRole('note')).toHaveTextContent(/\(tendrá \d\)\. Puede agendar su visita/);
+    expect(screen.getByRole('note')).toHaveTextContent(
+      new RegExp(`al 31 de diciembre de ${year + 1} \\(ciclo ${year + 1}-${year + 2}\\); tendrá \\d\\. Puede agendar su visita`),
+    );
     await user.click(screen.getByRole('button', { name: /Confirmar visita/i }));
     await waitFor(() => expect(mockedCreate).toHaveBeenCalledWith(
       expect.objectContaining({ child_grade: '2° Preescolar', child_dob: `${thisYear - 1}-03-05` }),

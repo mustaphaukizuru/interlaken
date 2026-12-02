@@ -33,7 +33,7 @@ import { isIllustration, type IllustrationName } from '@/lib/illustrations';
 import { phoneProblem } from '@/lib/validators';
 import { GRADES } from '@/lib/grades';
 import { eligibilityGap, requiredAge } from '@/lib/eligibility';
-import { announcedCycleStart } from '@/lib/siteMeta';
+import { runningCycleStart } from '@/lib/siteMeta';
 import { apiErrorCode, apiFieldErrors } from '@/lib/apiErrors';
 import type { AvailabilitySlot } from '@/types';
 import { imageSrc, imageSrcSet, useCmsImage, useMediaAlt, useTokens, type CmsLink } from '../runtime';
@@ -146,9 +146,10 @@ const GRADE_GROUPS: [string, string[]][] = [
   ['Secundaria', GRADES.filter((g) => g.endsWith('Secundaria'))],
 ];
 
-/** «{grado}», «{edad}», «{anio}», «{tiene}» in the editable age notes. */
+/** The placeholders of the editable age notes: «{anio}», «{ciclo}», «{tiene}» are
+ *  the school year in progress, «{anio2}», «{ciclo2}», «{tiene2}» the next one. */
 const fillAge = (text: string, v: Record<string, string | number>) =>
-  text.replace(/\{(grado|edad|anio|tiene)\}/g, (_, k: string) => String(v[k] ?? ''));
+  text.replace(/\{(grado|edad|anio2|anio|ciclo2|ciclo|tiene2|tiene)\}/g, (_, k: string) => String(v[k] ?? ''));
 
 type FormData = z.infer<typeof schema>;
 
@@ -173,7 +174,7 @@ function VisitBookingView(p: BookingProps) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<AvailabilitySlot | null>(null);
   const [confirmed, setConfirmed] = useState<AvailabilitySlot | null>(null);
-  const { whatsapp_number, phone_display, phone_e164, admissions_next_from_month } = useSiteSettings();
+  const { whatsapp_number, phone_display, phone_e164 } = useSiteSettings();
   // `?lead=` is the signed visit link the office sends from the Expediente:
   // the booking attaches itself to that case. It stays in the address (a
   // reload keeps it) and is never shown; a bad or old one is ignored by the API.
@@ -230,15 +231,27 @@ function VisitBookingView(p: BookingProps) {
   const grade = useWatch({ control, name: 'child_grade' }) ?? '';
   const dob = useWatch({ control, name: 'child_dob' }) ?? '';
   const askDob = needsBirthDate(grade);
-  // The cycle families apply for (the {{ciclo}} of the page): its first year's 31 December counts.
-  const cycleYear = announcedCycleStart(new Date(), admissions_next_from_month ?? 1);
+  // Families may apply for the school year in progress or the next one (owner,
+  // 2026-12-02), so the note gives both cut-offs: 31 December of each cycle's
+  // first year. Information only, it never blocks the booking.
+  const thisYear = runningCycleStart(new Date());
+  const nextYear = thisYear + 1;
   const minAge = requiredAge(grade);
-  const gap = askDob && dob ? eligibilityGap(dob, grade, cycleYear) : null;
+  const gapThis = askDob && dob ? eligibilityGap(dob, grade, thisYear) : null;
+  const gapNext = askDob && dob ? eligibilityGap(dob, grade, nextYear) : null;
+  const gap = gapThis ?? gapNext;
+  const ageVars = {
+    grado: grade, edad: minAge ?? '',
+    anio: thisYear, ciclo: `${thisYear}-${thisYear + 1}`, tiene: gapThis?.tiene ?? '',
+    anio2: nextYear, ciclo2: `${nextYear}-${nextYear + 1}`, tiene2: gapNext?.tiene ?? '',
+  };
   const ageNote = !askDob || minAge === null
     ? ''
-    : gap
-      ? fillAge(c('ageNoteYoung'), gap)
-      : fillAge(c('ageNote'), { grado: grade, edad: minAge, anio: cycleYear });
+    : gapNext
+      ? fillAge(c('ageNoteYoung'), ageVars)
+      : gapThis
+        ? fillAge(c('ageNoteNext'), ageVars)
+        : fillAge(c('ageNote'), ageVars);
 
   // The outcome shows on the page: the confirmation replaces the form, a
   // failure sits above the button (react-hook-form focuses the first invalid field).
@@ -630,8 +643,9 @@ export const sections = [
         f.text('childLabel', 'Alumno: etiqueta'), f.text('gradeLabel', 'Grado: etiqueta'),
         f.text('gradePlaceholder', 'Grado: texto antes de elegir'),
         f.text('dobLabel', 'Fecha de nacimiento: etiqueta', { hint: 'Solo aparece para Maternal y Preescolar.' }),
-        f.textarea('ageNote', 'Aviso de edad mínima', { hint: 'Información, nunca bloquea. Puede usar {grado}, {edad} y {anio}.' }),
-        f.textarea('ageNoteYoung', 'Aviso si aún no tiene la edad', { hint: 'Información, nunca bloquea. Puede usar {grado}, {edad}, {anio} y {tiene}.' }),
+        f.textarea('ageNote', 'Aviso de edad mínima', { hint: 'Información, nunca bloquea. {anio} y {ciclo} son el ciclo en curso; {anio2} y {ciclo2}, el siguiente. También {grado} y {edad}.' }),
+        f.textarea('ageNoteNext', 'Aviso si solo tiene la edad para el ciclo siguiente', { hint: 'Información, nunca bloquea. Puede usar {grado}, {edad}, {anio}, {ciclo}, {tiene} (su edad ese año), {anio2} y {ciclo2}.' }),
+        f.textarea('ageNoteYoung', 'Aviso si aún no tiene la edad para ninguno de los dos ciclos', { hint: 'Información, nunca bloquea. Puede usar {grado}, {edad}, {anio2}, {ciclo2} y {tiene2} (su edad ese año).' }),
         f.text('submitLabel', 'Texto del botón de envío'),
       ]),
       ...grouped('Mensajes', [
@@ -672,8 +686,9 @@ export const sections = [
       nameLabel: 'Nombre completo', emailLabel: 'Correo electrónico', phoneLabel: 'Teléfono / WhatsApp',
       childLabel: 'Nombre del alumno', gradeLabel: 'Grado de interés', gradePlaceholder: 'Elija el grado',
       dobLabel: 'Fecha de nacimiento del alumno',
-      ageNote: 'Para {grado}, el alumno debe tener al menos {edad} años cumplidos al 31 de diciembre de {anio}.',
-      ageNoteYoung: 'Para {grado}, el alumno debe tener al menos {edad} años cumplidos al 31 de diciembre de {anio} (tendrá {tiene}). Puede agendar su visita: en ella le orientamos sobre el grado.',
+      ageNote: 'Para {grado}, el alumno debe tener al menos {edad} años cumplidos al 31 de diciembre de {anio} (ciclo {ciclo}) o de {anio2} (ciclo {ciclo2}).',
+      ageNoteNext: 'Para {grado} en el ciclo {ciclo} aún no tiene la edad (tendrá {tiene} años al 31 de diciembre de {anio}); para el ciclo {ciclo2} sí. Puede agendar su visita: en ella le orientamos.',
+      ageNoteYoung: 'Para {grado}, el alumno debe tener al menos {edad} años cumplidos al 31 de diciembre de {anio2} (ciclo {ciclo2}); tendrá {tiene2}. Puede agendar su visita: en ella le orientamos sobre el grado.',
       errName: 'Nombre requerido', errEmailEmpty: 'Escriba su correo.', errEmail: 'Revise el correo: debe ser como nombre@ejemplo.com.',
       errPhoneEmpty: 'Escriba su teléfono.', errPhone: 'Revise el teléfono: solo números, de 10 a 15 dígitos (puede usar espacios, guiones, paréntesis y +).',
       errChildName: 'Escriba el nombre del alumno.', errGrade: 'Elija el grado de interés.',
