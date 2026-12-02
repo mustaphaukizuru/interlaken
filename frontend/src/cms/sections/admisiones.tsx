@@ -30,7 +30,7 @@ import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { ESTIMATOR_COPY, type EstimatorCopy } from '@/components/admissions/estimatorCopy';
 import { trackEvent, ConversionEvent } from '@/services/analytics';
 import { iconResolver } from '../iconRuntime';
-import { cmsColor, imageSrc, imageSrcSet, isExternal, useCmsImage, useTokens, type CmsLink } from '../runtime';
+import { cmsColor, cmsSolidFace, imageSrc, imageSrcSet, isExternal, useCmsImage, useTokens, type CmsLink } from '../runtime';
 import { asLink, asList, CmsAnchor, defineModule, f, grouped, headingFields, INFORMES_CTA, lazySection, sectionsOf, VISIT_CTA } from './kit';
 
 /** The icons this module's defaults use; any other curated icon loads on demand. */
@@ -235,7 +235,8 @@ function AdmStepsView(p: StepsProps) {
                   {s.step && (
                     <span
                       className="absolute left-2 top-2 flex h-7 min-w-7 items-center justify-center rounded-full px-2 font-head text-xs font-bold text-white sm:left-4 sm:top-4"
-                      style={{ background: color }}
+                      // Small white digits: the wordmark green becomes its AA face (A9).
+                      style={{ background: cmsSolidFace(s.color) }}
                     >
                       {t(s.step)}
                     </span>

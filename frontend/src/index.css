@@ -16,6 +16,10 @@
   --pink-text: #b0123b;   /* pink readable as text on pink-light */
   --pink-hot: #ec1f7f;
   --pink-light: #fde8ed;
+  /* Brand pink and purple as TEXT on the dark bands and the hero photo (live check
+     12-02, A9/E10): --purple-mid is 2.5:1 on --dark-2; these are 7.3:1 and 9:1. */
+  --pink-on-dark: #ff6f93;
+  --purple-on-dark: #b9a3ff;
   /* Coral — warm accent (tagline + clock hands + rule) */
   --coral: #dd2622;
   --coral-dark: #c51d1a;

@@ -12,7 +12,7 @@ import { Container } from '@/components/ui/Container';
 import { HeroVideo } from '@/components/public/HeroVideo';
 import { ConversionEvent, trackEvent } from '@/services/analytics';
 import { iconResolver } from '../iconRuntime';
-import { cmsColor, useCmsImage, useTokens, type CmsLink } from '../runtime';
+import { cmsColorOnDark, useCmsImage, useTokens, type CmsLink } from '../runtime';
 import { asLink, asList, CmsAnchor, defineModule, f, headingFields, grouped, INFORMES_CTA, lazySection, sectionsOf, VISIT_CTA } from './kit';
 import { withMotion } from './motion';
 
@@ -83,7 +83,9 @@ function HomeHeroView(p: HeroProps) {
             {p.titleAccent && (
               <>
                 <br />
-                <span style={{ background: 'linear-gradient(100deg, var(--pink) 0%, var(--purple-mid) 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+                {/* The on-dark pink and purple, with a soft dark halo: the brand pink and purple
+                    disappeared into the photo (red canopy, purple wall) on phones and tablets (E10). */}
+                <span style={{ background: 'linear-gradient(100deg, var(--pink-on-dark) 0%, var(--purple-on-dark) 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', filter: 'drop-shadow(0 1px 1px rgba(8,5,22,0.55)) drop-shadow(0 2px 14px rgba(8,5,22,0.6))' }}>
                   {t(p.titleAccent)}
                 </span>
               </>
@@ -115,7 +117,8 @@ function HomeStatsView({ items }: { items?: StatItem[] }) {
       <Container>
         <m.div className="grid grid-cols-2 gap-5 sm:grid-cols-2 lg:grid-cols-4" variants={staggerGroup} initial="hidden" whileInView="show" viewport={VIEWPORT}>
           {asList<StatItem>(items).map((s, i) => {
-            const color = cmsColor(s.color);
+            // On the dark band: the deep purples read as their light twin (A9).
+            const color = cmsColorOnDark(s.color);
             const Icon = cmsIcon(s.icon);
             return (
               <m.div key={i} variants={sectionReveal} className="flex items-center gap-3 sm:gap-4">
