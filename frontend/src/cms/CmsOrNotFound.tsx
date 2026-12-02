@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import NotFoundPage from '@/pages/public/NotFoundPage';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { contentApi } from '@/services/api';
 import { BlockRenderer } from './BlockRenderer';
 import { CmsMediaProvider } from './runtime';
@@ -36,7 +35,9 @@ export default function CmsOrNotFound() {
   }
   const canonical = CMS_SLUG_PATHS[slug];
   if (canonical && canonical !== key) return <Navigate to={canonical} replace />;
-  if (loadingRedirects || (lookup && isLoading)) return <div className="flex min-h-[50vh] items-center justify-center"><LoadingSpinner /></div>;
+  // A screen tall (like TemplatePage's placeholder), so the footer stays below the fold
+  // until the page or the 404 paints (live check 12-02, A8: the 404 jumped 0.14 to 0.47).
+  if (loadingRedirects || (lookup && isLoading)) return <div className="min-h-screen" aria-busy="true" />;
   if (!data) return <NotFoundPage />;
   return (
     <div>

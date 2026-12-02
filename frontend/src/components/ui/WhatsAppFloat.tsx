@@ -34,8 +34,9 @@ export const FLOAT_DEFAULTS = {
  * covered card text, prices and form fields (live check 12-02, E7). There it
  * steps out of the way while the page is read: it slides away on the way down,
  * comes back on the way up and near the top, and stays away while a form field
- * has the focus (a phone keyboard is up). Keyboard focus brings it back. From
- * 1280 px it sits in the margin and always shows.
+ * has the focus (a phone keyboard is up); from 768 px it also stays away while
+ * the footer (same contacts, no room kept for it) reaches its corner. Keyboard
+ * focus brings it back. From 1280 px it sits in the margin and always shows.
  */
 const TEXT_ENTRY = 'input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([type=range]):not([type=file]),select,textarea,[contenteditable="true"]';
 
@@ -47,7 +48,15 @@ export function useTucked(): boolean {
     let down = false;
     let typing = false;
     let timer = 0;
-    const apply = () => setTucked(typing || (down && scrollTop() > viewHeight() * 0.6));
+    // From 768 px the footer keeps no room for the column, and it carries the same contacts:
+    // while it reaches the column's corner (short pages too) the column steps aside.
+    const wide = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 768px)') : null;
+    const footerUnder = () => {
+      if (!wide?.matches) return false;
+      const footer = document.querySelector('footer');
+      return !!footer && footer.getBoundingClientRect().top < viewHeight() - 96;
+    };
+    const apply = () => setTucked(typing || footerUnder() || (down && scrollTop() > viewHeight() * 0.6));
     const check = () => {
       timer = 0;
       const y = scrollTop();
@@ -58,6 +67,9 @@ export function useTucked(): boolean {
       if (!isRootScroll(e.target) || timer) return;
       timer = window.setTimeout(check, 80);
     };
+    // A page that does not scroll (a short one, or the next route) is checked when its height changes.
+    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (!timer) timer = window.setTimeout(check, 80); }) : null;
+    resize?.observe(document.body);
     const onFocus = () => {
       window.setTimeout(() => {
         const el = document.activeElement;
@@ -70,6 +82,7 @@ export function useTucked(): boolean {
     document.addEventListener('focusout', onFocus);
     return () => {
       window.clearTimeout(timer);
+      resize?.disconnect();
       document.removeEventListener('scroll', onScroll, true);
       document.removeEventListener('focusin', onFocus);
       document.removeEventListener('focusout', onFocus);
