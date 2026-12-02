@@ -31,7 +31,17 @@ WARNING  token_only_label      a short label, badge or title holding only tokens
 WARNING  empty_required        a text the design fills that the draft emptied
 WARNING  restored_old_default  a value the designs retired (migration 0033: the
                                old ficha texts and buttons)
+WARNING  typed_cycle           a school cycle typed as years («2027-2028», the one
+                               running now or a later one) where {{ciclo}} keeps
+                               it in step with the rest of the site (2026-12-02)
+WARNING  ficha_text            a public text that asks families to fill in the
+                               ficha themselves (it is private: the school sends
+                               each family its link after the visit), e.g.
+                               «Llene la ficha de inscripción…»
 WARNING  large_change          sections removed or hidden, or many fields at once
+
+The live pages go through the same review (audit_live_pages): errors, and the
+two text warnings above, reach the administrators as a notice.
 
 Every issue: level, code, key (stable: code, section id, field), message (the
 whole sentence), block_index, block_id, block_label, field (the editor field,
@@ -110,7 +120,27 @@ LABEL_KINDS = frozenset({'text', 'link_label'})
 TOKEN_FIELD_RE = re.compile(r'(year|value|anio|email|correo|phone|tel|whatsapp|number|count|stat|fecha|date)$', re.I)
 LARGE_CHANGE_FIELDS = 15
 # Warnings that are almost always a slip: a scheduled publication stops on them too.
-SCHEDULE_BLOCKING = frozenset({'token_glued', 'token_only_label', 'empty_required', 'restored_old_default'})
+SCHEDULE_BLOCKING = frozenset({'token_glued', 'token_only_label', 'empty_required', 'restored_old_default', 'ficha_text'})
+# Warnings of a PUBLISHED page that the live audit sends to the administrators
+# (errors always go): texts families read today that the school should fix.
+LIVE_NOTICE_WARNINGS = frozenset({'typed_cycle', 'ficha_text'})
+# ── the school year typed by hand (2026-12-02, LIVE-CHECK E3) ─────────────
+# Two consecutive years («2027-2028», «2027–28»). Only the cycle running now
+# and later ones count: «en el ciclo 2019-2020…» is history, not the year the
+# site announces.
+CYCLE_TEXT_RE = re.compile(r'(?<![\d{/])(20\d{2})\s*[-‐‑–—/]\s*(20\d{2}|\d{2})(?![\d}/])')
+# Sections that show the cycle of the published prices (frontend costos.tsx,
+# admisiones.tsx AdmEstimatorView), not the announced one.
+PRICE_CYCLE_BLOCKS = frozenset({'costos.hero', 'costos.prices', 'admisiones.estimator'})
+# token_values keys that are not tokens (TOKEN_RE never matches «@»).
+PRICE_CICLO, RUNNING_START = 'ciclo@costos', 'ciclo@curso'
+# ── the ficha is private (LIVE-CHECK E21) ─────────────────────────────────
+# A sentence asking families to fill in the ficha (or the old pre-registro)
+# themselves; one that says the school sends it («le enviamos», «enlace
+# personal», «si es admitido») is fine, and so is a question.
+FICHA_TEXT_RE = re.compile(r'\b(?:llene|llenen|llenar|complete|completen|completar|inicie|inicien|iniciar)\b'
+                           r'[^.!?¿]{0,40}?\b(?:ficha\b(?!\s+(?:m[eé]dica|de\s+salud|t[eé]cnica))|pre-?registro\b)', re.I)
+FICHA_SENT_RE = re.compile(r'\benv[ií]|\brecib|\benlace|\badmitid|\baceptad', re.I)
 # Advice (SEO lengths, a repeated section type, an http link): shown as
 # «Sugerencias», never asks for «Entiendo las advertencias».
 SUGGESTIONS = frozenset({'seo_description', 'seo_long', 'seo_title', 'seed_seo', 'missing_og_image', 'duplicate', 'insecure_link',
@@ -131,6 +161,7 @@ CODE_LABELS = {
     'token_only_label': 'etiqueta solo con datos', 'empty_required': 'texto vacío', 'restored_old_default': 'texto antiguo',
     'large_change': 'cambio grande', 'duplicate': 'sección repetida', 'insecure_link': 'enlace sin https',
     'hero_repeats_header': 'portada repite el encabezado',
+    'typed_cycle': 'año escrito a mano', 'ficha_text': 'pide llenar la ficha',
     'seo_description': 'SEO', 'seo_long': 'SEO', 'seo_title': 'SEO', 'seed_seo': 'SEO', 'missing_og_image': 'SEO',
 }
 
@@ -148,13 +179,16 @@ _STRAY_CLOSE_RE = re.compile(r'(?<!\{)\{\s*([' + _LETTERS + r'_ ]+?)\s*\}\}')
 def token_values(today: dt.date | None = None) -> dict[str, str]:
     """What each token prints today (runtime.tsx applyTokens; contact data from the site settings)."""
     from .models import SiteSettings
-    from .site_years import announced_cycle_start, cycle_label
+    from .site_years import announced_cycle_start, cycle_label, price_cycle_start
 
     s = SiteSettings.load()
     today = today or timezone.localdate()
     year = today.year
+    month = s.admissions_next_from_month or 1
     return {
-        'ciclo': cycle_label(announced_cycle_start(today, s.admissions_next_from_month or 1)),
+        'ciclo': cycle_label(announced_cycle_start(today, month)),
+        PRICE_CICLO: cycle_label(price_cycle_start(s.pricing_years or {}, today, month)),
+        RUNNING_START: str(year if today.month >= 8 else year - 1),
         'anios': str(year - FOUNDED_YEAR), 'fundacion': str(FOUNDED_YEAR),
         'anio': str(year), 'telefono': s.phone_display or '', 'correo': s.contact_email or '',
         'direccion': s.address or '', 'horario': s.office_hours or '', 'whatsapp': s.whatsapp_number or '',
@@ -603,6 +637,7 @@ def content_issues(slug: str, blocks: list, seo: dict, baseline_blocks, values: 
         base_props = merged(t, base.get('props')) if base else None
         defaults = defaults_of(t)
         required = set(_entry(t).get('required') or {})
+        block_values = _block_values(t, values)
         flagged: dict[str, set[str]] = {}   # editor field -> codes already reported
 
         def add(issue, _flagged=flagged):
@@ -636,6 +671,15 @@ def content_issues(slug: str, blocks: list, seo: dict, baseline_blocks, values: 
                 elif leaf.kind == 'form' and s.strip() == 'pre-registro':
                     add(make_issue('error', 'private_link', blocks, i, leaf.path,
                                    'Este formulario es la ficha de inscripción, que es personal. Elija otro formulario o quite la sección.'))
+            # ── the ficha asked for in public; the school year typed by hand (2026-12-02) ──
+            if s and leaf.kind in TEXT_KINDS:
+                ficha = None if private_page else _ficha_text_issue(blocks, i, t, props, defaults, leaf, block_values)
+                if ficha:
+                    add(ficha)
+                # The ficha fix brings the design's text (with {{ciclo}}): one fix per field.
+                typed = None if ficha and ficha['fix'] else _typed_cycle_issue(blocks, i, t, props, leaf, block_values)
+                if typed:
+                    add(typed)
             if not s or '{' not in s and '}' not in s:
                 continue
             field = field_path(t, leaf.path)
@@ -746,6 +790,9 @@ def content_issues(slug: str, blocks: list, seo: dict, baseline_blocks, values: 
                                 issue['fix']['value'] = copy.deepcopy(new_value)
                                 issue['fix']['preview'] = _show_field(t, key, new_value, values)
                         continue
+                    if 'ficha_text' in codes:
+                        # One of 0033's old texts: «Usar el texto actual» below says it, once.
+                        issues[:] = [x for x in issues if not (x['code'] == 'ficha_text' and x['field'] == key and x['block_index'] == i)]
                     add(make_issue('warning', 'restored_old_default', blocks, i, key,
                                    'Tiene un texto anterior del diseño, de cuando la ficha de inscripción era pública. '
                                    'Use el texto actual.',
@@ -777,7 +824,103 @@ def content_issues(slug: str, blocks: list, seo: dict, baseline_blocks, values: 
                                     fix={'kind': 'remove_token' if removed else 'add_space',
                                          'label': f'Quitar {_token_list(removed)}' if removed else 'Separar con un espacio',
                                          'value': fixed, 'preview': render(fixed, values)}))
+    # ── SEO texts: the school year typed by hand (the server writes {{ciclo}} into the page head) ──
+    seo_values = _block_values('costos.hero' if slug == 'costos' else '', values)
+    for name in ('title', 'description'):
+        s = (seo or {}).get(name)
+        found = typed_cycles(s, values) if isinstance(s, str) else []
+        if found:
+            short, fixed = _typed_cycle_text(s, found, seo_values['ciclo'], price=slug == 'costos')
+            issues.append(seo_issue('warning', 'typed_cycle', name, short, value=s, preview=s, fix=None if fixed is None else {
+                'kind': 'use_cycle', 'label': 'Usar el ciclo automático', 'value': fixed, 'preview': render(fixed, seo_values)}))
     return issues
+
+
+# ═══ the school year typed by hand, the ficha asked for in public (2026-12-02) ═
+def _block_values(block_type, values: dict) -> dict:
+    """``values`` as a section prints them: Costos and the estimator say the cycle of the published prices."""
+    if block_type in PRICE_CYCLE_BLOCKS and values.get(PRICE_CICLO):
+        return {**values, 'ciclo': values[PRICE_CICLO]}
+    return values
+
+
+def typed_cycles(text: str, values: dict) -> list[re.Match]:
+    """School cycles written as years («2027-2028», «2027–28») from the one running now on, outside markup."""
+    first = values.get(RUNNING_START)
+    if not first:
+        today = timezone.localdate()
+        first = today.year if today.month >= 8 else today.year - 1
+    found = []
+    for m in CYCLE_TEXT_RE.finditer(text or ''):
+        start, end = int(m.group(1)), m.group(2)
+        end = int(end) if len(end) == 4 else start // 100 * 100 + int(end)
+        if end == start + 1 and start >= int(first) and not _in_markup(text, m.start()):
+            found.append(m)
+    return found
+
+
+def _typed_cycle_text(s: str, found: list[re.Match], auto: str, *, price: bool) -> tuple[str, str | None]:
+    """(short message, the text with {{ciclo}} in place of the typed cycle, or None when it holds several)."""
+    starts = sorted({int(m.group(1)) for m in found})
+    typed = [next(m.group(0) for m in found if int(m.group(1)) == y) for y in starts]
+    if len(starts) > 1:
+        shown = ', '.join(f'«{c}»' for c in typed)
+        return (f'Tiene ciclos escritos a mano ({shown}) y el ciclo automático dice hoy «{auto}». '
+                'Deje uno y use el ciclo automático.'), None
+    fixed = s
+    for m in reversed(found):
+        fixed = fixed[:m.start()] + '{{ciclo}}' + fixed[m.end():]
+    if auto[:4].isdigit() and int(auto[:4]) == starts[0]:
+        return (f'«{typed[0]}» está escrito a mano: hoy coincide con el ciclo automático, '
+                'pero no cambiará solo con el próximo ciclo.'), fixed
+    how = 'publique los precios de ese año en Costos y precios' if price else 'cambie el mes en Ajustes › Ciclo escolar'
+    return (f'«{typed[0]}» está escrito a mano y el ciclo automático dice hoy «{auto}»: las familias leerían dos años distintos. '
+            f'Si ya debe decir {typed[0]}, {how}; después use el ciclo automático.'), fixed
+
+
+def _typed_cycle_issue(blocks, i, t, props, leaf, values) -> dict | None:
+    if leaf.kind == 'other' and kinds_of(t):
+        return None   # a prop the section no longer shows (an old key)
+    found = typed_cycles(leaf.value, values)
+    if not found:
+        return None
+    short, fixed = _typed_cycle_text(leaf.value, found, values.get('ciclo', ''), price=t in PRICE_CYCLE_BLOCKS)
+    fix = _fix('use_cycle', 'Usar el ciclo automático', t, props, leaf.path, fixed, values) \
+        if fixed is not None and leaf.kind != 'cell' else None
+    return make_issue('warning', 'typed_cycle', blocks, i, leaf.path, short,
+                      preview=_plain(leaf.kind, render(leaf.value, values)), fix=fix)
+
+
+def ficha_sentence(text: str) -> str | None:
+    """The sentence of ``text`` (plain) that asks families to fill in the ficha themselves, or None."""
+    for sentence in re.split(r'(?<=[.!?])\s+|\n+', text or ''):
+        if '¿' in sentence or FICHA_SENT_RE.search(sentence):
+            continue
+        if FICHA_TEXT_RE.search(sentence):
+            return sentence.strip()
+    return None
+
+
+def _ficha_text_issue(blocks, i, t, props, defaults, leaf, values) -> dict | None:
+    if leaf.kind == 'cell' or (leaf.kind == 'other' and kinds_of(t)):
+        return None
+    if leaf.kind == 'link_label' and leaf.path.endswith('.label'):
+        href = get_at(props, leaf.path[:-len('.label')] + '.href')
+        if isinstance(href, str) and private_target(href):
+            return None   # «private_link» replaces the whole button
+    shown = _plain(leaf.kind, render(leaf.value, values))
+    sentence = ficha_sentence(shown)
+    if not sentence:
+        return None
+    default = get_at(defaults, leaf.path)
+    fix = None
+    if isinstance(default, str) and default.strip() and default != leaf.value \
+            and not ficha_sentence(_plain(leaf.kind, render(default, values))):
+        fix = _fix('restore', 'Usar el texto del diseño', t, props, leaf.path, default, values)
+    quote = sentence if len(sentence) <= 90 else sentence[:89].rstrip() + '…'
+    short = (f'Pide a las familias llenar la ficha de inscripción («{quote}»), pero la ficha es personal: el colegio '
+             'envía a cada familia su enlace después de la visita. Invite a agendar una visita.')
+    return make_issue('warning', 'ficha_text', blocks, i, leaf.path, short, preview=shown, fix=fix)
 
 
 @lru_cache(maxsize=1)
@@ -1152,6 +1295,18 @@ def notify_live_problem(page: Page, errors: list[dict]) -> int:
     return notify_admins(title, message, editor_url(page))
 
 
+def notify_live_texts(page: Page, warnings: list[dict]) -> int:
+    """A published text to fix (a typed school year, the ficha asked for in public): not urgent, once a week at most."""
+    from .navigation import page_path
+
+    n = len(warnings)
+    title = f'{"Texto" if n == 1 else f"{n} textos"} por corregir en una página publicada: {page.title}'
+    message = (f'La página {page_path(page.slug)} que ven las familias tiene '
+               f'{"un texto" if n == 1 else f"{n} textos"} por revisar:\n\n{_bullets(warnings)}\n\n'
+               f'Ábrala en el editor, use «Revisar» y la corrección sugerida, y vuelva a publicar: {editor_url(page)}')
+    return notify_admins(title, message, editor_url(page))
+
+
 def pages_context(pages: list[Page], *, drafts: bool = True, live: bool = True) -> CheckContext:
     """One CheckContext for these pages' drafts and published versions: constant queries.
 
@@ -1178,8 +1333,12 @@ def audit_live_pages() -> list[tuple[Page, list[dict]]]:
     for page in pages:
         if not page.published_version_id or page.published_version is None:
             continue
-        errors = review(page, ctx=ctx, live=True)['errors']
+        report = review(page, ctx=ctx, live=True)
+        errors = report['errors']
         if errors:
             problems.append((page, errors))
             notify_live_problem(page, errors)
+        texts = [w for w in report['warnings'] if w['code'] in LIVE_NOTICE_WARNINGS]
+        if texts:
+            notify_live_texts(page, texts)
     return problems
