@@ -63,3 +63,49 @@ def test_reset_threshold_has_the_family_alert_cap(admin_client):
     resp = admin_client.post(reverse('school-year-run'), {
         'confirm': 'AVANZAR', 'new_cycle': '2027-2028', 'reset_threshold': 'abc'}, format='json')
     assert resp.status_code == 400 and resp.data['reset_threshold'] == ['Monto no válido.']
+
+
+# ── which cycle (LIVE-CHECK 2026-12-02, C23) ─────────────────────────────────
+@pytest.mark.parametrize('today,applied,options,suggested', [
+    # December: the running cycle is 2026-2027; the one that starts next is 2027-2028.
+    ((2026, 12, 2), '', ['2026-2027', '2027-2028'], '2027-2028'),
+    ((2026, 12, 2), '2026-2027', ['2027-2028'], '2027-2028'),
+    ((2026, 12, 2), '2025-2026', ['2026-2027', '2027-2028'], '2026-2027'),   # a year behind: catch up
+    ((2026, 12, 2), '2027-2028', [], ''),                                     # already ran early
+    # July, before the new cycle; August, just after it started.
+    ((2027, 7, 15), '2026-2027', ['2027-2028'], '2027-2028'),
+    ((2027, 8, 20), '2026-2027', ['2027-2028', '2028-2029'], '2027-2028'),
+    ((2027, 8, 20), '', ['2027-2028', '2028-2029'], '2027-2028'),
+])
+def test_cycle_options_and_suggestion(today, applied, options, suggested):
+    import datetime as dt
+
+    from apps.accounts.school_year import cycle_options, suggested_cycle
+
+    day = dt.date(*today)
+    assert cycle_options(applied, day) == options
+    assert suggested_cycle(applied, day) == suggested
+
+
+@pytest.mark.django_db
+def test_preview_offers_the_next_cycle_and_run_refuses_others(admin_client, monkeypatch):
+    import datetime as dt
+
+    from django.utils import timezone
+
+    monkeypatch.setattr(timezone, 'localdate', lambda *a, **k: dt.date(2026, 12, 2))
+    s = SiteSettings.load()
+    s.school_year = '2026-2027'
+    s.save()
+    pv = admin_client.get(reverse('school-year-preview')).data
+    assert pv['cycle_options'] == ['2027-2028'] and pv['suggested_cycle'] == '2027-2028'
+    assert pv['next_available_from'] is None
+    run = lambda cycle: admin_client.post(reverse('school-year-run'), {'confirm': 'AVANZAR', 'new_cycle': cycle}, format='json')  # noqa: E731
+    older = run('2025-2026')
+    assert older.status_code == 400 and older.data['new_cycle'] == ['El ciclo 2025-2026 es anterior al aplicado (2026-2027).']
+    later = run('2029-2030')
+    assert later.status_code == 400 and later.data['new_cycle'] == ['El ciclo 2029-2030 todavía no es el siguiente. Elija 2027-2028.']
+    assert SiteSettings.load().school_year == '2026-2027'
+    assert run('2027-2028').status_code == 200
+    pv = admin_client.get(reverse('school-year-preview')).data
+    assert pv['cycle_options'] == [] and pv['suggested_cycle'] == '' and pv['next_available_from'] == '2027-08-01'

@@ -3,13 +3,21 @@ New school year wizard (BACKLOG P4-5).
 
 GET  /accounts/admin/school-year/preview/   what would happen: per-grade moves,
                                             graduates, skipped (on leave / withdrawn),
-                                            current + suggested cycle label.
+                                            current cycle, the cycles it may apply
+                                            (``cycle_options``) and the suggested one.
 POST /accounts/admin/school-year/run/       {"confirm": "AVANZAR", "new_cycle": "2027-2028",
                                             "reset_threshold": 20 | null}
      Atomic: promotes every active student one grade, graduates 3° Secundaria,
      optionally resets every cafetería low-balance threshold, stamps the new
      cycle on SiteSettings and writes one AuditLog entry. Refuses to run twice
-     for the same cycle.
+     for the same cycle, to go back to an older one, or to jump past the next.
+
+The cycles on offer (2026-12-02, LIVE-CHECK C23): the one running now (August
+rule, admissions/cycles.py) and the next one, newer than the cycle already
+applied. The suggestion is the one after the applied cycle; with none applied,
+the cycle that starts next August (the running one in August and September,
+when it has just started). It was the calendar year before, which in December
+offered the cycle already running.
 """
 from __future__ import annotations
 
@@ -43,9 +51,27 @@ def next_grade(grade: str) -> str | None:
     return GRADE_SEQUENCE[i + 1] if i + 1 < len(GRADE_SEQUENCE) else None
 
 
-def suggested_cycle() -> str:
-    y = timezone.localdate().year
-    return f'{y}-{y + 1}'
+def cycle_start(value: str) -> int | None:
+    """First year of a well-formed «AAAA-AAAA» cycle (consecutive years), else None."""
+    m = CYCLE_RE.match((value or '').strip())
+    return int(m.group(1)) if m and int(m.group(2)) == int(m.group(1)) + 1 else None
+
+
+def cycle_options(applied: str = '', today=None) -> list[str]:
+    """The cycles the rollover may apply today, oldest first (see the module docstring)."""
+    from apps.admissions.cycles import cycle_start_year, format_cycle
+
+    running, done = cycle_start_year(today), cycle_start(applied)
+    return [format_cycle(y) for y in (running, running + 1) if done is None or y > done]
+
+
+def suggested_cycle(applied: str = '', today=None) -> str:
+    options = cycle_options(applied, today)
+    if not options:
+        return ''
+    if cycle_start(applied) is not None or len(options) == 1:
+        return options[0]
+    return options[0] if (today or timezone.localdate()).month in (8, 9) else options[-1]
 
 
 def grades_from_loyverse(active_qs=None) -> bool:
@@ -77,6 +103,9 @@ def build_preview() -> dict:
         m['count'] += 1
     skipped = _pupils().exclude(status=StudentProfile.Status.ACTIVE).count()
     settings_obj = SiteSettings.load()
+    applied = settings_obj.school_year or ''
+    done = cycle_start(applied)
+    options = cycle_options(applied)
     return {
         # When the roster is linked to Loyverse, grades come from the import
         # (Alumnos → Importar desde Loyverse) and are already current. The
@@ -87,8 +116,11 @@ def build_preview() -> dict:
         'graduates': graduates,
         'active_total': active.count(),
         'skipped': skipped,
-        'current_cycle': settings_obj.school_year or '',
-        'suggested_cycle': suggested_cycle(),
+        'current_cycle': applied,
+        'cycle_options': options,
+        'suggested_cycle': suggested_cycle(applied),
+        # Every cycle on offer is applied already (the rollover ran early): the next one opens on 1 August.
+        'next_available_from': f'{done}-08-01' if not options and done is not None else None,
         'last_rollover_at': settings_obj.last_rollover_at.isoformat() if settings_obj.last_rollover_at else None,
     }
 
@@ -117,6 +149,16 @@ class SchoolYearRunView(APIView):
         settings_obj = SiteSettings.load()
         if settings_obj.school_year == new_cycle:
             return Response({'new_cycle': [f'El ciclo {new_cycle} ya fue aplicado.']}, status=status.HTTP_400_BAD_REQUEST)
+        from apps.admissions.cycles import cycle_start_year
+
+        start, done = int(m.group(1)), cycle_start(settings_obj.school_year)
+        if done is not None and start < done:
+            return Response({'new_cycle': [f'El ciclo {new_cycle} es anterior al aplicado ({settings_obj.school_year}).']},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if start > cycle_start_year() + 1:
+            offered = ' o '.join(cycle_options(settings_obj.school_year)) or 'el siguiente cuando empiece'
+            return Response({'new_cycle': [f'El ciclo {new_cycle} todavía no es el siguiente. Elija {offered}.']},
+                            status=status.HTTP_400_BAD_REQUEST)
         reset_threshold = request.data.get('reset_threshold')
         if reset_threshold not in (None, ''):
             from apps.cafeteria.serializers import low_balance_threshold_max, threshold_max_message
