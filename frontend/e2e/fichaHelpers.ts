@@ -37,6 +37,19 @@ export async function next(page: Page, heading: string) {
   await expect(page.getByRole('heading', { level: 1, name: heading })).toBeFocused();
 }
 
+/**
+ * «Guardar y continuar» with a required field left blank (owner points
+ * 2026-12-01: «Escuela anterior», «Entre calles», «Estatura», «Peso»): the
+ * step stays where it is and the field says why.
+ */
+export async function expectRequired(page: Page, label: string, heading: string) {
+  await page.getByRole('button', { name: 'Guardar y continuar', exact: true }).click();
+  const field = page.getByLabel(label, { exact: true });
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(field).toHaveAccessibleDescription(/Este dato es obligatorio/);
+  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+}
+
 /** The dev administrator's JWT, as request headers. */
 export async function adminAuth(request: APIRequestContext): Promise<Record<string, string>> {
   const res = await request.post('/api/v1/accounts/token/', { data: { email: DEV_ADMIN.email, password: DEV_ADMIN.password } });
