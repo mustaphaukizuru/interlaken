@@ -357,6 +357,22 @@
   .section-label-coral  { @apply badge-coral;  font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 16px; border-radius: var(--radius-sm); }
   .section-label-pink   { @apply badge-pink;   font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 16px; border-radius: var(--radius-sm); }
 
+  /* ── Tab strips (TabStrip.tsx, A7/B15) ── one row that scrolls; a fade at
+     the edge that has more tabs, and on pointer screens a small arrow there. */
+  .tab-strip > [role="tablist"] { -webkit-mask-image: var(--tab-mask); mask-image: var(--tab-mask); }
+  .tab-strip[data-more-right] { --tab-mask: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
+  .tab-strip[data-more-left] { --tab-mask: linear-gradient(to left, #000 calc(100% - 48px), transparent); }
+  .tab-strip[data-more-left][data-more-right] { --tab-mask: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
+  .tab-strip__arrow {
+    @apply absolute top-1/2 z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white text-muted shadow-raised hover:text-ink;
+  }
+  .tab-strip__arrow--left { left: 0; }
+  .tab-strip__arrow--right { right: 0; }
+  @media (hover: hover) and (pointer: fine) {
+    .tab-strip[data-more-left] .tab-strip__arrow--left,
+    .tab-strip[data-more-right] .tab-strip__arrow--right { display: inline-flex; }
+  }
+
   /* ── Admin data tables (DENSE variant — single source of admin table density) ──
      No box of its own to scroll up and down (B2, live check 2026-12-02: a
      68vh box inside a scrolling page meant two scroll bars on the office
@@ -368,15 +384,20 @@
   .admin-table-frame { position: relative; }
   .admin-table-wrap { @apply w-full overflow-auto rounded-md bg-white shadow-card; }
   .admin-table-wrap[data-fits] { overflow: clip; }
+  .scroll-x-frame::before,
+  .scroll-x-frame::after,
   .admin-table-frame::before,
   .admin-table-frame::after {
     content: ''; position: absolute; top: 0; bottom: 0; z-index: 20; width: 28px;
     pointer-events: none; opacity: 0; transition: opacity 200ms ease-out;
   }
-  .admin-table-frame::before { left: 0; border-radius: var(--radius-md) 0 0 var(--radius-md); background: linear-gradient(to right, rgba(26, 17, 48, 0.14), rgba(26, 17, 48, 0)); }
-  .admin-table-frame::after { right: 0; border-radius: 0 var(--radius-md) var(--radius-md) 0; background: linear-gradient(to left, rgba(26, 17, 48, 0.14), rgba(26, 17, 48, 0)); }
+  .scroll-x-frame::before, .admin-table-frame::before { left: 0; border-radius: var(--radius-md) 0 0 var(--radius-md); background: linear-gradient(to right, rgba(26, 17, 48, 0.14), rgba(26, 17, 48, 0)); }
+  .scroll-x-frame::after, .admin-table-frame::after { right: 0; border-radius: 0 var(--radius-md) var(--radius-md) 0; background: linear-gradient(to left, rgba(26, 17, 48, 0.14), rgba(26, 17, 48, 0)); }
+  .scroll-x-frame[data-more-left]::before,
+  .scroll-x-frame[data-more-right]::after,
   .admin-table-frame[data-more-left]::before,
   .admin-table-frame[data-more-right]::after { opacity: 1; }
+  @media print { .scroll-x-frame::before, .scroll-x-frame::after { content: none; } }
   /* Inside a card the table is part of that surface: no second shadow (no card-in-card). */
   .card .admin-table-wrap { box-shadow: none; border-radius: 0; }
   .admin-table--dense tbody td { @apply py-1.5 text-[13px]; }

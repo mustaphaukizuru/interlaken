@@ -152,11 +152,11 @@ export default function AdminMedia() {
       id: 'referenced', header: 'Uso', minWidth: 90,
       cell: (a) => (a.referenced ? <Badge variant="info">En uso</Badge> : <Badge variant="neutral">Sin usar</Badge>),
     },
-    { id: 'type', header: 'Tipo', sortKey: 'type', minWidth: 90, className: 'text-xs text-muted', cell: (a) => a.content_type.replace('image/', '').toUpperCase() },
-    { id: 'size', header: 'Tamaño', sortKey: 'size', align: 'right', minWidth: 90, className: 'text-xs text-muted tabular-nums', cell: (a) => formatBytes(a.size) },
+    { id: 'type', priority: 'low', header: 'Tipo', sortKey: 'type', minWidth: 90, className: 'text-xs text-muted', cell: (a) => a.content_type.replace('image/', '').toUpperCase() },
+    { id: 'size', priority: 'low', header: 'Tamaño', sortKey: 'size', align: 'right', minWidth: 90, className: 'text-xs text-muted tabular-nums', cell: (a) => formatBytes(a.size) },
     { id: 'dimensions', header: 'Dimensiones', minWidth: 100, defaultHidden: true, className: 'text-xs text-muted tabular-nums', cell: (a) => (a.width ? `${a.width}×${a.height}` : '—') },
-    { id: 'tags', header: 'Etiquetas', minWidth: 140, className: 'text-xs text-muted', cell: (a) => a.tags || '—' },
-    { id: 'created', header: 'Subida', sortKey: 'created', minWidth: 150, className: 'whitespace-nowrap text-xs text-muted', cell: (a) => formatDateTime(a.created_at) },
+    { id: 'tags', priority: 'low', header: 'Etiquetas', minWidth: 140, className: 'text-xs text-muted', cell: (a) => a.tags || '—' },
+    { id: 'created', priority: 'low', header: 'Subida', sortKey: 'created', minWidth: 150, className: 'whitespace-nowrap text-xs text-muted', cell: (a) => formatDateTime(a.created_at) },
   ];
 
   return (

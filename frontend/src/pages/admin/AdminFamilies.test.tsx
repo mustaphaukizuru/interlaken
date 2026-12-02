@@ -27,6 +27,7 @@ vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() 
 import AdminFamilies from './AdminFamilies';
 import { familiesApi } from '@/services/familiesApi';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { stubViewport } from '@/test/viewport';
 
 const kid = (id: number, first: string, grade = '3° Primaria', group = 'A') => ({
   id, name: `${first} Pérez López`, first_name: first, last_name: 'Pérez López', email: `ci0000${id}@interlaken.com.mx`,
@@ -56,6 +57,8 @@ describe('AdminFamilies', () => {
   });
 
   it('lists families with their children and opens one', async () => {
+    // The table (≥ md): «Cuentas con acceso» is low priority, so phone cards leave it out.
+    stubViewport(1280);
     vi.mocked(familiesApi.get).mockResolvedValue({
       data: { ...FAMILY_ROW, created_by: 'Admin', logins: [] },
     } as never);

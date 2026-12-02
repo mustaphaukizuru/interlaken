@@ -26,7 +26,9 @@ export function PageHeader({ title, subtitle, actions, breadcrumbs = true }: {
         </h1>
         {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {/* Phones (B8): the buttons fill each row evenly instead of leaving a
+          ragged last line (Invitar · Importar, then Exportar alone). */}
+      {actions && <div className="flex w-full flex-wrap items-center gap-2 max-sm:[&>*]:grow sm:w-auto">{actions}</div>}
     </div>
     </>
   );

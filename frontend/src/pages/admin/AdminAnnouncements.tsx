@@ -252,10 +252,10 @@ export default function AdminAnnouncements() {
     },
     { id: 'status', header: 'Estado', sortKey: 'active', minWidth: 110, cell: (a) => { const s = announcementStatus(a); return <Badge variant={s.variant}>{s.label}</Badge>; } },
     { id: 'audience', header: 'Dirigido a', sortKey: 'audience', minWidth: 110, cell: (a) => { const m = audienceMeta(a.audience); return <Badge variant={m.variant}>{m.label}</Badge>; } },
-    { id: 'created', header: 'Creado', sortKey: 'created', minWidth: 150, className: 'whitespace-nowrap text-xs text-muted', cell: (a) => formatDateTime(a.created_at) },
+    { id: 'created', priority: 'low', header: 'Creado', sortKey: 'created', minWidth: 150, className: 'whitespace-nowrap text-xs text-muted', cell: (a) => formatDateTime(a.created_at) },
     { id: 'publish_at', header: 'Programado', sortKey: 'publish_at', minWidth: 150, defaultHidden: true, className: 'whitespace-nowrap text-xs text-muted', cell: (a) => formatDateTime(a.publish_at) || '—' },
     {
-      id: 'reads', header: 'Leídos', sortKey: 'reads', align: 'right', minWidth: 90, className: 'tabular-nums text-muted',
+      id: 'reads', priority: 'low', header: 'Leídos', sortKey: 'reads', align: 'right', minWidth: 90, className: 'tabular-nums text-muted',
       cell: (a) => <span className="inline-flex items-center gap-1"><Eye className="h-3 w-3" aria-hidden="true" /> {a.read_count} leídos</span>,
     },
     { id: 'author', header: 'Autor', minWidth: 130, defaultHidden: true, className: 'text-xs text-muted', cell: (a) => a.created_by_name || '—' },

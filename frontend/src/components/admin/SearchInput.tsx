@@ -41,8 +41,10 @@ export function SearchInput({ paramKey = 'q', placeholder, label, className = ''
     const el = ref.current;
     if (!el) return;
     const fit = () => {
+      // No layout yet (or a test DOM): keep the full text, measure nothing.
+      if (!el.clientWidth) return setShown(placeholder);
       const measure = textMeter(el);
-      if (!measure || !el.clientWidth) return setShown(placeholder);
+      if (!measure) return setShown(placeholder);
       const s = getComputedStyle(el);
       const width = el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - 2;
       setShown(fitPlaceholder(placeholder, width, measure));

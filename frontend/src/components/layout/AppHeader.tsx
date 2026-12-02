@@ -1,10 +1,14 @@
 import { Menu, Search } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
+import { useBadges } from '@/hooks/useBadges';
+import { canOpen } from '@/lib/areas';
 import { useMobileNav } from './PortalLayout';
 import { NotificationsMenu } from './NotificationsMenu';
 import { AccountMenu } from './AccountMenu';
 import { QuickActions } from './QuickActions';
-import { HEADER_ICON_BUTTON } from './navConfig';
+import { HEADER_ICON_BUTTON, navByRole } from './navConfig';
+import { entryFor, tabItemsFor } from './tabItems';
 import { HeaderChildSwitcher } from '@/components/portal/HeaderChildSwitcher';
 import { useFamilyChildren } from '@/components/portal/familyChildren';
 
@@ -24,6 +28,22 @@ export default function AppHeader() {
   const { children } = useFamilyChildren();
   const switcher = children.length > 1;
 
+  // The console on phones (B14, live check 2026-12-02): pending work in
+  // sections that have no tab (Visitas, Mensajes…) puts a count on the menu
+  // button, and the bar names the section you are in, since no tab lights up
+  // on Visitas, Personal, Familias, Agenda semanal or Ingresos. Tablets have
+  // the icon rail instead (Sidebar), with its own counts.
+  const { pathname } = useLocation();
+  const badges = useBadges();
+  const inConsole = pathname === '/admin' || pathname.startsWith('/admin/');
+  const consoleEntries = inConsole ? navByRole.admin.filter((i) => canOpen(user, i.to)) : [];
+  const tabs = inConsole ? tabItemsFor('admin', user).map((t) => t.to) : [];
+  const waiting = consoleEntries
+    .filter((i) => i.badgeKey && !tabs.includes(i.to))
+    .reduce((n, i) => n + (badges[i.badgeKey!] ?? 0), 0);
+  const here = inConsole ? entryFor(consoleEntries, pathname) : undefined;
+  const HereIcon = here?.icon;
+
   return (
     <>
       <div className="accent-bar print:hidden" />
@@ -32,15 +52,26 @@ export default function AppHeader() {
         <button
           type="button"
           onClick={toggle}
-          aria-label="Abrir menú"
+          aria-label={waiting > 0 ? `Abrir menú, ${waiting} pendientes en otras secciones` : 'Abrir menú'}
           aria-expanded={open}
-          className={`${HEADER_ICON_BUTTON} lg:hidden`}
+          className={`${HEADER_ICON_BUTTON} lg:hidden ${inConsole ? 'md:hidden' : ''}`}
         >
           <Menu size={24} aria-hidden="true" />
+          {waiting > 0 && (
+            <span aria-hidden="true" className="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-coral px-1 text-[10px] font-bold leading-none text-white ring-2 ring-cream">
+              {waiting > 99 ? '99+' : waiting}
+            </span>
+          )}
         </button>
 
         {switcher ? (
           <HeaderChildSwitcher />
+        ) : here && HereIcon ? (
+          // «You are here» on phones and tablets: the section's icon and name.
+          <span className="flex min-w-0 items-center gap-2 font-head text-[15px] font-bold tracking-tight text-ink lg:hidden">
+            <HereIcon size={18} className="shrink-0 text-purple" aria-hidden="true" />
+            <span className="truncate">{here.label}</span>
+          </span>
         ) : (
           // Brand cue on mobile (drawer is hidden)
           <span className="font-head text-[15px] font-extrabold tracking-tight text-ink lg:hidden">

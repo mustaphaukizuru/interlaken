@@ -154,8 +154,10 @@ function PortalShell({ role }: Props) {
           }`}
         />
 
-        {/* Sidebar: off-canvas drawer on mobile, static on desktop */}
+        {/* Sidebar: off-canvas drawer on phones, static on desktop; the
+            console's icon rail on tablets (fixed, so this spacer keeps its room). */}
         <Sidebar role={role} open={open} onNavigate={close} />
+        {role === 'admin' && <div aria-hidden="true" className="hidden w-[76px] shrink-0 print:hidden md:block lg:hidden" />}
 
         {/* Global search (Ctrl/Cmd+K) — admin workflows only */}
         <CommandPalette />
@@ -169,7 +171,8 @@ function PortalShell({ role }: Props) {
             ref={scrollRef}
             className="relative flex-1 overflow-y-auto overflow-x-hidden print:overflow-visible"
           >
-            <div className="mx-auto w-full max-w-[1320px] 2xl:max-w-[1680px] px-[clamp(16px,4vw,32px)] pt-6 pb-[calc(84px+env(safe-area-inset-bottom))] print:max-w-none print:p-0 lg:pb-6">
+            {/* Bottom room for the floating tab bar, its bump and the fade above it (B6). */}
+            <div className={`mx-auto w-full max-w-[1320px] 2xl:max-w-[1680px] px-[clamp(16px,4vw,32px)] pt-6 pb-[calc(104px+env(safe-area-inset-bottom))] print:max-w-none print:p-0 lg:pb-6 ${role === 'admin' ? 'md:pb-6' : ''}`}>
               <RouteTransition><Outlet /></RouteTransition>
             </div>
           </div>
@@ -178,7 +181,7 @@ function PortalShell({ role }: Props) {
         {/* Staff analytics is a single-route surface — no bottom tab bar. */}
         {role !== 'staff' && <MobileTabBar role={role} />}
         {/* Above the floating phone tab bar (60 px, 8 px off the edge, plus its bump and dot) and the home-indicator inset. */}
-        <BackToTop className={role !== 'staff' ? 'right-4 bottom-[calc(92px+env(safe-area-inset-bottom))] lg:bottom-6 lg:right-6' : 'right-4 bottom-4 lg:bottom-6 lg:right-6'} />
+        <BackToTop className={role === 'staff' ? 'right-4 bottom-4 lg:bottom-6 lg:right-6' : `right-4 bottom-[calc(92px+env(safe-area-inset-bottom))] lg:bottom-6 lg:right-6 ${role === 'admin' ? 'md:bottom-6' : ''}`} />
         </div>
       </div>
     </MobileNavContext.Provider>

@@ -240,12 +240,16 @@ export function DataTable<Row>({
   // table options) turns selection on, and stays on while anything is picked.
   const [selectMode, setSelectMode] = useState(false);
   const selecting = !isMd && !!selection && (selectMode || selection.allMatching || selection.selected.size > 0);
+  // «Terminar» also drops what was picked (the bulk bar goes with it).
   const toggleSelectMode = useCallback(() => {
-    setSelectMode((on) => {
-      if (on && selection?.selected.size) selection.onChange(new Set());
-      return !on;
-    });
-  }, [selection]);
+    if (!selecting) {
+      setSelectMode(true);
+      return;
+    }
+    setSelectMode(false);
+    if (selection?.allMatching && selection.onClear) selection.onClear();
+    else if (selection?.selected.size) selection.onChange(new Set());
+  }, [selecting, selection]);
   const matching = selection?.allMatchingCount ?? count;
   const showSelectAllMatching =
     !!selection?.onSelectAllMatching && allOnPage && !selection.allMatching && matching > selection.selected.size;
