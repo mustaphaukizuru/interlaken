@@ -13,6 +13,8 @@ import logging
 
 from django.conf import settings
 
+from apps.core.names import name_case
+
 from .ics import build_ics
 
 logger = logging.getLogger(__name__)
@@ -60,7 +62,7 @@ def confirmation_content(booking):
     content = EmailContent(
         category='Visitas', tone='success',
         title='Su visita al Colegio Interlaken está confirmada',
-        intro=(f'Estimado/a {booking.parent_name}: registramos su visita. Le compartimos los datos '
+        intro=(f'Estimado/a {name_case(booking.parent_name)}: registramos su visita. Le compartimos los datos '
                f'y una invitación de calendario para agregarla a su agenda con un toque.'),
         details=_visit_details(booking),
         note='¿Necesita cancelar o cambiar el horario? Responda a este correo o escríbanos por WhatsApp.',
@@ -77,7 +79,7 @@ def reminder_content(booking):
     content = EmailContent(
         category='Visitas',
         title='Su visita al Colegio Interlaken es mañana',
-        intro=f'Estimado/a {booking.parent_name}: le recordamos su visita programada para mañana.',
+        intro=f'Estimado/a {name_case(booking.parent_name)}: le recordamos su visita programada para mañana.',
         details=_visit_details(booking),
         note='Si ya no puede asistir, avísenos respondiendo a este correo.',
         signoff='¡Le esperamos!\nEquipo de Admisiones',
@@ -95,7 +97,7 @@ def cancellation_content(booking):
     content = EmailContent(
         category='Visitas', tone='warning',
         title='Su visita fue cancelada',
-        intro=(f'Estimado/a {booking.parent_name}: su visita al Colegio Interlaken del '
+        intro=(f'Estimado/a {name_case(booking.parent_name)}: su visita al Colegio Interlaken del '
                f'{long_date(slot.date)} a las {slot.start_time:%H:%M} quedó cancelada.'),
         details=_visit_details(booking),
         note=('Si desea agendar otra fecha, responda a este correo o escríbanos por WhatsApp. '
@@ -141,7 +143,7 @@ def restored_content(booking):
     content = EmailContent(
         category='Visitas', tone='success',
         title='Su visita sigue en pie',
-        intro=(f'Estimado/a {booking.parent_name}: le escribimos por la cancelación que recibió de '
+        intro=(f'Estimado/a {name_case(booking.parent_name)}: le escribimos por la cancelación que recibió de '
                f'su visita del {long_date(slot.date)} a las {slot.start_time:%H:%M}. Fue un error '
                f'nuestro y su visita sigue en pie, con los mismos datos. Le pedimos una disculpa.'),
         details=_visit_details(booking),

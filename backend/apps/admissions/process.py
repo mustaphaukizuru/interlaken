@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import importlib
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.core import signing
@@ -733,6 +733,25 @@ def check_ficha_link(lead) -> None:
 # ── «Marcar como inscrito» ────────────────────────────────────────────────
 def active_payments(lead):
     return [p for p in lead.enrollment_payments.all() if p.voided_at is None]
+
+
+# Owner points F3: the «Aceptado» result gives 15 days to pay the inscripción.
+PAYMENT_TERM_DAYS = 15
+PAYMENT_URGENT_DAYS = 3
+
+
+def payment_deadline(lead, today=None) -> dict | None:
+    """«Fecha límite de pago» (the result email's date plus 15 days) of an
+    accepted case with no inscripción payment registered yet, else ``None``.
+    ``{date, days_left, urgent}``; ``urgent`` from 3 days left (or past it)."""
+    if lead.exam_result != PreRegistration.ExamResult.ACEPTADO or not lead.exam_result_sent_at:
+        return None
+    if lead.stage in (Stage.INSCRITO, Stage.CERRADO) or active_payments(lead):
+        return None
+    today = today or timezone.localdate()
+    due = timezone.localtime(lead.exam_result_sent_at).date() + timedelta(days=PAYMENT_TERM_DAYS)
+    days_left = (due - today).days
+    return {"date": due, "days_left": days_left, "urgent": days_left <= PAYMENT_URGENT_DAYS}
 
 
 def active_discounts(lead):

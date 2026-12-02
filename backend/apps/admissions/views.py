@@ -21,6 +21,7 @@ from apps.bookings.services import AlreadyBooked, SlotUnavailable, create_bookin
 from apps.core.audit import record
 from apps.core.exceptions import error_body
 from apps.core.listing import AdminListMixin
+from apps.core.names import name_case
 from apps.core.permissions import IsAdmin, is_admin_or_django_staff
 from apps.core.ratelimit import ratelimit
 from apps.portal.services import send_email
@@ -174,7 +175,7 @@ def pre_registration_received_email(obj):
     content = EmailContent(
         category='Admisiones', tone='success',
         title=f'Recibimos el pre-registro de {obj.child_first_name}',
-        intro=(f'Estimado/a {obj.parent_name}: gracias por su interés en el Colegio Interlaken. '
+        intro=(f'Estimado/a {name_case(obj.parent_name)}: gracias por su interés en el Colegio Interlaken. '
                f'Recibimos su pre-registro y en breve nos pondremos en contacto con usted.'),
         details=[('Alumno', name_initial(obj.child_first_name, obj.child_last_name)),
                  ('Nivel', obj.get_level_display()),
@@ -204,23 +205,6 @@ def pre_registration_office_email(obj):
     return 'Nuevo pre-registro', content
 
 
-def documents_request_email(reg, url: str, missing):
-    from apps.portal.emailing import EmailContent, name_initial
-
-    content = EmailContent(
-        category='Admisiones', tone='warning',
-        title=f'Documentos para la inscripción de {reg.child_first_name}',
-        intro=(f'Estimado/a {reg.parent1_name}: para continuar la inscripción de '
-               f'{name_initial(reg.child_first_name, reg.child_last_name)}, suba los siguientes documentos:'),
-        items=list(missing),
-        cta_label='Subir documentos', cta_url=url,
-        note='El enlace es personal, de un solo uso y válido por tiempo limitado.',
-        signoff='Equipo de Admisiones',
-        reason='Recibe este correo porque inició un proceso de admisión en el Colegio Interlaken.',
-    )
-    return 'Documentos de inscripción', content
-
-
 def registration_received_email(reg):
     from apps.portal.emailing import EmailContent, name_initial
 
@@ -228,7 +212,7 @@ def registration_received_email(reg):
     content = EmailContent(
         category='Admisiones', tone='success',
         title=f'Recibimos la inscripción de {reg.child_first_name}',
-        intro=(f'Estimado/a {reg.parent1_name}: recibimos la documentación de inscripción de {child}. '
+        intro=(f'Estimado/a {name_case(reg.parent1_name)}: recibimos la documentación de inscripción de {child}. '
                f'La revisaremos y le informaremos el resultado en un plazo de 3 a 5 días hábiles.'),
         details=[('Alumno', child), ('Grado', reg.grade_applying), ('Ciclo escolar', reg.cycle)],
         note='No necesita hacer nada más por ahora. Si tiene dudas, responda a este correo.',
@@ -460,31 +444,6 @@ class RegistrationStatusView(generics.RetrieveUpdateAPIView):
 
 
 # The family's document list and the upload live in required_docs_views (Fase 4).
-
-
-class DocumentsLinkView(APIView):
-    """POST /api/v1/admissions/register/<pk>/documents-link/ — admin issues a
-    fresh single-use link to the standalone documents page and emails it."""
-    admin_area = 'admisiones'
-    permission_classes = [IsAdmin]
-
-    def post(self, request, pk):
-        from .services import FichaPending, ensure_ficha_sent
-        reg = get_object_or_404(Registration, pk=pk)
-        try:
-            ensure_ficha_sent(reg)
-        except FichaPending as exc:
-            return Response(error_body(exc.message, code=exc.code), status=status.HTTP_409_CONFLICT)
-        raw = issue_invite(reg)
-        url = f'{settings.FRONTEND_URL}/inscripcion/documentos?rid={reg.id}&token={raw}'
-        from .pipeline import checklist
-
-        # The documents of the student's level still missing or to correct (Fase 4).
-        missing = checklist(reg)['missing']
-        subject, content = documents_request_email(reg, url, missing)
-        send_email(subject, '',
-                   [reg.parent1_email], reply_to=settings.ADMISSIONS_EMAIL, content=content)
-        return Response({'url': url, 'missing': missing})
 
 
 class DocumentVerifyView(generics.UpdateAPIView):

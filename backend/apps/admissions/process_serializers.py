@@ -11,7 +11,7 @@ from rest_framework import serializers
 
 from apps.core.audit import redacted_changes
 
-from . import cycles, process
+from . import cycles, process, process_messages
 from .ficha_schema import GRADE_LEVEL, level_label, normalize_grade
 from .models import AdmissionDiscount, EnrollmentPayment, PreRegistration
 from .validators import FichaValueError, normalize_phone
@@ -256,6 +256,17 @@ class ReopenSerializer(serializers.Serializer):
     )
 
 
+# B8: the school addresses ticked in «Enviar copia a» (checked against Ajustes).
+def _copy_to_field():
+    return serializers.ListField(
+        child=serializers.EmailField(max_length=254),
+        required=False,
+        allow_empty=True,
+        max_length=40,
+        default=list,
+    )
+
+
 class EnrollSerializer(serializers.Serializer):
     student_id = serializers.CharField(max_length=40, required=False, allow_blank=True, default="")
     grade = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
@@ -264,6 +275,7 @@ class EnrollSerializer(serializers.Serializer):
     override_reason = serializers.CharField(
         max_length=500, required=False, allow_blank=True, default=""
     )
+    copy_to = _copy_to_field()
 
     def validate(self, attrs):
         _reason_required(attrs, attrs.get("override_documents"), "override_reason")
@@ -278,6 +290,16 @@ class ActionSerializer(serializers.Serializer):
         allow_null=True,
         default=None,
     )
+    # B6: the message as the office edited it (``process_messages.check_edit``).
+    text = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        trim_whitespace=False,
+        max_length=4000,
+        default=None,
+    )
+    copy_to = _copy_to_field()
 
 
 # ── discounts and payments ────────────────────────────────────────────────
@@ -637,5 +659,9 @@ def case_detail(lead, *, user=None) -> dict:
             **process.ficha_link_gate(lead),
             "sent_at": lead.ficha_link_sent_at,
         },
+        # F3: «Fecha límite de pago» (accepted, no inscripción payment yet).
+        "payment_deadline": process.payment_deadline(lead),
+        # B8: the school addresses «Enviar copia a» offers (Ajustes).
+        "internal_copy_options": process_messages.notice_options(lead),
         "history": case_history(lead, regs, bookings, discounts, payments),
     }

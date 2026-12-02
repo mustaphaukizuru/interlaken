@@ -3,9 +3,9 @@ Admissions pipeline (BACKLOG P4-1).
 
 GET  /admissions/admin/pipeline/                 kanban: registrations grouped by status
                                                  with document checklist per card
-POST /admissions/admin/register/<pk>/request-docs/  email the family the missing
-                                                 documents (template editable in Ajustes:
-                                                 SiteSettings.tpl_missing_docs)
+(The missing-documents email, template editable in Ajustes as
+SiteSettings.tpl_missing_docs, goes out from the documents checklist:
+required_docs_views.RegistrationDocumentsReminderView, and the bulk action.)
 POST /admissions/admin/register/<pk>/convert/    one click: StudentProfile + student
                                                  login + guardian accounts (parent1/2),
                                                  marks the registration COMPLETE, returns
@@ -24,6 +24,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core.names import name_case
 from apps.core.permissions import IsAdmin
 
 from .models import Registration
@@ -105,30 +106,14 @@ def documents_upload_url(reg: Registration, raw_token: str) -> str:
 
 def render_missing_docs(reg: Registration, template: str | None = None, upload_url: str | None = None) -> tuple[str, list[str]]:
     """Render the missing-documents message. ``upload_url`` is injected by the
-    sender (RequestDocsView issues the invite); the template preview shown in
+    sender (``request_missing_documents`` issues the invite); the template preview shown in
     the pipeline uses a placeholder so previewing never rotates a family's link."""
     c = checklist(reg)
     upload_url = upload_url or f"{(settings.FRONTEND_URL or '').rstrip('/')}/inscripcion/documentos?rid={reg.id}&token=…"
     text = (template or _template()).format(
-        parent_name=reg.parent1_name, child_name=f'{reg.child_first_name} {reg.child_last_name}',
+        parent_name=name_case(reg.parent1_name), child_name=name_case(f'{reg.child_first_name} {reg.child_last_name}'),
         missing_list='\n'.join(f'• {m}' for m in c['missing']) or '• (nada pendiente)', upload_url=upload_url)
     return text, c['missing']
-
-
-class RequestDocsView(APIView):
-    admin_area = 'admisiones'
-    permission_classes = [IsAdmin]
-
-    def post(self, request, pk):
-        from .services import FichaPending, request_missing_documents
-        reg = get_object_or_404(Registration, pk=pk)
-        try:
-            out = request_missing_documents(reg, request.user)
-        except FichaPending as exc:
-            return Response({'detail': exc.message, 'code': exc.code}, status=status.HTTP_409_CONFLICT)
-        if not out['missing']:
-            return Response({'detail': 'No falta ningún documento.'}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({'sent_to': out['sent_to'], 'missing': out['missing'], 'text': out['text']})
 
 
 def _password() -> str:

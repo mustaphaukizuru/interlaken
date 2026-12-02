@@ -22,6 +22,7 @@ from django.conf import settings
 
 from apps.core.audit import record
 from apps.core.bulk import after_commit
+from apps.core.names import name_case
 from apps.core.transitions import assert_transition
 from apps.portal.services import send_email
 
@@ -182,14 +183,14 @@ def invite_preregistration(
 
 
 def _child(reg) -> str:
-    return f"{reg.child_first_name} {reg.child_last_name}".strip()
+    return name_case(f"{reg.child_first_name} {reg.child_last_name}")
 
 
 def _short(reg) -> str:
     """The applicant as family emails name them (D13): «Ana P.»."""
     from apps.portal.emailing import name_initial
 
-    return name_initial(reg.child_first_name, reg.child_last_name) or _child(reg)
+    return name_case(name_initial(reg.child_first_name, reg.child_last_name)) or _child(reg)
 
 
 def email_invite(reg: Registration, invite_url: str, *, to: str = ""):
@@ -204,7 +205,7 @@ def email_invite(reg: Registration, invite_url: str, *, to: str = ""):
     content = EmailContent(
         category="Admisiones",
         title=f"Le invitamos a llenar la ficha de inscripción de {reg.child_first_name}",
-        intro=(f"Estimado/a {reg.parent1_name}: le invitamos a llenar la ficha de inscripción de "
+        intro=(f"Estimado/a {name_case(reg.parent1_name)}: le invitamos a llenar la ficha de inscripción de "
                f"{_short(reg)} para el ciclo {reg.cycle} en el Colegio Interlaken. La ficha ya "
                f"trae los datos que nos compartió; le tomará unos 15 minutos y puede guardarla y "
                f"continuar después."),
@@ -234,7 +235,7 @@ def email_registration_outcome(reg: Registration):
         content = EmailContent(
             category="Admisiones", tone="success",
             title=f"La inscripción de {reg.child_first_name} fue aprobada",
-            intro=(f"Estimado/a {reg.parent1_name}: nos da mucho gusto informarle que la inscripción "
+            intro=(f"Estimado/a {name_case(reg.parent1_name)}: nos da mucho gusto informarle que la inscripción "
                    f"de {_short(reg)} fue aprobada. Bienvenidos a la familia Interlaken."),
             details=details,
             paragraphs=["En breve le compartiremos los siguientes pasos."],
@@ -245,7 +246,7 @@ def email_registration_outcome(reg: Registration):
         content = EmailContent(
             category="Admisiones", tone="neutral",
             title="Actualización sobre su solicitud de inscripción",
-            intro=(f"Estimado/a {reg.parent1_name}: revisamos la solicitud de inscripción de {_short(reg)}. "
+            intro=(f"Estimado/a {name_case(reg.parent1_name)}: revisamos la solicitud de inscripción de {_short(reg)}. "
                    f"Un asesor de admisiones se pondrá en contacto con usted para darle más información."),
             details=details,
             note="Si tiene preguntas, responda a este correo y le atenderemos.",
@@ -411,7 +412,7 @@ def email_rejected_documents(reg: Registration, docs: list[RegistrationDocument]
     content = EmailContent(
         category="Admisiones", tone="warning",
         title=("Hay documentos por corregir" if plural else "Hay un documento por corregir"),
-        intro=(f"Estimado/a {reg.parent1_name}: revisamos los documentos de inscripción de "
+        intro=(f"Estimado/a {name_case(reg.parent1_name)}: revisamos los documentos de inscripción de "
                f"{reg.child_first_name} y {'estos necesitan' if plural else 'este necesita'} corrección:"),
         items=items,
         paragraphs=["Vuelva a subirlos con el enlace de documentos que le enviamos. "

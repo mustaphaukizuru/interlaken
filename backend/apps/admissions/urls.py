@@ -5,7 +5,7 @@ from .bulk import DocumentBulkView, PreRegistrationBulkView, RegistrationBulkVie
 from .exports import PreRegistrationExportView, RegistrationExportView
 from .ficha_export import views as ficha_export
 from .imports import PreRegistrationImportTemplateView, PreRegistrationImportView
-from .pipeline import ConvertView, PipelineView, RequestDocsView, TemplatesView
+from .pipeline import ConvertView, PipelineView, TemplatesView
 
 urlpatterns = [
     path('pre-register/export/',       PreRegistrationExportView.as_view(),          name='pre-register-export'),
@@ -33,7 +33,6 @@ urlpatterns = [
     path('register/<int:pk>/documents/', required_docs_views.DocumentUploadView.as_view(), name='register-docs'),
     path('register/<int:pk>/documents/list/', required_docs_views.DocumentListView.as_view(),
          name='register-docs-list'),
-    path('register/<int:pk>/documents-link/', views.DocumentsLinkView.as_view(),   name='register-docs-link'),
     # «Pedir un enlace nuevo» (public, from a used or expired documents link).
     path('documents/new-link/', required_docs_views.DocumentsNewLinkView.as_view(),
          name='documents-new-link'),
@@ -47,7 +46,6 @@ urlpatterns = [
     path('admin/documents/bulk/',      DocumentBulkView.as_view(),                   name='document-bulk'),
     path('admin/pipeline/',            PipelineView.as_view(),                       name='admissions-pipeline'),
     path('admin/templates/',           TemplatesView.as_view(),                      name='admissions-templates'),
-    path('admin/register/<int:pk>/request-docs/', RequestDocsView.as_view(),         name='register-request-docs'),
     path('admin/register/<int:pk>/convert/', ConvertView.as_view(),                  name='register-convert'),
     # Fase 4: required documents by level.
     path('required-documents/',        required_docs_views.PublicRequiredDocumentsView.as_view(),

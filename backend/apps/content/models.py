@@ -103,6 +103,14 @@ class SiteSettings(models.Model):
         'Correos que reciben las solicitudes de factura', default=list, blank=True,
         help_text='Cada solicitud de facturación del sitio llega a todas estas direcciones.')
 
+    # Owner points B8 (2026-12-01): who receives the internal «Nuevo inscrito»
+    # notice, per section ({preescolar, primaria, secundaria, direccion: [address]},
+    # at most 5 each). The Expediente pre-ticks the case's level and «Dirección».
+    # Admin only, never public; the notice never carries a family link.
+    enrolled_notice_emails = models.JSONField(
+        'Avisos de nuevos inscritos', default=dict, blank=True,
+        help_text='Correos del colegio que reciben el aviso interno de cada nuevo inscrito, por sección.')
+
     # ── Plantillas de mensajes de admisiones (P4-1), editables en Ajustes ───
     tpl_missing_docs = models.TextField('Plantilla: documentos faltantes', blank=True, default='')
     # Expediente de admisión (Fase 5): {clave: texto} of the WhatsApp/email

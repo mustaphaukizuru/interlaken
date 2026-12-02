@@ -233,16 +233,34 @@ def _admissions_samples(capture) -> list[Sample]:
                                  review_note='La imagen no se lee completa.')]
     out.append(Sample('documento-por-corregir', 'Admisiones',
                       *capture(lambda: adm.email_rejected_documents(reg, docs)), reply))
-    subject, content = adm_views.documents_request_email(reg, link, ['Acta de nacimiento', 'CURP del alumno'])
-    out.append(Sample('documentos-solicitud', 'Admisiones', subject, content, reply))
     subject, content = adm_views.registration_received_email(reg)
     out.append(Sample('inscripcion-recibida', 'Admisiones', subject, content, reply))
 
-    msg = Message('exam_result_accepted', 'Resultado del examen de admisión', 'Resultado del examen de admisión',
-                  ('¡Felicidades, Marta Pérez! Ana María fue aceptado/a en el Colegio Interlaken.\n\n'
-                   f'Llene la ficha de inscripción con su enlace personal: {link} (vence el 5 de diciembre de 2026).'),
-                  link=link, cta_label='Llenar la ficha de inscripción', tone='success')
-    out.append(Sample('resultado-examen', 'Admisiones', msg.subject, message_content(msg), reply))
+    # The Expediente's messages, with the built-in texts (owner points 2026-12-01).
+    from apps.admissions import process_messages as pm
+    from apps.admissions.models import PreRegistration
+
+    docs_link = link.replace('/pre-registro?', '/inscripcion/documentos?')
+    values = {'tutor': 'Marta Pérez', 'alumno': 'Ana María López', 'grado': '2° Primaria',
+              'ciclo': '2027-2028', 'colegio': pm.SCHOOL, 'nivel': 'Primaria', 'telefono': '',
+              'fecha_resultados': '', 'fecha_limite': '', 'vence': '15 de diciembre de 2026',
+              'faltantes': '• Acta de nacimiento' + chr(10) + '• CURP del alumno'}
+    for slug, key, cta in (
+        ('documentos-solicitud', 'documents_link', 'Subir documentos'),
+        ('resultado-examen', 'exam_result_accepted', 'Subir documentación'),
+        ('resultado-examen-beca', 'exam_result_accepted_beca', 'Subir documentación'),
+    ):
+        text = pm.render_message(pm.DEFAULTS[key], values | {'liga': docs_link})
+        title = ('Documentos para la inscripción' if key == 'documents_link'
+                 else 'Resultado del examen de admisión')
+        msg = Message(key, title, title, text, link=docs_link, cta_label=cta,
+                      tone='brand' if key == 'documents_link' else 'success')
+        out.append(Sample(slug, 'Admisiones', msg.subject, message_content(msg), reply))
+
+    lead = PreRegistration(child_first_name='ana maría', child_last_name='lópez', level='primaria',
+                           grade_applying='2° Primaria', cycle='2027-2028', parent_name='marta pérez')
+    subject, content = pm.notice_content(lead, kind='inscrito')
+    out.append(Sample('nuevo-inscrito-aviso-interno', 'Admisiones', subject, content, reply))
     return out
 
 

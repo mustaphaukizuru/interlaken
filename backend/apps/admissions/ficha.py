@@ -29,6 +29,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from apps.core.audit import record
+from apps.core.names import name_case
 
 from . import cycles, validators
 from .eligibility import eligibility_error
@@ -671,18 +672,18 @@ def send_resume_links(jobs) -> None:
 
 # ── emails ───────────────────────────────────────────────────────────────
 def _child(reg) -> str:
-    return child_full_name(reg)
+    return name_case(child_full_name(reg))
 
 
 def _short(reg) -> str:
     """The applicant as family emails name them (D13): «Ana P.»."""
     from apps.portal.emailing import name_initial
 
-    return name_initial(reg.child_first_name, reg.child_last_name) or _child(reg)
+    return name_case(name_initial(reg.child_first_name, reg.child_last_name)) or _child(reg)
 
 
 def _who(reg) -> str:
-    return reg.contact_name or reg.parent1_name
+    return name_case(reg.contact_name or reg.parent1_name)
 
 
 def email_ficha_started(reg: Registration, invite_url: str) -> None:
@@ -822,7 +823,7 @@ def email_ficha_submitted(reg: Registration) -> None:
         tone="success",
         title=f"Recibimos la ficha de inscripción de {reg.child_first_name}",
         intro=(
-            f"Estimado/a {reg.parent1_name}: recibimos la ficha de inscripción de {_short(reg)}. "
+            f"Estimado/a {name_case(reg.parent1_name)}: recibimos la ficha de inscripción de {_short(reg)}. "
             f"La revisaremos y le informaremos el resultado en un plazo de 3 a 5 días hábiles."
         ),
         details=[
