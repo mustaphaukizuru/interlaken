@@ -282,15 +282,16 @@ describe('CafeteriaPage history: URL filters, sort and export (Data Ops Phase 9)
     await waitFor(() => expect(mockedTx).toHaveBeenLastCalledWith(expect.objectContaining({ student: 10 })));
   });
 
-  it('with two children it shows ONE at a time, the first by default, never both mixed', async () => {
+  it('with two children: both wallets alike, the history ONE child at a time (the header pick), never mixed', async () => {
     mockedBalance.mockResolvedValue({ data: [account, sibling] } as never);
     mockedTx.mockResolvedValue(oneRow as never);
 
     renderWithProviders(<><CafeteriaPage /><LocationProbe /></>, { route: '/portal/cafeteria' });
 
-    // Emma (first): her card only, her movements only, no «Todos» anywhere.
+    // Both wallets, alike (D2: the second child is never buried); Emma's
+    // movements only, no «Todos» anywhere.
     const cardNames = () => screen.queryAllByRole('heading', { level: 2, name: /Quintana$/ }).map((el) => el.textContent);
-    await waitFor(() => expect(cardNames()).toEqual(['Emma Quintana']));
+    await waitFor(() => expect(cardNames()).toEqual(['Emma Quintana', 'Leo Quintana']));
     await waitFor(() => expect(mockedTx).toHaveBeenLastCalledWith(expect.objectContaining({ student: 10 })));
     expect(mockedTx).not.toHaveBeenCalledWith(expect.objectContaining({ student: undefined }));
     // One child selector for the whole portal (D2): the header's, not a second
@@ -304,7 +305,7 @@ describe('CafeteriaPage history: URL filters, sort and export (Data Ops Phase 9)
     act(() => useSelectedChildStore.getState().setChildId(12));
     await waitFor(() => expect(mockedTx).toHaveBeenLastCalledWith(expect.objectContaining({ student: 12 })));
     await waitFor(() => expect(urlParams().get('alumno')).toBe('12'));
-    await waitFor(() => expect(cardNames()).toEqual(['Leo Quintana']));
+    expect(cardNames()).toEqual(['Emma Quintana', 'Leo Quintana']);
     expect(screen.getByRole('heading', { name: 'Movimientos de Leo' })).toBeInTheDocument();
   });
 
@@ -626,19 +627,16 @@ describe('CafeteriaPage scheduled application of card top-ups', () => {
       student: { ...account.student, id: 12, loyverse_id: 'loy-leo', user: { full_name: 'Leo Quintana' } },
     };
     mockedBalance.mockResolvedValue({ data: [{ ...account, pending_topups: [topup(7, '200.00')] }, sibling] } as never);
-    const first = renderWithProviders(<CafeteriaPage />, { route: '/portal/cafeteria' });
-    // The first child is selected: its card carries the projection.
-    await waitFor(() => expect(within(card()).getByText('$350.00')).toBeInTheDocument());
-    expect(within(card()).getByText('Emma Quintana')).toBeInTheDocument();
-    first.unmount();
-
-    useSelectedChildStore.setState({ childId: 12 });
     renderWithProviders(<CafeteriaPage />, { route: '/portal/cafeteria' });
-    await waitFor(() => expect(within(card()).getByText('Leo Quintana')).toBeInTheDocument());
-    expect(within(card()).getByText('Saldo')).toBeInTheDocument();
-    expect(within(card()).getByText('$80.00')).toBeInTheDocument();
-    expect(within(card()).queryByText('Saldo en caja')).toBeNull();
-    expect(card().querySelector('.sr-only')).toBeNull();
+    // Both wallets show (D2); only Emma's, with the paid top-up, carries the projection.
+    const emma = await screen.findByRole('group', { name: 'Monedero de Emma Quintana' });
+    await waitFor(() => expect(within(emma).getByText('$350.00')).toBeInTheDocument());
+    expect(emma.querySelector('.sr-only')).not.toBeNull();
+    const leo = screen.getByRole('group', { name: 'Monedero de Leo Quintana' });
+    expect(within(leo).getByText('Saldo')).toBeInTheDocument();
+    expect(within(leo).getByText('$80.00')).toBeInTheDocument();
+    expect(within(leo).queryByText('Saldo en caja')).toBeNull();
+    expect(leo.querySelector('.sr-only')).toBeNull();
   });
 
   it('nothing pending: the balance reads exactly as before', async () => {

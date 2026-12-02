@@ -142,6 +142,9 @@ export default function ParentDashboard() {
   const selectedBalance = balances.find((b) => b.student === selectedChild?.id)
     ?? (children.length <= 1 && balances.length === 1 ? balances[0] : undefined);
   const hasCafeteria = balances.length > 0;
+  // One card per child whenever there are several, or before any wallet is
+  // active: Inicio always names every linked child (D2).
+  const showCards = children.length > 0 && (several || !hasCafeteria);
   // The figures card: a child's consumption, or a staff member's puesto.
   const showKpis = (hasCafeteria && !!selectedChild) || staffOnly;
   // Whether the selected wallet takes an online top-up (on the POS, still
@@ -306,12 +309,15 @@ export default function ParentDashboard() {
           </section>
         </Reveal>
 
-        {/* 2. Several children: one card each, all alike (D2). The header's
-               switcher only chooses whose figures the charts below show. */}
-        {several && hasCafeteria && (
+        {/* 2. Several children, or no wallet active yet: one card per child,
+               all alike, so every child is named (D2). The header's switcher
+               only chooses whose figures the charts below show. */}
+        {showCards && (
           <Reveal delay={40}>
             <section aria-labelledby="monederos-title">
-              <h2 id="monederos-title" className="mb-3 font-head text-base font-bold text-ink">Monederos de cafetería</h2>
+              <h2 id="monederos-title" className="mb-3 font-head text-base font-bold text-ink">
+                {hasCafeteria ? 'Monederos de cafetería' : several ? 'Sus hijos' : 'Su cuenta'}
+              </h2>
               <ul className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${children.length >= 3 ? 'xl:grid-cols-3' : ''}`}>
                 {children.map((c) => {
                   const b = balances.find((x) => x.student === c.id);
@@ -323,6 +329,7 @@ export default function ParentDashboard() {
                         meta={holderLine(c)}
                         balance={b}
                         block={blockOf(c.id)}
+                        cafeteriaOn={hasCafeteria}
                         onCredential={() => setChildId(c.id)}
                       />
                     </li>
@@ -332,15 +339,23 @@ export default function ParentDashboard() {
               {children.some((c) => balances.some((x) => x.student === c.id) && !blockOf(c.id)) && (
                 <SecurePaymentNote className="mt-3" />
               )}
+              {!hasCafeteria && (
+                <p className="mt-3 flex flex-wrap items-center gap-x-2 text-sm text-muted">
+                  El colegio aún no activa la cafetería para su familia.
+                  <Link to="/portal/cafeteria" className="inline-flex min-h-[44px] items-center gap-1 font-semibold text-purple hover:underline">
+                    Ir a Cafetería <ArrowRight size={16} aria-hidden="true" />
+                  </Link>
+                </p>
+              )}
             </section>
           </Reveal>
         )}
 
-        {/* 2. One child: the wallet + its figures */}
-        {(!several || !hasCafeteria) && (
+        {/* 2. One child with a wallet: the wallet + its figures */}
+        {!several && hasCafeteria && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:gap-5">
           <Reveal className={showKpis ? 'md:col-span-2' : 'md:col-span-3'} delay={40}>
-            {hasCafeteria && selectedBalance ? (
+            {selectedBalance ? (
               <WalletHero
                 childId={selectedBalance.student}
                 name={selectedBalance.student_name}
@@ -350,25 +365,12 @@ export default function ParentDashboard() {
                 block={selectedBlock}
                 staff={staffOnly}
               />
-            ) : hasCafeteria ? (
-              <div className="card h-full">
-                <EmptyState
-                  icon={Coffee}
-                  title={`${selectedChild?.name ?? 'Este alumno'} no tiene monedero activo`}
-                  description="Puede estar de baja o sin cafetería. Elija a otro alumno arriba."
-                />
-              </div>
             ) : (
               <div className="card h-full">
                 <EmptyState
                   icon={Coffee}
-                  title="Monedero de cafetería"
-                  description="El colegio aún no activa la cafetería para su familia."
-                  action={
-                    <Link to="/portal/cafeteria" className="btn-secondary min-h-[44px]">
-                      Ir a Cafetería <ArrowRight size={16} aria-hidden="true" />
-                    </Link>
-                  }
+                  title={`${selectedChild?.name ?? 'Este alumno'} no tiene monedero activo`}
+                  description="Puede estar de baja o sin cafetería. Contacte al colegio."
                 />
               </div>
             )}
@@ -376,8 +378,8 @@ export default function ParentDashboard() {
           {showKpis && (
             <Reveal delay={70}>
               <Kpis
-                childId={hasCafeteria ? selectedChild?.id : undefined}
-                childName={hasCafeteria && selectedChild && !staffOnly ? firstName(selectedChild.name) : undefined}
+                childId={selectedChild?.id}
+                childName={selectedChild && !staffOnly ? firstName(selectedChild.name) : undefined}
                 staffPuesto={staffOnly ? (children[0].puesto_label || 'Sin asignar') : null}
               />
             </Reveal>
@@ -524,10 +526,12 @@ function WalletHero({ childId, name, balance, pending, low, block = null, staff 
  * the portal's «Recargar» (or the reason there is none, A12) and the
  * credential. Nothing here depends on which child the header has picked.
  */
-function ChildWallet({ id, name, meta, balance, block, onCredential }: {
+function ChildWallet({ id, name, meta, balance, block, cafeteriaOn = true, onCredential }: {
   id: number; name: string; meta: string;
   balance?: DashboardBalance;
   block: TopUpBlock | null;
+  /** False before the school opens any wallet for the family. */
+  cafeteriaOn?: boolean;
   /** The credential page shows the picked child: pick this one first. */
   onCredential: () => void;
 }) {
@@ -543,20 +547,20 @@ function ChildWallet({ id, name, meta, balance, block, onCredential }: {
       {balance ? (
         <BalanceWithPending variant="card" label="Saldo" balance={balance.balance || '0'} pending={pendingOf(balance)} low={balance.low} />
       ) : (
-        <p className="text-sm text-subtle">Sin monedero activo</p>
+        <p className="text-sm text-subtle">{cafeteriaOn ? 'Sin monedero activo' : 'Cafetería aún no activa'}</p>
       )}
       <div className="mt-auto flex flex-wrap items-center gap-2">
         {balance && (block
           ? <TopUpUnavailable className="w-full" block={block} name={firstName(name)} />
           : <TopUpLink studentId={id} name={name} />)}
-        <Link
+        {balance && <Link
           to="/portal/credencial"
           onClick={onCredential}
           aria-label={`Ver credencial de ${name}`}
           className="inline-flex min-h-[44px] items-center gap-2 rounded-sm px-3 text-sm font-semibold text-ink transition-colors hover:bg-ink/5 hover:text-purple focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40"
         >
           <QrCode size={18} aria-hidden="true" /> Credencial
-        </Link>
+        </Link>}
       </div>
     </article>
   );

@@ -442,16 +442,42 @@ describe('ParentDashboard', () => {
 
     renderPage();
 
-    expect(await screen.findByText('Monedero de cafetería')).toBeInTheDocument();
+    expect(await screen.findByText(/El colegio aún no activa la cafetería para su familia/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Ir a Cafetería/i })).toHaveAttribute(
       'href',
       '/portal/cafeteria',
     );
     // No chips, no low-balance alert for a no-activity family — and the
     // needs_family_link empty state stays reserved for unlinked accounts.
-    expect(screen.queryByRole('link', { name: /Recargar \$100/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Recargar/ })).toBeNull();
     expect(screen.queryByText(/Saldo bajo en cafetería/i)).toBeNull();
     expect(screen.queryByText(/Cuenta sin alumno vinculado/i)).toBeNull();
+  });
+
+  it('siblings, no wallets: Inicio names both, one equal card each with its own status (D2)', async () => {
+    getDashboard.mockResolvedValue({ data: { ...LINKED_DATA, cafeteria_balances: [], unread_notifications: 0 } } as never);
+    renderPage();
+
+    const section = await screen.findByRole('region', { name: 'Sus hijos' });
+    const cards = within(section).getAllByRole('article', { name: /^Monedero de / });
+    expect(cards).toHaveLength(2);
+    expect(within(cards[0]).getByRole('heading', { name: 'Luis López' })).toBeInTheDocument();
+    expect(within(cards[0]).getByText('3° · Grupo A')).toBeInTheDocument();
+    expect(within(cards[0]).getByText('Cafetería aún no activa')).toBeInTheDocument();
+    expect(within(cards[1]).getByRole('heading', { name: 'Sofía López' })).toBeInTheDocument();
+    expect(within(cards[1]).getByText('Cafetería aún no activa')).toBeInTheDocument();
+    // One family-level line, not one family-level card in place of the children.
+    expect(screen.getAllByText(/El colegio aún no activa la cafetería/)).toHaveLength(1);
+    expect(screen.queryByTestId('wallet-hero')).toBeNull();
+  });
+
+  it('one child, no wallet: Inicio still names the child', async () => {
+    getDashboard.mockResolvedValue({ data: {
+      ...LINKED_DATA, children_count: 1, children: [LINKED_DATA.children[0]], cafeteria_balances: [], unread_notifications: 0,
+    } } as never);
+    renderPage();
+    const card = await screen.findByRole('article', { name: 'Monedero de Luis López' });
+    expect(within(card).getByText('Cafetería aún no activa')).toBeInTheDocument();
   });
 });
 

@@ -596,11 +596,12 @@ export default function CafeteriaPage() {
         </div>
       ) : null}
 
-      {/* The child on screen (picked in the header's one switcher, D2): the
-          wallet and, beside it from the iPad up, where the money goes. */}
+      {/* Every child's wallet, all alike (D2: the second child is never
+          buried), two per row from the iPad up. The header's one switcher
+          picks whose spending and movements show below. */}
       {!balancesLoading && balances && balances.length > 0 && (
       <div id="saldos-cafeteria" className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 lg:gap-5">
-        {visibleBalances.map((b) => {
+        {balances.map((b) => {
           // Prefer API flag (balance <= threshold); fall back to same inequality.
           const isLow = typeof b.is_low_balance === 'boolean'
             ? b.is_low_balance
@@ -610,7 +611,7 @@ export default function CafeteriaPage() {
           const block = topUpBlock(b);
           const staffWallet = b.student.tipo === 'personal';
           return (
-            <Card key={b.id} className="flex flex-col">
+            <Card key={b.id} className="flex flex-col" role="group" aria-label={`Monedero de ${b.student.user.full_name}`}>
               {/* Name and grade wrap, never cut (D7). */}
               <div className="flex items-start gap-3">
                 <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-md bg-green-50 text-green-700">
@@ -745,8 +746,11 @@ export default function CafeteriaPage() {
             </Card>
           );
         })}
-        {/* Spend-by-category breakdown (#14), for the child on screen. */}
-        <CafeteriaCategoriesCard student={childId ?? 'all'} childName={(balances?.length ?? 0) > 1 ? shownFirst : undefined} />
+        {/* Spend-by-category breakdown (#14), for the picked child; a full
+            row when the wallets fill theirs. */}
+        <div className={balances.length > 1 && balances.length % 2 === 0 ? 'md:col-span-2' : ''}>
+          <CafeteriaCategoriesCard student={childId ?? 'all'} childName={balances.length > 1 ? shownFirst : undefined} />
+        </div>
       </div>
       )}
 
