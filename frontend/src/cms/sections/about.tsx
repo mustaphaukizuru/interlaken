@@ -351,7 +351,7 @@ export const sections = [
       image1: '/assets/facade.webp', alt1: 'Fachada del Colegio Interlaken',
       image2: '/assets/classroom.webp', alt2: 'Aula del colegio',
       image3: '/assets/campus-mural.webp', alt3: 'Mural del campus',
-      badgeValue: '+2,500', badgeLabel: 'Egresados',
+      badgeValue: '2,500+', badgeLabel: 'Egresados',
     },
   }),
   section({
@@ -365,7 +365,7 @@ export const sections = [
       f.text('imageAlt', 'Descripción de la foto', { hint: 'Qué se ve en la foto, para quien no puede verla y para Google.' }),
     ],
     defaults: {
-      eyebrow: 'Trayectoria', title: '{{anios}} años formando líderes', illustration: 'ritmo',
+      eyebrow: 'Trayectoria', title: 'Momentos de nuestra historia', illustration: 'ritmo',
       items: [
         { year: '{{fundacion}}', title: 'Fundación', text: 'Nace Colegio Interlaken en Tlalnepantla con preescolar y primaria, y una vocación bilingüe desde el primer día.' },
         { year: '1990', title: 'Secundaria', text: 'Se abre la secundaria incorporada a la SEP, completando la formación básica en un solo campus.' },
@@ -441,7 +441,7 @@ export const templates = [{
   seo: {},
   sections: [
     { type: 'page.hero', props: {
-      label: 'Nuestra Historia', labelClass: 'section-label-pink', image: '/assets/facade-sign.webp', focus: 'center 40%',
+      label: 'Nuestra historia', labelClass: 'section-label-pink', image: '/assets/facade-sign.webp', focus: 'center 40%',
       title: '{{anios}} años formando\nlíderes en Tlalnepantla',
       subtitle: 'Colegio Interlaken es una institución educativa privada con más de cuatro décadas de trayectoria, ofreciendo educación bilingüe de calidad desde preescolar hasta secundaria.',
     } },

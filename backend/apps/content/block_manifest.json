@@ -215,7 +215,7 @@
         "alt2": "Aula del colegio",
         "image3": "/assets/campus-mural.webp",
         "alt3": "Mural del campus",
-        "badgeValue": "+2,500",
+        "badgeValue": "2,500+",
         "badgeLabel": "Egresados"
       }
     },
@@ -251,7 +251,7 @@
       },
       "defaults": {
         "eyebrow": "Trayectoria",
-        "title": "{{anios}} años formando líderes",
+        "title": "Momentos de nuestra historia",
         "illustration": "ritmo",
         "items": [
           {
