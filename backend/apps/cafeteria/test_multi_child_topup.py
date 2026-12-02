@@ -838,15 +838,15 @@ class TestReviewFixes:
         result = services.apply_after_verification(payment)
         assert result["apply_state"] == "waiting_pos"
 
-    def test_the_total_of_one_payment_has_its_own_maximum(self, api_client, settings):
-        settings.CAFETERIA_TOPUP_GROUP_MAX = "3000"
-        parent, kids = family(4)
+    def test_the_total_of_one_payment_has_its_own_maximum(self, api_client):
+        # The owner's limit (2026-12-02): $2,000 per payment, $1,000 per child.
+        parent, kids = family(3)
         api_client.force_authenticate(user=parent)
         children = [{"student": k.pk, "amount": "1000.00"} for k in kids]
         resp = api_client.post(reverse(MULTI), {"children": children}, format="json")
         assert resp.status_code == 400 and resp.data["code"] == "group_total_over_max"
         assert not Payment.objects.exists()
-        resp = api_client.post(reverse(MULTI), {"children": children[:3]}, format="json")
+        resp = api_client.post(reverse(MULTI), {"children": children[:2]}, format="json")
         assert resp.status_code == 201, resp.data
 
     def test_the_family_is_told_which_child_loads_by_itself(

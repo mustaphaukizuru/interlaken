@@ -38,14 +38,14 @@ def topup_max_amount() -> Decimal:
 
 def topup_group_max_amount() -> Decimal:
     """The largest total of one card payment for several children
-    (``settings.CAFETERIA_TOPUP_GROUP_MAX``, $3,000). Never below the
-    single-child maximum; a malformed value falls back to $3,000."""
+    (``settings.CAFETERIA_TOPUP_GROUP_MAX``, $2,000, set by the owner 2026-12-02). Never below the
+    single-child maximum; a malformed value falls back to $2,000."""
     from django.conf import settings
 
     try:
-        value = Decimal(str(getattr(settings, 'CAFETERIA_TOPUP_GROUP_MAX', '3000')))
+        value = Decimal(str(getattr(settings, 'CAFETERIA_TOPUP_GROUP_MAX', '2000')))
     except (ArithmeticError, ValueError, TypeError):
-        value = Decimal('3000')
+        value = Decimal('2000')
     return max(value, topup_max_amount()).quantize(Decimal('0.01'))
 
 

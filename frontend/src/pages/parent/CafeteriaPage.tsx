@@ -60,8 +60,8 @@ const TOPUP_MIN = 20;
 type Step = 1 | 2 | 3 | 4;
 // Fallback until /payments/availability/ answers (`max_amount`, $1,000 since 2026-11-22).
 const TOPUP_MAX = 1000;
-// The total of one card payment for several children (`group_max_amount`).
-const TOPUP_GROUP_MAX = 3000;
+// The total of one card payment for several children (`group_max_amount`, $2,000).
+const TOPUP_GROUP_MAX = 2000;
 // Quick amounts in the top-up form ($20 and $50 for a snack or a lunch).
 const TOPUP_PRESETS = [20, 50, 100, 200, 300, 500];
 

@@ -444,7 +444,7 @@ CAFETERIA_TOPUP_MAX = env('CAFETERIA_TOPUP_MAX', default='1000')
 # The largest total of ONE card payment for several children (MXN, D3 review
 # 2026-12-02; the owner may change it). Each child still follows
 # CAFETERIA_TOPUP_MAX.
-CAFETERIA_TOPUP_GROUP_MAX = env('CAFETERIA_TOPUP_GROUP_MAX', default='3000')
+CAFETERIA_TOPUP_GROUP_MAX = env('CAFETERIA_TOPUP_GROUP_MAX', default='2000')
 
 # ── PAYMENTS ──────────────────────────────────────────────
 # Banorte "Ventana de Comercio Electrónico Cifrada" is the only gateway
