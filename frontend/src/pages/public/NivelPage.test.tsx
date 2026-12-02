@@ -89,4 +89,19 @@ describe('NivelPage: the school\'s own text for each level (owner, 2026-11-08)',
     );
     expect(screen.queryByRole('heading', { level: 1, name: 'Universidad' })).toBeNull();
   });
+
+  it('«En esta página» links every titled part to its heading (live check 12-02, E14)', async () => {
+    await open('secundaria', 'Secundaria');
+    const nav = screen.getByRole('navigation', { name: 'En esta página' });
+    const titled = LEVEL_STORIES.secundaria.story.filter((x) => x.title);
+    const links = within(nav).getAllByRole('link');
+    expect(links).toHaveLength(titled.length);
+    for (const link of links) {
+      const id = decodeURIComponent(link.getAttribute('href')!.split('#')[1]);
+      expect(id).toMatch(/^[a-z0-9-]+$/);
+      const heading = document.getElementById(id)!;
+      expect(heading.tagName).toBe('H2');
+      expect(heading).toHaveTextContent(link.textContent!.trim());
+    }
+  });
 });
