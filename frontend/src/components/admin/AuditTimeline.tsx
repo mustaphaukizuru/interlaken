@@ -4,6 +4,7 @@ import { History } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { splitChanges } from '@/lib/auditDiff';
+import { actorLabel, contextLabel } from '@/components/admin/auditLabels';
 import { STUDENT_STATUS } from '@/lib/studentStatus';
 import type { AuditLogEntry } from '@/types';
 
@@ -38,41 +39,6 @@ const VALUE: Record<string, string> = {
 
 const show = (v: string) => VALUE[v] ?? v;
 
-/**
- * The technical `context` tags as the office reads them. A tag that names a
- * screen of the portal ("portal: edición de alumno") keeps its own words;
- * anything else unknown is left out rather than shown raw.
- */
-const CONTEXT: [RegExp, string][] = [
-  [/^bulk:/, ''], // the badge already says what the action did
-  [/^import:loyverse/, 'Importación desde Loyverse'],
-  [/^import:/, 'Importación de archivo'],
-  [/^system:sync_roster/, 'Sincronización con Loyverse'],
-  [/^student\.personal$/, 'Ficha del alumno'],
-  [/^student\.medical$/, 'Datos médicos'],
-  [/^account\.permission$/, 'Acceso al portal'],
-  [/^accounts\.(staff_)?set_password$/, 'Contraseña'],
-  [/^accounts\.notify_email$/, 'Correo para avisos'],
-  [/^cafeteria\.wallet$/, 'Monedero de cafetería'],
-  [/^cafeteria\.topup/, 'Recarga de cafetería'],
-  [/^cafeteria\.refund/, 'Reembolso de cafetería'],
-  [/^cafeteria\.relink$/, 'Vínculo con Loyverse'],
-  [/^payments/, 'Pagos'],
-  [/^guardian\.merge$/, 'Fusión de tutores'],
-  [/^school-year\.rollover$/, 'Cambio de ciclo escolar'],
-  [/^retention\.purge$/, 'Depuración de datos'],
-  [/^cms\./, 'Contenido del sitio'],
-  [/^portal\.announcement$/, 'Comunicados'],
-];
-
-function contextLabel(context: string): string {
-  if (!context) return '';
-  for (const [pattern, label] of CONTEXT) if (pattern.test(context)) return label;
-  const screen = /^[\w-]+: (.+)$/.exec(context);
-  if (screen) return screen[1].charAt(0).toUpperCase() + screen[1].slice(1);
-  return context.includes(' ') ? context : '';
-}
-
 /** What the row did, from the outcome the server wrote: an archive is not an erasure. */
 function badgeOf(entry: AuditLogEntry): { label: string; variant: Variant } {
   const outcome = entry.changes?.outcome;
@@ -97,8 +63,9 @@ function describe(entry: AuditLogEntry): string[] {
   return lines;
 }
 
-/** Automated rows carry "system" or "system:<job>"; the office reads them as Sistema. */
-const actorOf = (label: string) => (!label || /^system(:|$)/.test(label) ? 'Sistema' : label);
+/** Context tags in words: the same labels as Auditoría (auditLabels); a bulk
+ *  action's tag is left out, the badge already says what it did. */
+const contextOf = (context: string) => contextLabel(context, { hideBulk: true });
 
 /** Rows one action wrote together: same person, same subject, within a few seconds. */
 const SAME_ACTION_MS = 3000;
@@ -140,7 +107,7 @@ export function AuditTimeline({ entries, empty = 'Aún no hay cambios registrado
         ));
         const badge = badgeOf(main);
         const lines = Array.from(new Set([main, ...group.filter((e) => e !== main)].flatMap(describe)));
-        const where = contextLabel(main.context) || (main.changes?.outcome ? '' : group.map((e) => contextLabel(e.context)).find(Boolean) ?? '');
+        const where = contextOf(main.context) || (main.changes?.outcome ? '' : group.map((e) => contextOf(e.context)).find(Boolean) ?? '');
         return (
           <li key={group[0].id} className="relative">
             <span className="absolute -left-[26px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-purple ring-1 ring-line" aria-hidden="true" />
@@ -150,7 +117,7 @@ export function AuditTimeline({ entries, empty = 'Aún no hay cambios registrado
               <time dateTime={group[0].created_at} className="text-xs text-subtle">
                 {format(new Date(group[0].created_at), "d MMM yyyy, HH:mm", { locale: es })}
               </time>
-              {showActor && <span className="text-xs text-muted">· {actorOf(main.actor_label)}</span>}
+              {showActor && <span className="text-xs text-muted">· {actorLabel(main.actor_label)}</span>}
             </div>
             {lines.length > 0 && (
               <ul className="mt-1.5 space-y-0.5 text-sm text-ink">

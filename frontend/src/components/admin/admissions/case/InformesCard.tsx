@@ -7,7 +7,7 @@ import { useLeaveGuard } from '@/components/admin/pricing/useLeaveGuard';
 import type { FieldErrorMap } from '@/lib/apiErrors';
 import { casesApi, useCaseWrite, type CaseAction, type CaseDetail } from '@/hooks/queries/cases';
 import { ChoiceGroup, ErrorSummary, SaveStatus, SelectField, TextareaField, errorsFrom, useDraft } from './formKit';
-import { ReadOnlyNote, gradeOptionsWith, relationshipOptionsWith, SentRow, cycleOptionsWith } from './caseBits';
+import { ReadOnlyNote, gradeOptionsWith, notOpenReason, relationshipOptionsWith, SentRow, cycleOptionsWith } from './caseBits';
 import { StageCard } from './StageCard';
 import type { StepState } from './StageBar';
 
@@ -123,10 +123,11 @@ export function InformesCard({ detail, state, open, onToggle, onSend }: {
     <>
     <StageCard stage="informes" state={state} open={open} onToggle={onToggle} summary={informesSummary(detail)}>
       <div className="grid gap-3 sm:grid-cols-2">
+        {/* A13: a closed or enrolled case sends neither (the server refuses both too). */}
         <SentRow label="Cuotas del nivel (PDF)" sentAt={detail.informes.costs_sent_at} buttonLabel="Enviar cuotas"
-          onSend={() => onSend('send-costs')} />
+          onSend={() => onSend('send-costs')} disabled={!openCase} disabledReason={notOpenReason(detail.stage)} />
         <SentRow label="Liga para agendar la visita" sentAt={detail.informes.visit_link_sent_at} buttonLabel="Enviar liga de visita"
-          onSend={() => onSend('send-visit-link')} disabled={!openCase} />
+          onSend={() => onSend('send-visit-link')} disabled={!openCase} disabledReason={notOpenReason(detail.stage)} />
       </div>
 
       <form noValidate onSubmit={(e) => { e.preventDefault(); save(); }} className="space-y-4" aria-label="Datos de informes">

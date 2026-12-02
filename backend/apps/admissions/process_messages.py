@@ -606,6 +606,10 @@ def check_edit(draft: Draft, text) -> str:
 def draft_costs(lead) -> Draft:
     from .cuotas_pdf import LEVELS
 
+    # A13: like the visit link, the fees go to prospects only: a closed case
+    # (the family said no) or an enrolled one is refused before any send. The
+    # staff «Cuotas (PDF)» preview in the case header stays available.
+    _ensure_not_closed(lead)
     level = lead.level if lead.level in LEVELS else "todos"
     values = base_values(lead)
     nivel = values["nivel"] or "admisión"

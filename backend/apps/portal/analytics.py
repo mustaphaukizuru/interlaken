@@ -20,10 +20,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
-from apps.core.listing import day_start
 from apps.core.permissions import IsAdmin
 
-CACHE_KEY_PREFIX = 'staff-analytics-v5'  # v5: nested cohort funnel (2026-11-24)
+CACHE_KEY_PREFIX = 'staff-analytics-v6'  # v6: income = the «Ingresos» report (A14, 2026-12-02)
 CACHE_TTL_SECONDS = 60
 # Whitelisted trend windows for ?days= (default 30).
 ALLOWED_RANGE_DAYS = (7, 30, 90)
@@ -38,7 +37,6 @@ def build_payload(days=30):
     from apps.admissions.models import PreRegistration, Registration, RegistrationDocument
     from apps.cafeteria.models import CafeteriaTransaction
     from apps.legal.models import ArcoRequest
-    from apps.payments.models import Payment
     from apps.portal.models import Announcement
 
     now = timezone.now()
@@ -67,19 +65,26 @@ def build_payload(days=30):
         for offset in range(days - 1, -1, -1)
     ]
 
-    # ── Payments: this month vs last (full + to-date) (3 queries) ──
-    def month_window(start, end):
-        # Aware midnight bounds (America/Mexico_City) so the (status, completed_at)
-        # index is usable; ``end`` is exclusive.
-        row = Payment.objects.filter(
-            status=Payment.Status.SUCCESS,
-            completed_at__gte=day_start(start),
-            completed_at__lt=day_start(end),
-        ).aggregate(total=Sum('amount'), n=Count('id'))
-        return {'total': float(row['total'] or 0), 'count': row['n'] or 0}
+    # ── Income: this month vs last (full + to-date) and the daily series ──
+    # A14: the SAME definitions as the «Ingresos» report (apps.cafeteria.ingresos):
+    # portal card top-ups (refunded and simulated ones out), front-desk top-ups
+    # (cash, card, link, transfer; voided ones out) and POS cash top-ups (reversed
+    # ones out). Each recarga counts once by the channel that took the money, so
+    # a portal or desk top-up mirrored into Loyverse is never counted twice. One
+    # report over the widest window needed (~5 queries), split in memory.
+    from apps.cafeteria.ingresos import report as income_report
 
-    payments_this = month_window(month_start, today + timedelta(days=1))
-    payments_prev = month_window(prev_month_start, month_start)
+    series_start = today - timedelta(days=days - 1)
+    income_rows = income_report(min(prev_month_start, series_start), today)['rows']
+
+    def income_between(start, end):
+        """Sum of the report rows with ``start <= day < end``."""
+        picked = [r for r in income_rows if start <= r['day'] < end]
+        return {'total': float(sum((r['total'] for r in picked), Decimal('0'))),
+                'count': sum(r['count'] for r in picked)}
+
+    payments_this = income_between(month_start, today + timedelta(days=1))
+    payments_prev = income_between(prev_month_start, month_start)
     # Prev-month-to-date: the same number of days into last month as we are into
     # this one, so the month-over-month delta compares like for like. Without
     # it, MTD-vs-full-prior-month shows a false ~90% "decline" on the 3rd, etc.
@@ -88,16 +93,10 @@ def build_payload(days=30):
     days_into_month = (today - month_start).days + 1
     prev_to_date_end = min(prev_month_start + timedelta(days=days_into_month),
                            month_start)
-    payments_prev_to_date = month_window(prev_month_start, prev_to_date_end)
-    pay_by_day = dict(
-        Payment.objects.filter(status=Payment.Status.SUCCESS,
-                               completed_at__gte=since)
-        .annotate(day=TruncDate('completed_at')).values_list('day')
-        .annotate(total=Sum('amount')))
+    payments_prev_to_date = income_between(prev_month_start, prev_to_date_end)
     payments_series = [
-        {'date': (today - timedelta(days=offset)).isoformat(),
-         'total': float(pay_by_day.get(today - timedelta(days=offset), 0))}
-        for offset in range(days - 1, -1, -1)
+        {'date': r['day'].isoformat(), 'total': float(r['total'])}
+        for r in income_rows if r['day'] >= series_start
     ]
 
     # ── Cafeteria: top-ups vs consumption, 30-day daily series (1 query) ──

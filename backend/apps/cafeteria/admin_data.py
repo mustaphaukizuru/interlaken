@@ -996,12 +996,100 @@ class AdminAdjustmentTemplateView(ImportTemplateView):
 
 
 # ── transactions + adjustments ────────────────────────────
+# What «Devolver» would do with a ledger row (C5, 2026-12-02). The console
+# shows the button only on «available» rows and says why on the others.
+REFUND_AVAILABLE = "available"
+REFUND_DONE = "refunded"  # reversed from the console already
+REFUND_DONE_POS = "pos_refunded"  # a purchase the cashier returned on the POS
+REFUND_SPENT = "spent"  # a top-up whose money the wallet no longer holds
+
+
+def with_refund_state(qs):
+    """Annotate the facts ``services.refund_transaction`` checks before it
+    reverses a row, so the console offers «Devolver» only where the server
+    would accept it (three subqueries, no N+1):
+
+    * ``refunded_here``: its ``refund-tx-<id>`` reversal exists;
+    * ``pos_refunded``: the POS REFUND receipt that gave a purchase back,
+      exact by ``refund_of`` or the legacy same-amount match (``_pos_refund_of``);
+    * ``wallet_balance``: the student's balance now (a top-up reversal may not
+      leave it below zero).
+
+    The live POS guard (``check_pos_debit``) still runs on the POST.
+    """
+    from django.db.models import (
+        CharField,
+        DateTimeField,
+        Exists,
+        ExpressionWrapper,
+        OuterRef,
+        Subquery,
+    )
+    from django.db.models.functions import Cast, Concat
+
+    refunds = CafeteriaTransaction.objects.filter(
+        transaction_type=CafeteriaTransaction.TxType.REFUND
+    )
+    pos_refunds = refunds.filter(student_id=OuterRef("student_id")).exclude(
+        loyverse_receipt_id__startswith="refund-tx-"
+    )
+    window_end = ExpressionWrapper(
+        OuterRef("date") + timedelta(days=services.POS_REFUND_MATCH_DAYS),
+        output_field=DateTimeField(),
+    )
+    return qs.annotate(
+        refunded_here=Exists(
+            refunds.filter(
+                loyverse_receipt_id=Concat(
+                    models.Value("refund-tx-"), Cast(OuterRef("pk"), CharField())
+                )
+            )
+        ),
+        pos_refunded=Exists(
+            pos_refunds.exclude(refund_of="").filter(refund_of=OuterRef("loyverse_receipt_id"))
+        )
+        | Exists(
+            pos_refunds.filter(
+                refund_of="",
+                amount=OuterRef("amount"),
+                date__gte=OuterRef("date"),
+                date__lte=window_end,
+            )
+        ),
+        wallet_balance=Subquery(
+            CafeteriaBalance.objects.filter(student_id=OuterRef("student_id")).values("balance")[:1]
+        ),
+    )
+
+
+def refund_state(tx) -> str | None:
+    """``None``: «Devolver» does not apply (a refund, an adjustment or a
+    history-only row). Needs ``with_refund_state``."""
+    if tx.transaction_type not in (
+        CafeteriaTransaction.TxType.PURCHASE,
+        CafeteriaTransaction.TxType.TOPUP,
+    ):
+        return None
+    if not tx.applied or not hasattr(tx, "refunded_here"):
+        return None
+    if tx.refunded_here:
+        return REFUND_DONE
+    if tx.transaction_type == CafeteriaTransaction.TxType.PURCHASE:
+        return REFUND_DONE_POS if tx.pos_refunded else REFUND_AVAILABLE
+    balance = tx.wallet_balance or Decimal("0")
+    return REFUND_SPENT if balance < tx.amount else REFUND_AVAILABLE
+
+
 class AdminTransactionSerializer(CafeteriaTransactionSerializer):
     student_name = serializers.CharField(source="student.user.full_name", read_only=True)
     student_code = serializers.CharField(source="student.student_id", read_only=True)
     student_tipo = serializers.CharField(source="student.tipo", read_only=True)
     loyverse_code = serializers.SerializerMethodField()
     type_display = serializers.CharField(source="get_transaction_type_display", read_only=True)
+    # C5: the row's effect on the balance, signed («+200.00» in, «-60.00» out);
+    # null for an adjustment without its audit row (direction unknown).
+    signed_amount = serializers.SerializerMethodField()
+    refund_state = serializers.SerializerMethodField()
 
     class Meta(CafeteriaTransactionSerializer.Meta):
         fields = CafeteriaTransactionSerializer.Meta.fields + [
@@ -1010,10 +1098,23 @@ class AdminTransactionSerializer(CafeteriaTransactionSerializer):
             "student_tipo",
             "loyverse_code",
             "type_display",
+            "signed_amount",
+            "refund_state",
         ]
 
     def get_loyverse_code(self, obj):
         return loyverse_code(obj.student)
+
+    def get_signed_amount(self, obj):
+        if (
+            obj.transaction_type == CafeteriaTransaction.TxType.ADJUSTMENT
+            and getattr(obj, "adjustment_amount", None) is None
+        ):
+            return None
+        return f"{services.signed_amount(obj):.2f}"
+
+    def get_refund_state(self, obj):
+        return refund_state(obj)
 
 
 class AdminTransactionListView(
@@ -1044,9 +1145,12 @@ class AdminTransactionListView(
         # ``adjustment_amount`` (one subquery): the sign of a refund or an
         # adjustment, so the console tells a deduction from a credit (QA
         # 2026-11-24: the school-wide Movimientos list carried none).
-        return services.with_signed_amounts(
-            CafeteriaTransaction.objects.select_related(
-                "student__user", "student__loyverse_profile"
+        # ``with_refund_state``: when «Devolver» applies (C5).
+        return with_refund_state(
+            services.with_signed_amounts(
+                CafeteriaTransaction.objects.select_related(
+                    "student__user", "student__loyverse_profile"
+                )
             )
         )
 
