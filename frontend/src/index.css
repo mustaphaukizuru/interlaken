@@ -523,14 +523,12 @@
    `.app-shell` is PortalLayout's frame; dialogs render outside it.
    No form field under 16 px where a phone or tablet may focus it (iOS zooms
    the whole page in on a smaller one: Ajustes, Navegación, the Usuarios role
-   selects at 12 px), and no button or link box under 24 px on a touch screen
-   (WCAG 2.5.8): Navegación's ↑ ↓ were 22 px, table links 20 px. */
+   selects at 12 px), and no button or link box under 24 px (WCAG 2.5.8):
+   Navegación's ↑ ↓ were 22 px, table links 20 px. */
 @media (max-width: 1023px), (pointer: coarse) {
   :is(.app-shell, [role="dialog"], dialog) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"]), select, textarea) {
     font-size: 16px;
   }
 }
-@media (pointer: coarse) {
-  :is(.app-shell, [role="dialog"], dialog) :is(button, [role="button"], [role="tab"], summary) { min-height: 24px; min-width: 24px; }
-  :is(.app-shell, [role="dialog"], dialog) a[href] { min-height: 24px; } /* inline text links ignore it */
-}
+:is(.app-shell, [role="dialog"], dialog) :is(button, [role="button"], [role="tab"], summary) { min-height: 24px; min-width: 24px; }
+:is(.app-shell, [role="dialog"], dialog) a[href] { min-height: 24px; } /* inline text links ignore it */

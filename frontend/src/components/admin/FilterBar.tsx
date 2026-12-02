@@ -97,7 +97,7 @@ export function FilterBar({ search, tabs, selects = [], dateRange, extraChips = 
   const selectEls = selects.map((s) => (
     <select
       key={s.key}
-      className={collapsed ? 'input-field w-full' : 'input-field w-auto min-w-[160px]'}
+      className={collapsed ? 'input-field w-full' : 'input-field min-w-[160px] flex-[1_1_180px] lg:w-auto lg:flex-none'}
       aria-label={s.label}
       value={get(s.key)}
       onChange={(e) => set({ [s.key]: e.target.value || null, page: null })}

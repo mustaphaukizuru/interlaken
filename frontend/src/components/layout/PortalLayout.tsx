@@ -172,7 +172,7 @@ function PortalShell({ role }: Props) {
             className="relative flex-1 overflow-y-auto overflow-x-hidden print:overflow-visible"
           >
             {/* Bottom room for the floating tab bar, its bump and the fade above it (B6). */}
-            <div className={`mx-auto w-full max-w-[1320px] 2xl:max-w-[1680px] px-[clamp(16px,4vw,32px)] pt-6 pb-[calc(104px+env(safe-area-inset-bottom))] print:max-w-none print:p-0 lg:pb-6 ${role === 'admin' ? 'md:pb-6' : ''}`}>
+            <div className={`mx-auto w-full max-w-[1320px] 2xl:max-w-[1680px] px-[clamp(16px,4vw,32px)] pt-6 pb-[calc(124px+env(safe-area-inset-bottom))] print:max-w-none print:p-0 lg:pb-6 ${role === 'admin' ? 'md:pb-6' : ''}`}>
               <RouteTransition><Outlet /></RouteTransition>
             </div>
           </div>

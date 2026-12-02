@@ -58,7 +58,7 @@ export default function MobileTabBar({ role }: { role: Role }) {
         never sit on top of text («N●vedades», «Edit●»). */}
     <div
       aria-hidden="true"
-      className={`pointer-events-none fixed inset-x-0 bottom-0 z-sticky h-[calc(96px+env(safe-area-inset-bottom))] bg-gradient-to-t from-cream from-45% to-cream/0 print:hidden lg:hidden ${consoleTablet}`}
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-sticky h-[calc(124px+env(safe-area-inset-bottom))] bg-gradient-to-t from-cream from-60% to-cream/0 print:hidden lg:hidden ${consoleTablet}`}
     />
     <nav
       aria-label="Navegación principal"
@@ -108,7 +108,7 @@ export default function MobileTabBar({ role }: { role: Role }) {
                     )}
                   </span>
                   {/* 10.5 px on the narrowest phones, 11 px from 375 px (B6): «Comunicados» and «Admisiones» fit whole. */}
-                  <span className={`w-full truncate px-px text-center text-[10.5px] leading-tight tracking-[-0.03em] min-[375px]:text-[11px] min-[375px]:tracking-[-0.02em] [@media(orientation:landscape)_and_(max-height:500px)]:sr-only ${isActive ? 'font-bold text-purple' : 'font-semibold text-muted group-hover:text-ink'}`}>{label}</span>
+                  <span className={`w-full truncate px-px text-center text-[10.5px] leading-tight tracking-[-0.03em] min-[375px]:text-[11px] min-[375px]:tracking-[-0.02em] [@media(orientation:landscape)_and_(max-height:500px)]:sr-only ${isActive ? 'font-bold text-purple' : 'font-medium text-muted group-hover:text-ink'}`}>{label}</span>
                 </>
               )}
             </NavLink>

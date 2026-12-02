@@ -28,7 +28,7 @@ export function PageHeader({ title, subtitle, actions, breadcrumbs = true }: {
       </div>
       {/* Phones (B8): the buttons fill each row evenly instead of leaving a
           ragged last line (Invitar · Importar, then Exportar alone). */}
-      {actions && <div className="flex w-full flex-wrap items-center gap-2 max-sm:[&>*]:grow sm:w-auto">{actions}</div>}
+      {actions && <div className="flex w-full flex-wrap items-center gap-2 max-sm:[&>*]:grow max-sm:[&>div>button]:w-full sm:w-auto">{actions}</div>}
     </div>
     </>
   );

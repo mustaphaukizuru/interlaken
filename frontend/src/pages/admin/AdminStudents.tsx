@@ -639,7 +639,7 @@ function Roster({ personal }: { personal: boolean }) {
               >
                 {!personal && (
                   <input
-                    className="input-field w-24"
+                    className="input-field w-28"
                     aria-label="Grupo"
                     placeholder="Grupo"
                     maxLength={5}
