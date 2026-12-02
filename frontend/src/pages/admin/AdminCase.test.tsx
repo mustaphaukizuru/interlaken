@@ -11,8 +11,11 @@ vi.mock('@/services/api', () => ({
   bookingsApi: { getAdminBookings: vi.fn() },
 }));
 vi.mock('@/components/admin/admissions/DocumentChecklist', () => ({
-  DocumentChecklist: ({ registrationId, columns }: { registrationId: number; columns?: number }) => (
-    <div data-testid="checklist">{`Documentos de la ficha ${registrationId} en ${columns} columnas`}</div>
+  DocumentChecklist: ({ registrationId, columns, onSendLink }: { registrationId: number; columns?: number; onSendLink?: () => void }) => (
+    <div data-testid="checklist">
+      {`Documentos de la ficha ${registrationId} en ${columns} columnas`}
+      {onSendLink && <button type="button" onClick={onSendLink}>Enviar liga para subir documentos</button>}
+    </div>
   ),
 }));
 vi.mock('@/components/admin/RegistrationReviewModal', () => ({
@@ -30,7 +33,7 @@ import { useAuthStore } from '@/store/authStore';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { stubViewport } from '@/test/viewport';
 import { gates, makeCase } from '@/test/caseFixtures';
-import type { CaseDetail } from '@/hooks/queries/cases';
+import type { CaseDetail, CaseDraft } from '@/hooks/queries/cases';
 import type { StageKey } from '@/lib/caseStages';
 
 const get = vi.mocked(api.get);
@@ -40,10 +43,27 @@ const del = vi.mocked(api.delete);
 
 let current: CaseDetail;
 
+/** B6: the draft of each action (GET of the action), as the server builds it. */
+const DRAFTS: Record<string, Partial<CaseDraft>> = {
+  'send-costs': { key: 'costs', text: 'Hola Marta Ejemplo, le compartimos las cuotas de Primaria: {liga}', link: 'https://ejemplo.test/cuotas/primaria.pdf', link_kind: 'costs' },
+  'send-visit-link': { key: 'visit_link', text: 'Hola Marta Ejemplo, elija el día de su visita: {liga}', link: 'https://ejemplo.test/agendar-visita?lead=x', link_kind: 'visit' },
+  'send-ficha-link': { key: 'ficha_link', text: 'Hola Marta Ejemplo, llene la ficha: {liga}\n\nEl enlace vence el {vence}.', link_kind: 'ficha' },
+  'send-documents-link': { key: 'documents_link', text: 'Hola Marta Ejemplo, suba los documentos: {liga}', link_kind: 'documents' },
+  'send-exam-date': { key: 'exam_date', text: 'Hola Marta Ejemplo, el examen quedó agendado.' },
+  'send-exam-result': { key: 'exam_result_accepted', text: '¡Felicidades, Marta Ejemplo!\n\nRecuerde que debe cubrir el costo de inscripción.\n\nPuede subir la documentación: {liga}', link_kind: 'documents' },
+};
+let draftFailure: unknown = null;
+
 function serve(detail: CaseDetail) {
   current = detail;
+  draftFailure = null;
   get.mockImplementation(async (url: string) => {
     if (url === `/admissions/admin/cases/${detail.id}/`) return { data: current } as never;
+    const m = url.match(/\/actions\/(send-[a-z-]+)\/$/);
+    if (m) {
+      if (draftFailure) throw draftFailure;
+      return { data: { label: '', cta_label: '', link: '', link_kind: '', max_length: 3000, placeholders: [], ...DRAFTS[m[1]] } } as never;
+    }
     throw new Error(`unexpected GET ${url}`);
   });
 }
@@ -304,6 +324,151 @@ describe('AdminCase (Expediente)', () => {
     });
   });
 
+  describe('Owner points 2026-12-01 (WP3)', () => {
+    const accepted = (over: Partial<CaseDetail> = {}) => makeCase('inscripcion', {
+      next_action: { code: 'send_exam_result', label: 'Enviar resultado del examen' },
+      examen: { exam_at: '2026-11-18T09:00:00-06:00', exam_notes: '', exam_results_at: null, result: 'aceptado', result_label: 'Aceptado', reason: '', date_sent_at: null, result_sent_at: null },
+      ficha: { id: 3, status: 'submitted', status_label: 'Enviada', ficha_version: 2, submitted_at: '2026-11-15T10:00:00-06:00', invite_expires_at: null, invite_used_at: null, completeness: null, documents: { state: 'incomplete', ok: false, detail: 'Faltan: Acta.', missing: ['Acta'], counts: null }, student: null },
+      ...over,
+    });
+
+    it('B6: the message is editable for this family, with a counter, a preview and «Restablecer»', async () => {
+      const user = userEvent.setup();
+      serve(makeCase('informes'));
+      post.mockResolvedValue(sendResult({ edited: true }) as never);
+      renderCase();
+      await screen.findByRole('heading', { level: 1, name: 'Lucía Prueba Ejemplo' });
+      await user.click(nextStep().getByRole('button', { name: /Enviar cuotas/ }));
+      const dialog = await screen.findByRole('dialog', { name: 'Enviar cuotas' });
+      const box = await within(dialog).findByRole('textbox', { name: 'Mensaje para esta familia' });
+      expect(box).toHaveValue('Hola Marta Ejemplo, le compartimos las cuotas de Primaria: {liga}');
+      expect(within(dialog).getByText(/la plantilla de Ajustes no cambia/)).toBeInTheDocument();
+      expect(within(dialog).getByText(/\/ 3,000 caracteres/)).toBeInTheDocument();
+      // The preview shows the link the family gets.
+      expect(within(dialog).getByTestId('send-preview')).toHaveTextContent('Primaria: https://ejemplo.test/cuotas/primaria.pdf');
+      await user.type(box, ' Saludos.');
+      await user.click(within(dialog).getByRole('button', { name: /Restablecer/ }));
+      expect(box).toHaveValue('Hola Marta Ejemplo, le compartimos las cuotas de Primaria: {liga}');
+      await user.type(box, ' Saludos.');
+      await user.click(within(dialog).getByRole('button', { name: 'Enviar por correo' }));
+      await waitFor(() => expect(post).toHaveBeenCalledWith('/admissions/admin/cases/7/actions/send-costs/', {
+        channel: 'email', text: 'Hola Marta Ejemplo, le compartimos las cuotas de Primaria: {liga} Saludos.',
+      }));
+      expect(await within(dialog).findByText(/con el texto que usted editó/)).toBeInTheDocument();
+    });
+
+    it('B6: a refused edit says why next to the message', async () => {
+      const user = userEvent.setup();
+      serve(makeCase('informes'));
+      post.mockRejectedValueOnce({ response: { status: 400, data: { text: ['«{nombre}» no es un dato disponible.'] } } });
+      renderCase();
+      await screen.findByRole('heading', { level: 1, name: 'Lucía Prueba Ejemplo' });
+      await user.click(nextStep().getByRole('button', { name: /Enviar cuotas/ }));
+      const dialog = await screen.findByRole('dialog', { name: 'Enviar cuotas' });
+      const box = await within(dialog).findByRole('textbox', { name: 'Mensaje para esta familia' });
+      fireEvent.change(box, { target: { value: 'Hola {nombre}' } });
+      await user.click(within(dialog).getByRole('button', { name: 'Enviar por correo' }));
+      expect(await within(dialog).findByText('«{nombre}» no es un dato disponible.')).toBeInTheDocument();
+      expect(box).toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('B11: the cuotas link can be copied before choosing a channel (registered as sent)', async () => {
+      const user = userEvent.setup();
+      const writeText = vi.spyOn(navigator.clipboard, 'writeText');
+      serve(makeCase('informes'));
+      post.mockResolvedValue(sendResult({ sent: false, channel: 'whatsapp', sent_to: '' }) as never);
+      renderCase();
+      await screen.findByRole('heading', { level: 1, name: 'Lucía Prueba Ejemplo' });
+      await user.click(nextStep().getByRole('button', { name: /Enviar cuotas/ }));
+      const dialog = await screen.findByRole('dialog', { name: 'Enviar cuotas' });
+      expect(await within(dialog).findByTestId('send-link')).toHaveTextContent('https://ejemplo.test/cuotas/primaria.pdf');
+      await user.click(within(dialog).getByRole('button', { name: 'Copiar la liga y registrar el envío' }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://ejemplo.test/cuotas/primaria.pdf'));
+      expect(post).toHaveBeenCalledWith('/admissions/admin/cases/7/actions/send-costs/', { channel: 'whatsapp' });
+      expect(await within(dialog).findByText('Liga copiada')).toBeInTheDocument();
+    });
+
+    it('B8: the «Aceptado» result offers the internal copy, the level and Dirección pre-ticked', async () => {
+      const user = userEvent.setup();
+      serve(accepted({
+        internal_copy_options: [
+          { email: 'primaria@interlaken.test', group: 'primaria', group_label: 'Primaria', preselected: true },
+          { email: 'secundaria@interlaken.test', group: 'secundaria', group_label: 'Secundaria', preselected: false },
+          { email: 'direccion@interlaken.test', group: 'direccion', group_label: 'Dirección', preselected: true },
+        ],
+      }));
+      post.mockResolvedValue(sendResult({ copy_sent_to: ['primaria@interlaken.test', 'direccion@interlaken.test'] }) as never);
+      renderCase();
+      await screen.findByRole('heading', { level: 1, name: 'Lucía Prueba Ejemplo' });
+      await user.click(nextStep().getByRole('button', { name: /Enviar resultado del examen/ }));
+      const dialog = await screen.findByRole('dialog', { name: 'Enviar resultado del examen' });
+      const group = within(dialog).getByRole('group', { name: 'Enviar copia a (aviso interno)' });
+      expect(within(group).getByRole('checkbox', { name: /primaria@interlaken.test/ })).toBeChecked();
+      expect(within(group).getByRole('checkbox', { name: /secundaria@interlaken.test/ })).not.toBeChecked();
+      expect(within(group).getByRole('checkbox', { name: /direccion@interlaken.test/ })).toBeChecked();
+      expect(within(group).getByText(/Nunca lleva ligas/)).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'Enviar por correo' }));
+      await waitFor(() => expect(post).toHaveBeenCalledWith('/admissions/admin/cases/7/actions/send-exam-result/', {
+        channel: 'email', copy_to: ['primaria@interlaken.test', 'direccion@interlaken.test'],
+      }));
+      expect(await within(dialog).findByText(/Copia interna enviada a primaria@interlaken.test, direccion@interlaken.test/)).toBeInTheDocument();
+    });
+
+    it('B8: without addresses in Ajustes the dialog says where to add them', async () => {
+      const user = userEvent.setup();
+      serve(accepted({ internal_copy_options: [] }));
+      renderCase();
+      await screen.findByRole('heading', { level: 1, name: 'Lucía Prueba Ejemplo' });
+      await user.click(nextStep().getByRole('button', { name: /Enviar resultado del examen/ }));
+      const dialog = await screen.findByRole('dialog', { name: 'Enviar resultado del examen' });
+      expect(within(dialog).getByText(/Ajustes › «Avisos de nuevos inscritos»/)).toBeInTheDocument();
+      expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
+    });
+
+    it('B9: «Enviar liga para subir documentos» from the checklist of step 4', async () => {
+      const user = userEvent.setup();
+      serve(accepted({ stage: 'documentacion', stage_label: 'Ficha de inscripción y documentación' }));
+      post.mockResolvedValue(sendResult({ link: 'https://ejemplo.test/inscripcion/documentos?rid=3&token=x', expires_at: '2026-12-15T10:00:00-06:00' }) as never);
+      renderCase();
+      const docs = await cardOf('etapa-documentacion');
+      await user.click(docs.getByRole('button', { name: 'Enviar liga para subir documentos' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Enviar liga para subir documentos' });
+      expect(await within(dialog).findByTestId('send-preview')).toHaveTextContent('[liga personal]');
+      await user.click(within(dialog).getByRole('button', { name: 'Enviar por correo' }));
+      await waitFor(() => expect(post).toHaveBeenCalledWith('/admissions/admin/cases/7/actions/send-documents-link/', { channel: 'email' }));
+    });
+
+    it('B9: a ficha still in draft is refused with the reason (the ficha link keeps working)', async () => {
+      const user = userEvent.setup();
+      serve(accepted({ stage: 'documentacion', stage_label: 'Ficha de inscripción y documentación' }));
+      draftFailure = { response: { status: 409, data: { detail: 'La familia todavía no envía la ficha.', code: 'ficha_pending' } } };
+      renderCase();
+      const docs = await cardOf('etapa-documentacion');
+      await user.click(docs.getByRole('button', { name: 'Enviar liga para subir documentos' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Enviar liga para subir documentos' });
+      expect(await within(dialog).findByText('La familia todavía no envía la ficha.')).toBeInTheDocument();
+      expect(within(dialog).getByRole('button', { name: 'Enviar por correo' })).toBeDisabled();
+    });
+
+    it('B9: without a ficha, step 4 explains that the ficha link comes first', async () => {
+      serve(makeCase('documentacion'));
+      renderCase();
+      const docs = await cardOf('etapa-documentacion');
+      const button = docs.getByRole('button', { name: 'Enviar liga para subir documentos' });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAccessibleDescription(/Primero envíe la liga de la ficha/);
+    });
+
+    it('F3: «Fecha límite de pago» in the header, amber when 3 days or less remain', async () => {
+      serve(accepted({ payment_deadline: { date: '2026-12-15', days_left: 2, urgent: true } }));
+      renderCase();
+      await screen.findByRole('heading', { level: 1, name: 'Lucía Prueba Ejemplo' });
+      const chips = screen.getAllByTestId('case-payment-deadline');
+      expect(chips[0]).toHaveTextContent(/Fecha límite de pago: .*15.*\(quedan 2 días\)/);
+      expect(chips[0]).toHaveClass('badge-amber');
+    });
+  });
+
   describe('Inscripción', () => {
     const ready = () => makeCase('inscripcion', {
       next_action: { code: 'enroll', label: 'Marcar como inscrito' },
@@ -330,6 +495,26 @@ describe('AdminCase (Expediente)', () => {
       expect(within(logins).getByRole('link', { name: /Enviar por WhatsApp/ })).toHaveAttribute('href', expect.stringContaining('https://wa.me/5512345678'));
       expect(within(logins).getByRole('link', { name: /Enviar por correo/ })).toHaveAttribute('href', expect.stringContaining('mailto:marta@ejemplo.test'));
       expect(within(done).getByRole('link', { name: 'Abrir la ficha del alumno' })).toHaveAttribute('href', '/admin/alumnos/44');
+    });
+
+    it('B8: «Enviar copia a» sends the «Nuevo inscrito» notice to the ticked school addresses', async () => {
+      const user = userEvent.setup();
+      serve({ ...ready(), internal_copy_options: [
+        { email: 'primaria@interlaken.test', group: 'primaria', group_label: 'Primaria', preselected: true },
+        { email: 'direccion@interlaken.test', group: 'direccion', group_label: 'Dirección', preselected: true },
+      ] });
+      post.mockResolvedValue({ data: {
+        already: false, case: makeCase('inscrito'), student: 44, student_id: '270001', credentials: [], unlinked: [],
+        copy_sent_to: ['primaria@interlaken.test'],
+      } } as never);
+      renderCase();
+      await user.click((await screen.findAllByRole('button', { name: /Marcar como inscrito/ }))[0]);
+      const dialog = await screen.findByRole('dialog', { name: /Marcar como inscrito/ });
+      const group = within(dialog).getByRole('group', { name: 'Enviar copia a (aviso interno)' });
+      await user.click(within(group).getByRole('checkbox', { name: /direccion@interlaken.test/ }));
+      await user.click(within(dialog).getByRole('button', { name: 'Crear alumno y cuentas' }));
+      await waitFor(() => expect(post).toHaveBeenCalledWith('/admissions/admin/cases/7/enroll/', expect.objectContaining({ copy_to: ['primaria@interlaken.test'] })));
+      expect(await screen.findByText(/Aviso interno enviado a primaria@interlaken.test/)).toBeInTheDocument();
     });
 
     it('a 400 «gates» answer shows what is still missing', async () => {

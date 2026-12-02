@@ -10,11 +10,16 @@ import { apiFieldErrors, apiErrorMessage, type FieldErrorMap } from '@/lib/apiEr
 import { casesApi, caseKeys, useCaseTemplates, type CaseTemplates } from '@/hooks/queries/cases';
 
 /** Display order: the process order of the messages. */
-const ORDER = ['costs', 'visit_link', 'exam_date', 'exam_result_accepted', 'exam_result_not_accepted', 'ficha_link'];
+const ORDER = [
+  'costs', 'visit_link', 'ficha_link', 'documents_link', 'exam_date',
+  'exam_result_accepted', 'exam_result_accepted_beca', 'exam_result_not_accepted',
+];
 
 /**
  * Ajustes → «Mensajes del expediente»: the texts the Expediente sends
- * (cuotas, liga de visita, fecha y resultado del examen, liga de la ficha).
+ * (cuotas, liga de visita, liga de la ficha, liga de documentos, fecha y
+ * resultado del examen). The office may still edit a message for one family
+ * before sending it (owner points B6); these are the starting texts.
  * Each one lists the data it may use as chips (a tap inserts it where the
  * cursor is) and, when the server gives one, a hint (the «Aceptado» result
  * carries the private ficha link); an empty or restored text goes back to

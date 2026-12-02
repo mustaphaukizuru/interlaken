@@ -64,10 +64,14 @@ const SENT: Record<string, string> = {
   costs: 'Cuotas por nivel',
   visit_link: 'Liga para agendar la visita',
   ficha_link: 'Liga de la ficha de inscripción',
+  documents_link: 'Liga para subir documentos',
   exam_date: 'Fecha del examen',
   exam_result_accepted: 'Resultado: aceptado',
+  exam_result_accepted_beca: 'Resultado: aceptado (con beca o descuento)',
   exam_result_not_accepted: 'Resultado: no aceptado',
 };
+
+const NOTICE: Record<string, string> = { aceptado: 'Alumno aceptado', inscrito: 'Nuevo inscrito' };
 
 const VALUE: Record<string, Record<string, string>> = {
   closed_outcome: CLOSED_OUTCOME_LABEL,
@@ -118,7 +122,11 @@ export function describeChanges(changes: Record<string, unknown>): string[] {
   const quiet: string[] = [];
   if (typeof c.sent === 'string') {
     const channel = c.channel === 'email' ? (c.email_sent ? 'por correo' : 'por correo (no salió)') : 'por WhatsApp';
-    lines.push(`Envío: ${SENT[c.sent] ?? c.sent}, ${channel}`);
+    lines.push(`Envío: ${SENT[c.sent] ?? c.sent}, ${channel}${c.edited ? ', con el texto editado' : ''}`);
+  }
+  if (Array.isArray(c.internal_copy) && c.internal_copy.length) {
+    const what = NOTICE[String(c.notice)] ?? 'Aviso interno';
+    lines.push(`Copia interna («${what}») a ${c.internal_copy.join(', ')}${c.email_sent === false ? ' (no salió)' : ''}`);
   }
   if (c.voided === true) lines.push('Anulado');
   if (c.student) lines.push('Se creó el alumno y las cuentas de la familia');
@@ -193,6 +201,13 @@ export function CaseHistory({ entries }: { entries: CaseHistoryEntry[] }) {
                 </ul>
               )}
               {where && <p className="mt-0.5 text-xs text-muted">{where}</p>}
+              {typeof e.changes?.text === 'string' && e.changes.text && (
+                // B6: what was actually sent (the family's link masked by the server).
+                <details className="mt-1 text-xs">
+                  <summary className="cursor-pointer font-semibold text-purple">Ver el mensaje enviado</summary>
+                  <pre className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-sm bg-cream-2 p-2 font-sans text-xs text-ink">{e.changes.text}</pre>
+                </details>
+              )}
             </li>
           );
         })}

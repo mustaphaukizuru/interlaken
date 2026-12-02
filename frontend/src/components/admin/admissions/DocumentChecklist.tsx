@@ -54,7 +54,16 @@ const fmtDate = (iso?: string) => {
  * is missing (email, or WhatsApp with the text ready). Used by the review
  * modal; the «Expediente» page embeds it with `columns={2}`.
  */
-export function DocumentChecklist({ registrationId, columns = 1 }: { registrationId: number; columns?: 1 | 2 }) {
+export function DocumentChecklist({ registrationId, columns = 1, onSendLink }: {
+  registrationId: number;
+  columns?: 1 | 2;
+  /**
+   * The Expediente's «Enviar liga para subir documentos» (owner points B9):
+   * shown in the header instead of the reminder, through the send dialog
+   * (email, WhatsApp or copy, the message editable).
+   */
+  onSendLink?: () => void;
+}) {
   const qc = useQueryClient();
   const { data, isLoading, isError, refetch } = useRegistrationChecklist(registrationId);
   const setState = useChecklistState(registrationId);
@@ -142,6 +151,21 @@ export function DocumentChecklist({ registrationId, columns = 1 }: { registratio
             counts.missing && `${counts.missing} faltan`, counts.not_applicable && `${counts.not_applicable} no aplican`]
             .filter(Boolean).join(' · ') || 'Todo en orden.'}
         </p>
+        {onSendLink ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={clsx(ACTION, 'border border-line bg-white text-purple hover:bg-cream')}
+              disabled={!data.ficha_submitted} onClick={onSendLink}
+              aria-describedby={!data.ficha_submitted ? `checklist-${registrationId}-link-note` : undefined}>
+              <FileText size={16} aria-hidden="true" /> Enviar liga para subir documentos
+            </button>
+            {/* The ficha and the documents share the family's link: a documents link now would cancel the ficha link. */}
+            {!data.ficha_submitted && (
+              <span id={`checklist-${registrationId}-link-note`} className="text-xs text-subtle">
+                Disponible cuando la familia envíe la ficha: su liga de la ficha sigue vigente y, al terminarla, pasa a subir sus documentos.
+              </span>
+            )}
+          </div>
+        ) : (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-subtle">Recordatorio de faltantes</span>
           <button type="button" className={clsx(ACTION, 'border border-line bg-white text-purple hover:bg-cream')}
@@ -158,6 +182,7 @@ export function DocumentChecklist({ registrationId, columns = 1 }: { registratio
             <span className="text-xs text-subtle">Disponible cuando la familia envíe la ficha: el enlace de la ficha sigue vigente.</span>
           )}
         </div>
+        )}
       </div>
 
       <ul className={clsx('grid gap-3', columns === 2 && 'lg:grid-cols-2')}>
