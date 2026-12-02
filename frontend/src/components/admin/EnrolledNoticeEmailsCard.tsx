@@ -68,13 +68,13 @@ export function EnrolledNoticeEmailsCard({ value, loaded }: { value: Notices | u
           expediente aparecen en «Enviar copia a», con la sección del alumno y Dirección ya marcadas. El aviso lleva el
           alumno, el grado y el ciclo; nunca ligas ni datos de contacto de la familia.
         </p>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3">
           {GROUPS.map((g) => (
             <div key={g.key}>
               <label htmlFor={`notice-${g.key}`} className="label">{g.label}</label>
               <textarea
                 id={`notice-${g.key}`}
-                rows={3}
+                rows={2}
                 value={text[g.key]}
                 disabled={!loaded}
                 onChange={(e) => { setText((t) => ({ ...t, [g.key]: e.target.value })); setError(''); }}
