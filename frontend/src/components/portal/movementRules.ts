@@ -13,12 +13,17 @@ interface MovementLike {
   transaction_type: string;
   /** The signed amount of a console refund or adjustment (its audit row). */
   adjustment_amount?: string | null;
+  /** The movement's effect on the balance, when the API sends it (C5, shared
+   *  with the console's `lib/status/cafeteria`). */
+  signed_amount?: string | null;
 }
 
 /** Purchases debit, top-ups credit; a refund or an adjustment carries its own
  *  sign (reversing a top-up is a charge). A POS refund with no audit row gives
  *  a purchase back. */
 export function movementDirection(tx: MovementLike): MovementDirection {
+  const signed = tx.signed_amount != null ? parseFloat(tx.signed_amount) : NaN;
+  if (Number.isFinite(signed) && signed !== 0) return signed < 0 ? 'debit' : 'credit';
   if (tx.transaction_type === 'purchase') return 'debit';
   if (tx.adjustment_amount != null && (tx.transaction_type === 'adjustment' || tx.transaction_type === 'refund')) {
     return parseFloat(tx.adjustment_amount) < 0 ? 'debit' : 'credit';

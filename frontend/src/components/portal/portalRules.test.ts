@@ -27,6 +27,9 @@ describe('movement convention (shared with the console)', () => {
     expect(movementDirection({ transaction_type: 'refund', adjustment_amount: null })).toBe('credit');
     expect(movementDirection({ transaction_type: 'adjustment', adjustment_amount: '10.00' })).toBe('credit');
     expect(movementDirection({ transaction_type: 'adjustment' })).toBe('neutral');
+    // The API's signed effect wins when it is sent (shared with the console, C5).
+    expect(movementDirection({ transaction_type: 'topup', signed_amount: '-200.00' })).toBe('debit');
+    expect(movementDirection({ transaction_type: 'refund', signed_amount: '25.00' })).toBe('credit');
   });
 
   it('says it in words and with a real minus sign', () => {
