@@ -6,10 +6,10 @@ export type StepState = 'done' | 'current' | 'pending' | 'closed';
 
 /** Short words under each step (tablet and up) and on a 360 px phone. */
 const SHORT: Record<string, string> = {
-  informes: 'Informes', visita: 'Visita', examen: 'Examen', documentacion: 'Documentos', inscrito: 'Inscrito',
+  informes: 'Informes', visita: 'Visita', becas: 'Becas', documentacion: 'Ficha y docs.', examen: 'Examen', inscripcion: 'Inscripción',
 };
 const TINY: Record<string, string> = {
-  informes: 'Informes', visita: 'Visita', examen: 'Examen', documentacion: 'Docs.', inscrito: 'Inscrito',
+  informes: 'Informes', visita: 'Visita', becas: 'Becas', documentacion: 'Ficha', examen: 'Examen', inscripcion: 'Inscrip.',
 };
 
 const STATE_TEXT: Record<StepState, string> = {
@@ -33,7 +33,7 @@ export function stepStates(stage: StageKey, closedFrom?: string | null): Record<
 }
 
 /**
- * The five steps of the process with where the case stands: done (check),
+ * The six steps of the process with where the case stands: done (check),
  * current (the stage's icon, ringed), pending (its number) and, for a closed
  * case, the step where it closed (a cross). Each step is a button that jumps
  * to its card. State is in the words too (screen readers, colour-blind).
@@ -46,7 +46,7 @@ export function StageBar({ stage, closedFrom, onJump }: {
   const states = stepStates(stage, closedFrom);
   return (
     <nav aria-label="Etapas del proceso de admisión">
-      <ol className="grid grid-cols-5 gap-1">
+      <ol className="grid grid-cols-6 gap-0.5 sm:gap-1">
         {PROCESS_STAGES.map((s, i) => {
           const meta = STAGE_META[s];
           const state = states[s];

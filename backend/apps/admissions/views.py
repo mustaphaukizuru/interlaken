@@ -276,9 +276,9 @@ class PreRegistrationInviteView(APIView):
     (fail-soft). Idempotent: re-inviting the same pre-registration refreshes the
     token on the existing draft rather than spawning duplicates.
 
-    Same rule as the Expediente: only once the exam result is «Aceptado» (409
-    ``not_admitted`` before), unless an administrator sends ``override`` with
-    an ``override_reason`` (audited).
+    Same rule as the Expediente: only once the family decided to enrol (visit
+    result «Asistió y llena ficha de inscripción», or the case in steps 3 to
+    6; 409 ``not_ready`` before).
     """
     admin_area = 'admisiones'
     permission_classes = [IsAdmin]
@@ -288,10 +288,8 @@ class PreRegistrationInviteView(APIView):
         from .services import AlreadyApplied
 
         pre = get_object_or_404(PreRegistration, pk=pk)
-        override = str(request.data.get('override', '')).strip().lower() in ('1', 'true', 'on', 'si', 'sí')
         try:
-            out = invite_preregistration(pre, request.user, override=override,
-                                         override_reason=request.data.get('override_reason', ''))
+            out = invite_preregistration(pre, request.user)
         except CaseConflict as exc:
             return Response(error_body(exc.message, code=exc.code, **exc.extra),
                             status=status.HTTP_409_CONFLICT)

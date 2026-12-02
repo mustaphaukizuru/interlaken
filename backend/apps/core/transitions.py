@@ -37,11 +37,27 @@ TRANSITIONS: dict[str, dict[str, frozenset[str]]] = {
     # reopen is a reverse move; «inscrito» is reached only by «Marcar como
     # inscrito» (admissions.process.enroll_case).
     "admissions.stage": {
-        "informes": frozenset({"visita", "examen", "documentacion", "cerrado"}),
-        "visita": frozenset({"examen", "documentacion", "informes", "cerrado"}),
-        "examen": frozenset({"documentacion", "visita", "informes", "cerrado"}),
-        "documentacion": frozenset({"inscrito", "examen", "visita", "informes", "cerrado"}),
-        "cerrado": frozenset({"informes", "visita", "examen", "documentacion"}),
+        "informes": frozenset(
+            {"visita", "becas", "documentacion", "examen", "inscripcion", "cerrado"}
+        ),
+        "visita": frozenset(
+            {"becas", "documentacion", "examen", "inscripcion", "informes", "cerrado"}
+        ),
+        "becas": frozenset(
+            {"documentacion", "examen", "inscripcion", "visita", "informes", "cerrado"}
+        ),
+        "documentacion": frozenset(
+            {"examen", "inscripcion", "becas", "visita", "informes", "cerrado"}
+        ),
+        "examen": frozenset(
+            {"inscripcion", "documentacion", "becas", "visita", "informes", "cerrado"}
+        ),
+        "inscripcion": frozenset(
+            {"inscrito", "examen", "documentacion", "becas", "visita", "informes", "cerrado"}
+        ),
+        "cerrado": frozenset(
+            {"informes", "visita", "becas", "documentacion", "examen", "inscripcion"}
+        ),
         "inscrito": frozenset(),
     },
     "admissions.registration": {
@@ -105,15 +121,26 @@ REVERSE_TRANSITIONS: frozenset[tuple[str, str, str]] = frozenset(
         ("admissions.preregistration", "contacted", "pending"),
         ("admissions.preregistration", "rejected", "pending"),
         ("admissions.stage", "visita", "informes"),
-        ("admissions.stage", "examen", "visita"),
-        ("admissions.stage", "examen", "informes"),
-        ("admissions.stage", "documentacion", "examen"),
+        ("admissions.stage", "becas", "visita"),
+        ("admissions.stage", "becas", "informes"),
+        ("admissions.stage", "documentacion", "becas"),
         ("admissions.stage", "documentacion", "visita"),
         ("admissions.stage", "documentacion", "informes"),
+        ("admissions.stage", "examen", "documentacion"),
+        ("admissions.stage", "examen", "becas"),
+        ("admissions.stage", "examen", "visita"),
+        ("admissions.stage", "examen", "informes"),
+        ("admissions.stage", "inscripcion", "examen"),
+        ("admissions.stage", "inscripcion", "documentacion"),
+        ("admissions.stage", "inscripcion", "becas"),
+        ("admissions.stage", "inscripcion", "visita"),
+        ("admissions.stage", "inscripcion", "informes"),
         ("admissions.stage", "cerrado", "informes"),
         ("admissions.stage", "cerrado", "visita"),
-        ("admissions.stage", "cerrado", "examen"),
+        ("admissions.stage", "cerrado", "becas"),
         ("admissions.stage", "cerrado", "documentacion"),
+        ("admissions.stage", "cerrado", "examen"),
+        ("admissions.stage", "cerrado", "inscripcion"),
         ("admissions.registration", "reviewing", "submitted"),
         ("admissions.registration", "approved", "reviewing"),
         ("admissions.registration", "rejected", "reviewing"),
@@ -146,8 +173,10 @@ STATE_LABELS: dict[str, dict[str, str]] = {
     "admissions.stage": {
         "informes": "Informes",
         "visita": "Visita guiada",
+        "becas": "Becas y descuentos",
+        "documentacion": "Ficha de inscripción y documentación",
         "examen": "Examen",
-        "documentacion": "Documentación y acuerdos",
+        "inscripcion": "Inscripción",
         "inscrito": "Inscrito",
         "cerrado": "Cerrado",
     },

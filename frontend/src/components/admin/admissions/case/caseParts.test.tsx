@@ -8,13 +8,20 @@ import { fromLocalInput, money, phoneDigits, toLocalInput, waitingText } from '@
 
 describe('stepStates', () => {
   it('marks the steps before the stage done and the stage current', () => {
-    expect(stepStates('examen')).toEqual({ informes: 'done', visita: 'done', examen: 'current', documentacion: 'pending', inscrito: 'pending' });
+    expect(stepStates('examen')).toEqual({
+      informes: 'done', visita: 'done', becas: 'done', documentacion: 'done', examen: 'current', inscripcion: 'pending',
+    });
+    expect(stepStates('becas')).toEqual({
+      informes: 'done', visita: 'done', becas: 'current', documentacion: 'pending', examen: 'pending', inscripcion: 'pending',
+    });
   });
   it('an enrolled case has every step done', () => {
-    expect(Object.values(stepStates('inscrito'))).toEqual(['done', 'done', 'done', 'done', 'done']);
+    expect(Object.values(stepStates('inscrito'))).toEqual(['done', 'done', 'done', 'done', 'done', 'done']);
   });
   it('a closed case marks where it closed', () => {
-    expect(stepStates('cerrado', 'visita')).toEqual({ informes: 'done', visita: 'closed', examen: 'pending', documentacion: 'pending', inscrito: 'pending' });
+    expect(stepStates('cerrado', 'visita')).toEqual({
+      informes: 'done', visita: 'closed', becas: 'pending', documentacion: 'pending', examen: 'pending', inscripcion: 'pending',
+    });
   });
 });
 
@@ -24,7 +31,7 @@ describe('StageBar', () => {
     render(<StageBar stage="visita" onJump={onJump} />);
     expect(screen.getByRole('button', { name: '1. Informes: completada' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '2. Visita guiada: etapa actual' })).toHaveAttribute('aria-current', 'step');
-    await userEvent.click(screen.getByRole('button', { name: '4. Documentación y acuerdos: pendiente' }));
+    await userEvent.click(screen.getByRole('button', { name: '4. Ficha de inscripción y documentación: pendiente' }));
     expect(onJump).toHaveBeenCalledWith('documentacion');
   });
 });

@@ -93,7 +93,7 @@ function validate(f: FormState): FieldErrorMap {
 }
 
 /**
- * Becas y descuentos agreed in «Documentación y acuerdos» (record only: the
+ * Becas y descuentos agreed in step 3 «Becas y descuentos» (record only: the
  * platform charges nothing). Each one reads as one line («Beca 20% en
  * colegiatura · agosto a junio 2028») with who authorized it; editing keeps
  * the history and «Anular» voids it instead of deleting.
@@ -102,7 +102,7 @@ export function DiscountEditor({ detail, readOnly }: { detail: CaseDetail; readO
   const [editing, setEditing] = useState<CaseDiscount | 'new' | null>(null);
   const [voiding, setVoiding] = useState<CaseDiscount | null>(null);
   const formGuard = useDirtyCloseGuard(() => setEditing(null));
-  const discounts = detail.documentacion.discounts;
+  const discounts = detail.becas.discounts;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">

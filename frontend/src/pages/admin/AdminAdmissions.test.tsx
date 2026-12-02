@@ -55,7 +55,7 @@ const CASE_CLOSED = {
   ...CASE, id: 8, child_name: 'Beto Ruiz', stage: 'cerrado', stage_label: 'Cerrado',
   closed_outcome: 'no_aceptado', closed_outcome_label: 'No aceptado', next_action: null, days_waiting: 0,
 };
-const COUNTS = { informes: 4, visita: 3, examen: 2, documentacion: 1, inscrito: 12, cerrado: 5 };
+const COUNTS = { informes: 4, visita: 3, becas: 0, documentacion: 1, examen: 2, inscripcion: 0, inscrito: 12, cerrado: 5 };
 
 const REG = {
   id: 3,
@@ -114,7 +114,7 @@ describe('AdminAdmissions · Expedientes', () => {
     });
     const tabs = screen.getByRole('tablist', { name: 'Filtrar por etapa' });
     expect(within(tabs).getAllByRole('tab').map((t) => t.textContent)).toEqual([
-      'Todos27', 'Informes4', 'Visita3', 'Examen2', 'Documentación1', 'Inscritos12', 'Cerrados5',
+      'Todos27', 'Informes4', 'Visita3', 'Becas0', 'Ficha y documentos1', 'Examen2', 'Inscripción0', 'Inscritos12', 'Cerrados5',
     ]);
     expect(within(tabs).getByRole('tab', { name: /Examen/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: 'Expedientes' })).toHaveAttribute('aria-selected', 'true');

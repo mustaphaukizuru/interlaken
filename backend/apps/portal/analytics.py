@@ -191,6 +191,9 @@ def build_payload(days=30):
     )
     enrolled = (Q(status=PreRegistration.Status.ENROLLED)
                 | Q(stage=PreRegistration.Stage.INSCRITO))
+    # The school's order (2026-12): visit → becas → ficha → exam → inscripción,
+    # so an accepted exam counts after a sent ficha (subset kept).
+    accepted = (Q(exam_result=PreRegistration.ExamResult.ACEPTADO) & Q(_submitted=True)) | enrolled
     submitted = Q(_submitted=True) | enrolled
     attended = Q(_attended=True) | submitted
     visited = Q(_booked=True) | attended
@@ -199,14 +202,16 @@ def build_payload(days=30):
     steps = cohort.aggregate(
         pre=Count('id'), contacted=Count('id', filter=contacted),
         visited=Count('id', filter=visited), attended=Count('id', filter=attended),
-        submitted=Count('id', filter=submitted), enrolled=Count('id', filter=enrolled),
+        submitted=Count('id', filter=submitted), accepted=Count('id', filter=accepted),
+        enrolled=Count('id', filter=enrolled),
     )
     funnel = [
         {'step': 'pre_registro', 'label': 'Pre-registros', 'count': steps['pre']},
         {'step': 'contactado', 'label': 'Contactados', 'count': steps['contacted']},
         {'step': 'visita', 'label': 'Visitas agendadas', 'count': steps['visited']},
         {'step': 'asistio', 'label': 'Asistieron', 'count': steps['attended']},
-        {'step': 'inscripcion', 'label': 'Inscripciones enviadas', 'count': steps['submitted']},
+        {'step': 'inscripcion', 'label': 'Fichas de inscripción enviadas', 'count': steps['submitted']},
+        {'step': 'examen', 'label': 'Exámenes aceptados', 'count': steps['accepted']},
         {'step': 'inscrito', 'label': 'Inscritos', 'count': steps['enrolled']},
     ]
     # ── Cafetería adoption: active students with a wallet, used in period, online top-ups ──

@@ -8,7 +8,7 @@ import { api } from '@/services/api';
 
 vi.mock('@/services/api', () => ({ api: { get: vi.fn() } }));
 
-const COUNTS = { informes: 2, visita: 1, examen: 0, documentacion: 1, inscrito: 40, cerrado: 3 };
+const COUNTS = { informes: 2, visita: 1, becas: 1, documentacion: 1, examen: 0, inscripcion: 2, inscrito: 40, cerrado: 3 };
 
 const row = (over: Record<string, unknown>) => ({
   id: 1, child_name: 'Lucía Prueba', parent_name: 'Marta Ejemplo', parent_phone: '5512345678', parent_email: '',
@@ -44,19 +44,20 @@ describe('AdminPipeline (stages board)', () => {
     expect(columnParams('cerrado')).toEqual({ stage: 'cerrado', page_size: 12, ordering: '-stage_changed_at' });
   });
 
-  it('renders the five stages plus Cerrados with counts, next action and days waiting', async () => {
+  it('renders the six steps plus Inscritos and Cerrados with counts, next action and days waiting', async () => {
     renderWithProviders(<AdminPipeline />, { route: '/admin/admisiones/pipeline' });
     expect(await screen.findByText('Lucía Prueba')).toBeInTheDocument();
     const columns = screen.getAllByRole('listitem').filter((el) => el.tagName === 'SECTION');
     expect(columns.map((c) => within(c).getByRole('heading').textContent)).toEqual([
-      'Informes2', 'Visita guiada1', 'Examen0', 'Documentación y acuerdos1', 'Inscrito40', 'Cerrados3',
+      'Informes2', 'Visita guiada1', 'Becas y descuentos1', 'Ficha de inscripción y documentación1', 'Examen0', 'Inscripción2',
+      'Inscrito40', 'Cerrados3',
     ]);
     const informes = columns[0];
     expect(within(informes).getByText('Enviar cuotas')).toBeInTheDocument();
     expect(within(informes).getByText('9 días')).toBeInTheDocument();
-    expect(within(columns[5]).getByText('No le interesa')).toBeInTheDocument();
+    expect(within(columns[7]).getByText('No le interesa')).toBeInTheDocument();
     // More cases than cards: the column links to the filtered list.
-    expect(within(columns[4]).getByRole('link', { name: /Ver los 40/ })).toHaveAttribute('href', '/admin/admisiones?etapa=inscrito');
+    expect(within(columns[6]).getByRole('link', { name: /Ver los 40/ })).toHaveAttribute('href', '/admin/admisiones?etapa=inscrito');
     expect(get).toHaveBeenCalledWith('/admissions/admin/cases/', { params: { stage: 'informes', page_size: 30, ordering: 'stage_changed_at' } });
   });
 

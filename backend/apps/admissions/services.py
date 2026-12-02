@@ -95,15 +95,13 @@ def invite_preregistration(
     context: str = "",
     audit=True,
     email=True,
-    override=False,
-    override_reason="",
 ) -> dict:
     """Create or refresh the DRAFT registration for ``pre`` and email the invite.
 
     The ficha de inscripción is private: the link goes out only once the
-    exam result is «Aceptado» (``process.check_ficha_link``: a ``CaseConflict``
-    otherwise, code ``not_admitted``), unless an administrator overrides it
-    with a written reason (``override`` + ``override_reason``, audited).
+    family decided to enrol (visit result «Asistió y llena ficha de
+    inscripción», or the case in steps 3 to 6; ``process.check_ficha_link``:
+    a ``CaseConflict`` otherwise, code ``not_ready``). No exam result needed.
     Every caller (Expediente, legacy invite endpoint, bulk) comes through here.
 
     Idempotent: re-inviting refreshes the token on the existing draft. The
@@ -117,9 +115,7 @@ def invite_preregistration(
     """
     from .process import check_ficha_link
 
-    overridden = check_ficha_link(
-        pre, actor=actor, override=override, override_reason=override_reason
-    )
+    check_ficha_link(pre)
     sent = sent_registration(pre)
     if sent is not None:
         raise AlreadyApplied(
@@ -165,9 +161,6 @@ def invite_preregistration(
     to = pre.parent_email or reg.parent1_email
 
     changes = {"invite": reg.id}
-    if overridden:
-        changes["override"] = True
-        changes["override_reason"] = overridden
     if pre.status == PreRegistration.Status.PENDING:
         stage = pre.stage
         pre.status = PreRegistration.Status.CONTACTED
@@ -185,7 +178,6 @@ def invite_preregistration(
         "raw": raw,
         "url": url,
         "changes": changes,
-        "override_reason": overridden,
     }
 
 

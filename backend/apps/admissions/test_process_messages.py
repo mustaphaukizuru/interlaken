@@ -17,7 +17,7 @@ from apps.admissions.process_fixtures import (
     future,
     make_lead,
     make_registration,
-    staff_client,
+    will_enrol,
 )
 from apps.content.models import SiteSettings
 from apps.core.models import AuditLog
@@ -81,8 +81,8 @@ def test_templates_endpoint(admin_client):
     assert {"{liga}", "{vence}"} <= set(got["placeholders"]["exam_result_accepted"])
     assert "{liga}" in got["defaults"]["exam_result_accepted"]
     assert "{vence}" in got["defaults"]["exam_result_accepted"]
-    assert "Enviar resultado y ficha" in got["hints"]["exam_result_accepted"]
-    assert "Aceptado" in got["hints"]["ficha_link"]
+    assert "Enviar resultado" in got["hints"]["exam_result_accepted"]
+    assert "decide inscribirse" in got["hints"]["ficha_link"]
     bad = admin_client.patch(url, {"costs": "Hola {nombre}", "inventada": "x"}, format="json")
     assert bad.status_code == 400 and set(bad.data) == {"costs", "inventada"}
     ok = admin_client.patch(
@@ -221,28 +221,23 @@ def test_expired_visit_token_is_ignored(monkeypatch):
     [
         (Stage.INFORMES, {}),
         (Stage.VISITA, {}),
-        (Stage.EXAMEN, {}),
-        # «Examen agendado» used to be enough: not any more.
-        (Stage.EXAMEN, {"exam_at": future(3)}),
-        # Moved to «Documentación» by hand, without the result «Aceptado».
-        (Stage.DOCUMENTACION, {"exam_at": future(-2)}),
+        # «Asistió, queda pendiente»: the family has not decided yet.
+        (Stage.VISITA, {"visit_outcome": "pendiente"}),
     ],
 )
-def test_ficha_link_is_refused_until_the_exam_is_accepted(admin_client, stage, extra):
+def test_ficha_link_is_refused_until_the_family_decides_to_enrol(admin_client, stage, extra):
     lead = at_stage(make_lead(), stage, **extra)
     r = admin_client.post(action(lead, "send-ficha-link"), {}, format="json")
-    assert r.status_code == 409 and r.data["code"] == "not_admitted"
-    assert r.data["overridable"] is True
-    assert r.data["detail"] == (
-        "La ficha de inscripción se envía cuando el examen está registrado como Aceptado."
-    )
+    assert r.status_code == 409 and r.data["code"] == "not_ready"
+    assert "overridable" not in r.data
+    assert r.data["detail"] == process.MSG_FICHA_NOT_YET
     assert not Registration.objects.filter(pre_registration=lead).exists()
     lead.refresh_from_db()
     assert lead.ficha_link_sent_at is None
 
 
-def test_ficha_link_once_accepted_reuses_the_invite(admin_client):
-    lead = admitted(make_lead())
+def test_ficha_link_after_llena_ficha_reuses_the_invite(admin_client):
+    lead = will_enrol(make_lead())
     assert process.ficha_link_gate(lead)["allowed"] is True
     r = admin_client.post(action(lead, "send-ficha-link"), {}, format="json")
     assert r.status_code == 200, r.data
@@ -254,7 +249,7 @@ def test_ficha_link_once_accepted_reuses_the_invite(admin_client):
     assert r.data["sent"] is True and r.data["link"] in r.data["whatsapp_text"]
     assert len(mail.outbox) == 1 and r.data["link"] in mail.outbox[0].body
     lead.refresh_from_db()
-    assert lead.ficha_link_sent_at and lead.stage == "documentacion"
+    assert lead.ficha_link_sent_at and lead.stage == "becas"
     # Sending again refreshes the same draft's token (no second ficha).
     again = admin_client.post(
         action(lead, "send-ficha-link"), {"channel": "whatsapp"}, format="json"
@@ -265,59 +260,14 @@ def test_ficha_link_once_accepted_reuses_the_invite(admin_client):
     assert len(mail.outbox) == 1  # WhatsApp only: no email
 
 
-def test_ficha_link_override_needs_an_admin_and_a_reason(admin_client):
-    lead = at_stage(make_lead(), Stage.EXAMEN, exam_at=future(3))
-    secretaria = staff_client("admisiones")
-    denied = secretaria.post(
-        action(lead, "send-ficha-link"),
-        {"override": True, "override_reason": "La dirección lo autorizó."},
-        format="json",
-    )
-    assert denied.status_code == 409 and denied.data["code"] == "admin_only"
-    # No reason, no override (the admin is told what is missing).
-    for body in ({"override": True}, {"override": True, "override_reason": "   "}):
-        missing = admin_client.post(action(lead, "send-ficha-link"), body, format="json")
-        assert missing.status_code == 400 and "override_reason" in missing.data
-    assert not Registration.objects.filter(pre_registration=lead).exists()
-    ok = admin_client.post(
-        action(lead, "send-ficha-link"),
-        {"override": True, "override_reason": "  Hermano ya inscrito;  examen el lunes. "},
-        format="json",
-    )
-    assert ok.status_code == 200 and ok.data["override"] is True
-    row = AuditLog.objects.filter(
-        object_type="admissions.preregistration", object_id=str(lead.pk), changes__sent="ficha_link"
-    ).latest("pk")
-    assert row.changes["override"] is True
-    assert row.changes["override_reason"] == "Hermano ya inscrito; examen el lunes."
-    invite = AuditLog.objects.filter(
-        object_type="admissions.preregistration", object_id=str(lead.pk), changes__has_key="invite"
-    ).latest("pk")
-    assert invite.changes["override_reason"] == "Hermano ya inscrito; examen el lunes."
-
-
-def test_override_is_not_needed_nor_used_once_accepted(admin_client):
-    lead = admitted(make_lead())
-    r = admin_client.post(
-        action(lead, "send-ficha-link"),
-        {"override": True, "override_reason": "Por si acaso."},
-        format="json",
-    )
-    assert r.status_code == 200 and r.data["override"] is False
-
-
 @pytest.mark.parametrize(
     "stage,code",
     [(Stage.CERRADO, "closed"), (Stage.INSCRITO, "enrolled")],
 )
 def test_closed_or_enrolled_cases_never_get_a_ficha_link(admin_client, stage, code):
     lead = at_stage(make_lead(), stage, exam_result="aceptado", exam_at=future(-3))
-    r = admin_client.post(
-        action(lead, "send-ficha-link"),
-        {"override": True, "override_reason": "Prueba."},
-        format="json",
-    )
-    assert r.status_code == 409 and r.data["code"] == code and r.data["overridable"] is False
+    r = admin_client.post(action(lead, "send-ficha-link"), {}, format="json")
+    assert r.status_code == 409 and r.data["code"] == code
 
 
 def test_ficha_link_refused_once_the_ficha_was_sent(admin_client):
@@ -328,12 +278,12 @@ def test_ficha_link_refused_once_the_ficha_was_sent(admin_client):
 
 
 def test_case_detail_explains_the_gate(admin_client):
-    lead = at_stage(make_lead(), Stage.EXAMEN, exam_at=future(3))
+    lead = at_stage(make_lead(), Stage.VISITA)
     gate = admin_client.get(reverse("case-detail", args=[lead.pk])).data["ficha_link"]
-    assert gate["allowed"] is False and gate["code"] == "not_admitted"
+    assert gate["allowed"] is False and gate["code"] == "not_ready"
     assert gate["reason"].startswith("La ficha de inscripción se envía cuando")
-    assert gate["can_override"] is True  # the admin_client is an administrator
-    lead = admitted(lead)
+    assert "can_override" not in gate and "overridable" not in gate
+    lead = will_enrol(lead)
     gate = admin_client.get(reverse("case-detail", args=[lead.pk])).data["ficha_link"]
     assert gate["allowed"] is True and gate["reason"] == ""
 
@@ -406,10 +356,10 @@ def test_next_step_after_accepted_is_result_and_ficha(admin_client):
         reverse("case-stage", args=[lead.pk, "examen"]), {"result": "aceptado"}, format="json"
     )
     lead.refresh_from_db()
-    assert lead.stage == "documentacion"
+    assert lead.stage == "inscripcion"
     assert process.next_action(lead) == {
         "code": "send_exam_result",
-        "label": "Enviar resultado y ficha",
+        "label": "Enviar resultado del examen",
     }
     # Sent by WhatsApp: no email, both stamps.
     r = admin_client.post(action(lead, "send-exam-result"), {"channel": "whatsapp"}, format="json")

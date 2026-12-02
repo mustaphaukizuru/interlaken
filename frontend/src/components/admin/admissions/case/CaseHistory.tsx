@@ -25,6 +25,7 @@ const FIELD: Record<string, string> = {
   documents_waived: 'Documentos dispensados',
   documents_waived_reason: 'Motivo de la dispensa',
   agreements_note: 'Acuerdos',
+  becas_outcome: 'Becas y descuentos',
   child_first_name: 'Nombre del alumno',
   child_last_name: 'Apellidos del alumno',
   parent_name: 'Tutor',
@@ -71,7 +72,15 @@ const SENT: Record<string, string> = {
 const VALUE: Record<string, Record<string, string>> = {
   closed_outcome: CLOSED_OUTCOME_LABEL,
   informes_outcome: { continua_visita: 'Continúa a visita guiada', no_interesa: 'No le interesa' },
-  visit_outcome: { agenda_examen: 'Asistió y agenda examen', no_interesa: 'Asistió, no le interesa', no_asistio: 'No asistió' },
+  visit_outcome: {
+    llena_ficha: 'Asistió y llena ficha de inscripción',
+    pendiente: 'Asistió, queda pendiente',
+    no_interesa: 'Asistió, no le interesa',
+    no_asistio: 'No asistió',
+    // Before 2026-12 (old history rows): migrated to «llena_ficha».
+    agenda_examen: 'Asistió y agenda examen',
+  },
+  becas_outcome: { con_beca: 'Con becas o acuerdos', sin_beca: 'Sin beca' },
   exam_result: { aceptado: 'Aceptado', no_aceptado: 'No aceptado' },
   kind: { inscripcion: 'Descuento en inscripción', beca_colegiatura: 'Beca en colegiatura', descuento_colegiatura: 'Descuento en colegiatura' },
   duration: { '3_meses': '3 meses', '6_meses': '6 meses', ciclo: '1 ciclo', permanente: 'Permanente', personalizado: 'Meses a la medida' },

@@ -216,11 +216,21 @@ class DocumentacionSerializer(serializers.Serializer):
     agreements_note = serializers.CharField(required=False, allow_blank=True)
 
 
+class BecasSerializer(serializers.Serializer):
+    agreements_note = serializers.CharField(required=False, allow_blank=True)
+    # «Continuar» (con_beca) or «Sin beca: continuar» (sin_beca): on to step 4.
+    outcome = serializers.ChoiceField(
+        choices=[c for c in PreRegistration.BecasOutcome.choices if c[0]],
+        required=False,
+    )
+
+
 STAGE_SERIALIZERS = {
     "informes": InformesSerializer,
     "visita": VisitaSerializer,
-    "examen": ExamenSerializer,
+    "becas": BecasSerializer,
     "documentacion": DocumentacionSerializer,
+    "examen": ExamenSerializer,
 }
 
 
@@ -268,16 +278,6 @@ class ActionSerializer(serializers.Serializer):
         allow_null=True,
         default=None,
     )
-    override = serializers.BooleanField(required=False, default=False)
-    # «Enviar ficha de inscripción» before «Aceptado» (administrators only): why.
-    override_reason = serializers.CharField(
-        max_length=500, required=False, allow_blank=True, default=""
-    )
-
-    def validate(self, attrs):
-        if attrs.get("override") and not clean_text(attrs.get("override_reason")):
-            raise serializers.ValidationError({"override_reason": [process.MSG_OVERRIDE_REASON]})
-        return attrs
 
 
 # ── discounts and payments ────────────────────────────────────────────────
@@ -557,7 +557,6 @@ def case_detail(lead, *, user=None) -> dict:
     bookings = sorted(lead.bookings.all(), key=lambda b: (b.created_at, b.pk), reverse=True)
     discounts = list(lead.discounts.all())
     payments = list(lead.enrollment_payments.all())
-    gate = process.ficha_link_gate(lead)
     return {
         **case_row(lead),
         "lead": {
@@ -606,14 +605,19 @@ def case_detail(lead, *, user=None) -> dict:
             "date_sent_at": lead.exam_date_sent_at,
             "result_sent_at": lead.exam_result_sent_at,
         },
-        "documentacion": {
-            "documents_waived": lead.documents_waived,
-            "documents_waived_reason": lead.documents_waived_reason,
-            "documents_waived_at": lead.documents_waived_at,
+        "becas": {
+            "outcome": lead.becas_outcome,
+            "outcome_label": _label(PreRegistration.BecasOutcome, lead.becas_outcome),
+            "outcome_at": lead.becas_outcome_at,
             "agreements_note": lead.agreements_note,
             "discounts": DiscountSerializer(
                 [d for d in discounts if d.voided_at is None], many=True
             ).data,
+        },
+        "documentacion": {
+            "documents_waived": lead.documents_waived,
+            "documents_waived_reason": lead.documents_waived_reason,
+            "documents_waived_at": lead.documents_waived_at,
         },
         "inscrito": {
             "enrolled_at": lead.enrolled_at,
@@ -624,9 +628,8 @@ def case_detail(lead, *, user=None) -> dict:
         },
         "ficha": ficha_summary(lead, reg),
         "ficha_link": {
-            **gate,
+            **process.ficha_link_gate(lead),
             "sent_at": lead.ficha_link_sent_at,
-            "can_override": gate["overridable"] and process.is_admin_role(user),
         },
         "history": case_history(lead, regs, bookings, discounts, payments),
     }

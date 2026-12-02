@@ -1,8 +1,9 @@
 /**
  * caseStages.ts — the admission process of Colegio Interlaken (Proceso.xlsx)
- * as the console shows it: 1 Informes → 2 Visita guiada → 3 Examen →
- * 4 Documentación y acuerdos → 5 Inscrito, plus «Cerrado» (No le interesa,
- * No asistió, No aceptado). One palette and one icon per stage, used by the
+ * as the console shows it (reordered with the school, 2026-12): 1 Informes →
+ * 2 Visita guiada → 3 Becas y descuentos → 4 Ficha de inscripción y
+ * documentación → 5 Examen → 6 Inscripción, then «Inscrito» (enrolled), plus
+ * «Cerrado» (No le interesa, No asistió, No aceptado). One palette and one icon per stage, used by the
  * Expedientes list, the board, the StageBar and every chip, so a stage reads
  * the same everywhere. Colour is never the only signal: each chip carries its
  * icon and its words.
@@ -14,22 +15,26 @@
  * server is the authority on moves.
  */
 import {
-  Ban, FolderOpenDot, GraduationCap, MapPin, MessageSquareText, PencilLine, type LucideIcon,
+  BadgePercent, Ban, ClipboardCheck, FileSignature, GraduationCap, MapPin, MessageSquareText, PencilLine,
+  type LucideIcon,
 } from 'lucide-react';
 
-export type StageKey = 'informes' | 'visita' | 'examen' | 'documentacion' | 'inscrito' | 'cerrado';
-export type OpenStage = 'informes' | 'visita' | 'examen' | 'documentacion';
+export type StageKey =
+  | 'informes' | 'visita' | 'becas' | 'documentacion' | 'examen' | 'inscripcion' | 'inscrito' | 'cerrado';
+export type OpenStage = 'informes' | 'visita' | 'becas' | 'documentacion' | 'examen' | 'inscripcion';
+/** The six numbered steps (cards and StageBar); «inscrito» is step 6 done. */
+export type StepKey = OpenStage;
 
-/** The five steps of the process, in order (cerrado is an outcome, not a step). */
-export const PROCESS_STAGES: Exclude<StageKey, 'cerrado'>[] = ['informes', 'visita', 'examen', 'documentacion', 'inscrito'];
-export const OPEN_STAGES: OpenStage[] = ['informes', 'visita', 'examen', 'documentacion'];
-export const ALL_STAGES: StageKey[] = [...PROCESS_STAGES, 'cerrado'];
+/** The six steps of the process, in order (inscrito and cerrado are results, not steps). */
+export const PROCESS_STAGES: StepKey[] = ['informes', 'visita', 'becas', 'documentacion', 'examen', 'inscripcion'];
+export const OPEN_STAGES: OpenStage[] = [...PROCESS_STAGES];
+export const ALL_STAGES: StageKey[] = [...PROCESS_STAGES, 'inscrito', 'cerrado'];
 
 export interface StageMeta {
   label: string;
   /** Short word for chips and tabs on narrow screens. */
   short: string;
-  /** 1-5 for the process steps; null for «Cerrado». */
+  /** 1-6 for the process steps («Inscrito» is step 6 done); null for «Cerrado». */
   step: number | null;
   icon: LucideIcon;
   /** Tinted pill: background, text and ring (brand tokens only). */
@@ -49,16 +54,24 @@ export const STAGE_META: Record<StageKey, StageMeta> = {
     label: 'Visita guiada', short: 'Visita', step: 2, icon: MapPin,
     chip: 'bg-amber/10 text-amber ring-amber/30', dot: 'bg-amber', text: 'text-amber',
   },
-  examen: {
-    label: 'Examen', short: 'Examen', step: 3, icon: PencilLine,
-    chip: 'bg-pink-light text-pink-dark ring-pink/25', dot: 'bg-pink', text: 'text-pink-dark',
+  becas: {
+    label: 'Becas y descuentos', short: 'Becas', step: 3, icon: BadgePercent,
+    chip: 'bg-brand-100 text-brand-500 ring-brand-300/40', dot: 'bg-brand-400', text: 'text-brand-500',
   },
   documentacion: {
-    label: 'Documentación y acuerdos', short: 'Documentación', step: 4, icon: FolderOpenDot,
+    label: 'Ficha de inscripción y documentación', short: 'Ficha y documentos', step: 4, icon: FileSignature,
     chip: 'bg-brand-50 text-brand-700 ring-brand-600/20', dot: 'bg-purple', text: 'text-purple',
   },
+  examen: {
+    label: 'Examen', short: 'Examen', step: 5, icon: PencilLine,
+    chip: 'bg-pink-light text-pink-dark ring-pink/25', dot: 'bg-pink', text: 'text-pink-dark',
+  },
+  inscripcion: {
+    label: 'Inscripción', short: 'Inscripción', step: 6, icon: ClipboardCheck,
+    chip: 'bg-green-50 text-green-700 ring-green-600/20', dot: 'bg-green-400', text: 'text-green-700',
+  },
   inscrito: {
-    label: 'Inscrito', short: 'Inscrito', step: 5, icon: GraduationCap,
+    label: 'Inscrito', short: 'Inscrito', step: 6, icon: GraduationCap,
     chip: 'bg-green-50 text-green-700 ring-green-600/20', dot: 'bg-green-strong', text: 'text-green-700',
   },
   cerrado: {
@@ -69,8 +82,9 @@ export const STAGE_META: Record<StageKey, StageMeta> = {
 
 export const stageMeta = (stage: string): StageMeta => STAGE_META[stage as StageKey] ?? STAGE_META.informes;
 
-/** Index of a stage in the process (cerrado: -1). */
-export const stageIndex = (stage: string) => PROCESS_STAGES.indexOf(stage as Exclude<StageKey, 'cerrado'>);
+/** Index of a stage in the process (inscrito: after the last step; cerrado: -1). */
+export const stageIndex = (stage: string) =>
+  stage === 'inscrito' ? PROCESS_STAGES.length : PROCESS_STAGES.indexOf(stage as StepKey);
 
 /** Outcomes a person may pick when closing a case (no_procedio is legacy only). */
 export const CLOSE_OUTCOMES: { value: string; label: string }[] = [
@@ -90,8 +104,10 @@ export const CLOSED_OUTCOME_LABEL: Record<string, string> = {
 export const STAGE_TABS: { value: StageKey; label: string }[] = [
   { value: 'informes', label: 'Informes' },
   { value: 'visita', label: 'Visita' },
+  { value: 'becas', label: 'Becas' },
+  { value: 'documentacion', label: 'Ficha y documentos' },
   { value: 'examen', label: 'Examen' },
-  { value: 'documentacion', label: 'Documentación' },
+  { value: 'inscripcion', label: 'Inscripción' },
   { value: 'inscrito', label: 'Inscritos' },
   { value: 'cerrado', label: 'Cerrados' },
 ];
