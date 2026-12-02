@@ -102,12 +102,13 @@ describe('MulticobrosUploadDialog («Subir reporte de MultiCobros»)', () => {
 
     const file = await chooseAndReview(u);
     expect(upload).toHaveBeenCalledWith(file, { dryRun: true });
-    expect(await screen.findByRole('heading', { name: 'Revise antes de verificar' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Revise antes de confirmar' })).toBeInTheDocument();
     expect(screen.getByText(/4 operaciones del 18 nov 2026/)).toBeInTheDocument();
     // The action cards first; a problem is said in words, not colour alone.
     const cards = within(screen.getByRole('group', { name: 'Filtrar por resultado' })).getAllByRole('button');
     expect(cards.map((c) => c.textContent)).toEqual([
-      '2Se verificarán', '1Requieren conciliación', '1Diferencias', '1Banorte no muestra', '0Ya verificadas', '0Otros',
+      '2Se verificarán', '1Aprobadas sin acreditar', '0Intentos sin cargo', '1Diferencias', '1Banorte no muestra',
+      '0Ya verificadas', '0Otros',
     ]);
     expect(screen.getByRole('alert')).toHaveTextContent('2 pagos no coinciden con MultiCobros.');
     expect(screen.getAllByText(/El monto no coincide: MultiCobros \$200.00, plataforma \$250.00/).length).toBeGreaterThan(0);
@@ -194,7 +195,7 @@ describe('MulticobrosUploadDialog («Subir reporte de MultiCobros»)', () => {
     await u.click(await screen.findByRole('button', { name: /Atrás/ }));
     expect(screen.getByText('MovimientosPayworks_export_7.xlsx')).toBeInTheDocument();
     await u.click(screen.getByRole('button', { name: 'Continuar' }));
-    expect(await screen.findByRole('heading', { name: 'Revise antes de verificar' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Revise antes de confirmar' })).toBeInTheDocument();
     expect(upload).toHaveBeenCalledTimes(1);
   });
 
@@ -263,7 +264,7 @@ describe('MulticobrosUploadDialog («Subir reporte de MultiCobros»)', () => {
     const gating = async () => (await axe(container)).violations.filter((v) => ['serious', 'critical'].includes(v.impact ?? ''));
     expect(await gating()).toEqual([]);
     await chooseAndReview(u);
-    await screen.findByRole('heading', { name: 'Revise antes de verificar' });
+    await screen.findByRole('heading', { name: 'Revise antes de confirmar' });
     expect(await gating()).toEqual([]);
     await u.click(screen.getByRole('button', { name: /Verificar 2 pagos/ }));
     await screen.findByRole('heading', { name: /pagos verificados/ });
@@ -284,5 +285,94 @@ describe('MulticobrosUploadDialog («Subir reporte de MultiCobros»)', () => {
     expect(within(eva).getByText('Diferencia')).toBeInTheDocument();
     expect(within(eva).getByText(/El monto no coincide/)).toBeInTheDocument();
     expect(within(cards).getByRole('button', { name: 'Conciliar con MultiCobros el pago de Iván Mora' })).toBeInTheDocument();
+  });
+
+  describe('owner points D4: the upload credits and closes the unanswered attempts', () => {
+    const settles = row('por_conciliar', {
+      line: 5, control_number: 'IK44TST000004', pago_id: 44, student_name: 'Iván Mora', amount: '180.00', auto: true,
+      message: 'MultiCobros la muestra aprobada, pero en la plataforma no se acreditó: expiró. Al confirmar se acredita al alumno una sola vez, ya verificada.',
+    });
+    const closes = row('no_cobrado', {
+      line: null, control_number: 'IK46TST000006', pago_id: 46, student_name: 'Leo Vela', amount: '90.00', auto: true,
+      message: 'No aparece en MultiCobros, y el reporte llega hasta 2 días hábiles después. Al confirmar se cierra como no cobrado.',
+    });
+    const open = row('intento_abierto', {
+      line: null, control_number: 'IK47TST000007', pago_id: 47, student_name: 'Mia Paz', amount: '60.00',
+      message: 'Sin respuesta de Banorte y no aparece en el reporte. Se cierra sola con un reporte que llegue al 25/11/2026 o después (2 días hábiles).',
+    });
+    const d4Preview: McReport = {
+      ...preview, total_rows: 2,
+      counts: { ...COUNTS, verificar: 1, por_conciliar: 1, no_cobrado: 1, intento_abierto: 1 } as Record<McOutcome, number>,
+      actions: { verificar: 1, acreditar: 1, cerrar: 1 },
+      rows: [row('verificar'), settles, closes, open],
+    };
+    const d4Result: McReport = {
+      ...d4Preview, dry_run: false, verified: 1, applied: 1, waiting: 0, settled: 1, closed: 1,
+      actions: { verificar: 1, acreditar: 0, cerrar: 0 },
+      rows: [
+        { ...row('verificar'), apply_state: 'applied', message: 'Verificada y aplicada (ya estaba en Loyverse, saldo $203.00).' },
+        { ...settles, outcome: 'conciliada', auto: false, apply_state: 'auto_waiting', message: 'Acreditada y verificada: la app la carga sola en Loyverse en unos minutos. No la cargue a mano en el POS.' },
+        { ...closes, auto: false, message: 'Cerrado como no cobrado: no aparece en MultiCobros.' },
+        open,
+      ],
+    };
+
+    it('the preview says what will be credited and closed, without «Conciliar» for those', async () => {
+      upload.mockResolvedValueOnce(ok(d4Preview));
+      const u = userEvent.setup();
+      renderWithProviders(<MulticobrosUploadDialog open onClose={vi.fn()} />);
+      await chooseAndReview(u);
+      await screen.findByRole('heading', { name: 'Revise antes de confirmar' });
+      const table = screen.getByRole('table');
+      const ivan = within(table).getByText('Iván Mora').closest('tr')!;
+      expect(within(ivan).getByText('Se acreditará')).toBeInTheDocument();
+      expect(within(ivan).queryByRole('button', { name: /Conciliar/ })).not.toBeInTheDocument();
+      expect(within(within(table).getByText('Leo Vela').closest('tr')!).getByText('Se cerrará sin cargo')).toBeInTheDocument();
+      expect(within(within(table).getByText('Mia Paz').closest('tr')!).getByText('Sigue abierto')).toBeInTheDocument();
+      // Nothing here asks for a person: no amber or red cards.
+      expect(screen.getByRole('button', { name: /Aprobadas sin acreditar/ }).className).toContain('bg-brand-50');
+      const button = screen.getByRole('button', { name: /Aplicar 3 cambios/ });
+      expect(button).toBeEnabled();
+      expect(button).toHaveAccessibleDescription(
+        'Se verificará 1 pago, se acreditará 1 pago aprobado que no se había recibido y se cerrará 1 intento sin cargo.',
+      );
+    });
+
+    it('an attempt the file cannot settle by itself keeps «Conciliar»', async () => {
+      upload.mockResolvedValueOnce(ok({ ...d4Preview, rows: [{ ...settles, auto: false }], actions: { verificar: 0, acreditar: 0, cerrar: 0 } }));
+      const u = userEvent.setup();
+      renderWithProviders(<MulticobrosUploadDialog open onClose={vi.fn()} />);
+      await chooseAndReview(u);
+      expect(await screen.findByRole('button', { name: 'Conciliar con MultiCobros el pago de Iván Mora' })).toBeInTheDocument();
+      expect(screen.getByText('Requiere conciliación')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Verificar 0 pagos/ })).toBeDisabled();
+    });
+
+    it('closing only, with nothing to verify, is still one click', async () => {
+      upload.mockResolvedValueOnce(ok({ ...d4Preview, rows: [closes], actions: { verificar: 0, acreditar: 0, cerrar: 1 } }));
+      const u = userEvent.setup();
+      renderWithProviders(<MulticobrosUploadDialog open onClose={vi.fn()} />);
+      await chooseAndReview(u);
+      expect(await screen.findByRole('button', { name: /Aplicar 1 cambio$/ })).toBeEnabled();
+    });
+
+    it('the result says how many were closed and credited, also in a toast', async () => {
+      const toast = (await import('react-hot-toast')).default;
+      upload.mockResolvedValueOnce(ok(d4Preview)).mockResolvedValueOnce(ok(d4Result));
+      const u = userEvent.setup();
+      renderWithProviders(<MulticobrosUploadDialog open onClose={vi.fn()} />);
+      await chooseAndReview(u);
+      await u.click(await screen.findByRole('button', { name: /Aplicar 3 cambios/ }));
+      expect(upload).toHaveBeenLastCalledWith(expect.any(File), { dryRun: false });
+      expect(await screen.findByRole('heading', { name: '1 pago verificado en MultiCobros.' })).toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('1 intento cerrado como no cobrado, 1 acreditado.');
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith(
+        'Reporte aplicado: 1 pago verificado; 1 intento cerrado como no cobrado, 1 acreditado.',
+      );
+      expect(screen.getByRole('button', { name: /Acreditados \(no se habían recibido\)/ })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Intentos cerrados sin cargo/ })).toBeInTheDocument();
+      expect(screen.getAllByText('Cerrado sin cargo').length).toBeGreaterThan(0);
+      expect(screen.getByText('Acreditada')).toBeInTheDocument();
+    });
   });
 });

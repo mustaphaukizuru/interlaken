@@ -56,7 +56,7 @@ logger = logging.getLogger(__name__)
 FICHA_BY_SECTIONS = ('Esta ficha de inscripción se guarda por secciones. Actualice la página '
                      'para continuarla.')
 PUBLIC_START_OFF = ('La ficha de inscripción es personal: el colegio envía el enlace a cada familia '
-                    'cuando su hijo/a es admitido, después del examen de valoración. Para empezar, '
+                    'después de su visita guiada. Para empezar, '
                     'agende una visita o escríbanos.')
 
 

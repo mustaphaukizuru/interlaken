@@ -49,8 +49,10 @@ export const PAYMENT_FAILURE: Record<string, { label: string; variant: BadgeVari
     label: 'Error de configuración', variant: 'error', family: 'Error de configuración',
     help: 'El pago en línea tuvo un problema técnico del colegio; no se hizo ningún cargo. Intente más tarde o recargue en efectivo en la caja de cafetería.',
   },
+  // Closed by staff («No aparece en MultiCobros») or by an uploaded MultiCobros
+  // report that covers the attempt plus 2 bank days without it (owner points D4).
   not_found: {
-    label: 'No aparece en MultiCobros', variant: 'neutral', family: 'No completado',
+    label: 'No cobrado (no aparece en MultiCobros)', variant: 'neutral', family: 'No completado',
     help: 'El colegio revisó la operación con el banco y no encontró ningún cargo. Puede intentar de nuevo desde Cafetería.',
   },
 };

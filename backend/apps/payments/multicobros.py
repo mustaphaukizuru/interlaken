@@ -16,6 +16,10 @@ close them here:
 - ``reconcile_not_found``: no such charge in MultiCobros. Closes it for staff
   (stage ``not_found``) but keeps it a *soft* failure, so a genuine approval
   that still arrives is credited.
+- ``reconcile_not_charged``: the same closure, decided by an uploaded
+  MultiCobros report (``multicobros_report``, owner points D4): the report
+  covers the attempt's date plus 2 bank days and does not list it (stage
+  ``not_found``), or lists it declined (stage ``mc_declined``). Still soft.
 
 ``review_reason`` is the shared rule of what needs that check, used by the
 ``banorte_pending_report`` email and the admin deposit log.
@@ -139,6 +143,28 @@ def parse_amount(value) -> Decimal | None:
     return amount if amount.is_finite() else None
 
 
+def settle_problem(checkout: BanorteCheckout, *, referencia, codigo_aut) -> str | None:
+    """Why ``reconcile_approved`` would refuse these report values for this
+    checkout (format or a referencia that belongs to another payment), or
+    ``None``. A read-only preview for the report upload; ``reconcile_approved``
+    re-checks everything under its lock."""
+    referencia = str(referencia or "").strip()
+    codigo_aut = str(codigo_aut or "").strip().upper()
+    if not _REFERENCIA_RE.match(referencia):
+        return "la referencia del reporte no tiene el formato de Payworks."
+    if not _AUTH_RE.match(codigo_aut):
+        return "el reporte no trae un número de autorización válido."
+    clash = (
+        BanorteCheckout.objects.filter(referencia=referencia)
+        .exclude(pk=checkout.pk)
+        .exclude(referencia="")
+        .exists()
+    )
+    if clash:
+        return "esa referencia ya pertenece a otro pago."
+    return None
+
+
 def _locked(payment_id):
     payment = Payment.objects.select_for_update().filter(pk=payment_id).first()
     if payment is None or payment.gateway != Payment.Gateway.BANORTE:
@@ -152,9 +178,12 @@ def _locked(payment_id):
 
 
 def reconcile_approved(
-    payment_id, *, referencia, codigo_aut, amount, note: str = "", actor
+    payment_id, *, referencia, codigo_aut, amount, note: str = "", actor, via: str = ""
 ) -> ReconcileResult:
-    """Settle a payment MultiCobros shows APPROVED (see the module docstring)."""
+    """Settle a payment MultiCobros shows APPROVED (see the module docstring).
+
+    ``via`` names a caller other than the dialog in the audit record (the
+    report upload passes ``multicobros-upload``)."""
     from apps.core.audit import audit_context, record
 
     from .settlement import apply_event, notify_result
@@ -251,20 +280,17 @@ def reconcile_approved(
                     reference=referencia,
                 )
             )
-            record(
-                "update",
-                payment,
-                {
-                    "banorte_reconciled": "approved",
-                    "referencia": referencia,
-                    "codigo_aut": codigo_aut,
-                    "amount": f"{payment.amount:.2f}",
-                    "previous": previous,
-                    "note": note,
-                },
-                actor=actor,
-                context="payments.banorte.reconcile",
-            )
+            changes = {
+                "banorte_reconciled": "approved",
+                "referencia": referencia,
+                "codigo_aut": codigo_aut,
+                "amount": f"{payment.amount:.2f}",
+                "previous": previous,
+                "note": note,
+            }
+            if via:
+                changes["via"] = via
+            record("update", payment, changes, actor=actor, context="payments.banorte.reconcile")
     notify_result(notify_arg)
     payment.refresh_from_db()
     return ReconcileResult(payment, "settled")
@@ -307,15 +333,82 @@ def reconcile_not_found(payment_id, *, note: str, actor) -> ReconcileResult:
                 actor=actor,
                 context="payments.banorte.reconcile",
             )
-    if previous["stage"] == "bank_timeout":
-        # That family was told «el banco no confirmó: no vuelva a pagar, le
-        # avisaremos» (``notify_topup_result``): tell them it was not charged.
-        try:
-            from apps.cafeteria.services import notify_topup_not_charged
+    _tell_bank_timeout_family(previous["stage"], payment)
+    return ReconcileResult(payment, "closed")
 
-            notify_topup_not_charged(payment)
-        except Exception:  # a notice never undoes the reconciliation
-            logger.exception("not-charged notice failed for payment %s", payment.pk)
+
+def _tell_bank_timeout_family(previous_stage: str, payment: Payment) -> None:
+    """That family was told «el banco no confirmó: no vuelva a pagar, le
+    avisaremos» (``notify_topup_result``): tell them it was not charged."""
+    if previous_stage != "bank_timeout":
+        return
+    try:
+        from apps.cafeteria.services import notify_topup_not_charged
+
+        notify_topup_not_charged(payment)
+    except Exception:  # a notice never undoes the reconciliation
+        logger.exception("not-charged notice failed for payment %s", payment.pk)
+
+
+# Stages an uploaded report leaves on an attempt it proves was not charged.
+NOT_CHARGED_STAGES = frozenset({"not_found", "mc_declined"})
+
+
+def reconcile_not_charged(
+    payment_id, *, actor, declined: bool = False, date_from=None, date_to=None, via: str = ""
+) -> ReconcileResult:
+    """Close an unanswered attempt an uploaded MultiCobros report proves was not
+    charged (owner points D4): the report covers its date plus 2 bank days and
+    does not list it, or (``declined``) lists it declined and never approved.
+
+    Only an attempt that still needs the MultiCobros check is closed
+    (``review_reason``, re-read under the lock): anything settled, verified,
+    declined by the bank's own answer or closed by staff meanwhile is refused.
+    Soft like ``reconcile_not_found``: the AES key stays, so a genuine approval
+    that still arrives is credited, and staff can still «Conciliar» it.
+    Nothing moves in any wallet. Audited with the uploader as actor."""
+    from apps.cafeteria.services import fail_online_topup
+    from apps.core.audit import audit_context, record
+
+    period = {
+        "from": date_from.isoformat() if date_from else None,
+        "to": date_to.isoformat() if date_to else None,
+    }
+    stage = "mc_declined" if declined else "not_found"
+    with audit_context(actor=actor, context="payments.banorte.reconcile"):
+        with transaction.atomic():
+            payment, checkout = _locked(payment_id)
+            if payment.failure_stage() in NOT_CHARGED_STAGES:
+                return ReconcileResult(payment, "already_processed")
+            if review_reason(payment, checkout) is None:
+                raise ReconcileError(
+                    "Este pago ya no está pendiente de revisión; no se cierra.",
+                    status=409,
+                    code="not_reconcilable",
+                )
+            previous = {"status": payment.status, "stage": payment.failure_stage()}
+            raw = dict(payment.gateway_raw if isinstance(payment.gateway_raw, dict) else {})
+            raw["multicobros_report"] = {**period, "declined": declined, "via": via}
+            payment.gateway_raw = raw
+            # The AES key stays (see the docstring).
+            payment.mark_failed(
+                (
+                    "No cobrado: MultiCobros la muestra rechazada"
+                    if declined
+                    else "No cobrado: no aparece en MultiCobros"
+                ),
+                stage=stage,
+            )
+            fail_online_topup(payment)
+            changes = {
+                "banorte_reconciled": "mc_declined" if declined else "not_charged",
+                "previous": previous,
+                "report": period,
+            }
+            if via:
+                changes["via"] = via
+            record("update", payment, changes, actor=actor, context="payments.banorte.reconcile")
+    _tell_bank_timeout_family(previous["stage"], payment)
     return ReconcileResult(payment, "closed")
 
 

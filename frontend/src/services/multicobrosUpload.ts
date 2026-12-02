@@ -13,9 +13,15 @@ export type McOutcome =
   | 'ya_verificada'
   | 'diferencia'
   | 'por_conciliar'
+  /** Commit only: a `por_conciliar` row the upload settled (credited once, verified). */
+  | 'conciliada'
   | 'no_aprobada_en_multicobros'
   | 'devolucion'
   | 'rechazada'
+  /** An unanswered attempt the file proves was not charged: the commit closes it. */
+  | 'no_cobrado'
+  /** An unanswered attempt the file does not list yet cannot close (2 bank days). */
+  | 'intento_abierto'
   | 'sin_pago'
   | 'simulacion'
   | 'no_aparece';
@@ -54,6 +60,11 @@ export interface McRow {
   tipo: string;
   resultado: string;
   apply_state: McApplyState;
+  /**
+   * The commit acts on this row by itself: `por_conciliar` it settles,
+   * `no_cobrado` it closes. `false`/absent: a person decides («Conciliar»).
+   */
+  auto?: boolean;
   /** `por_conciliar` only: the report's values for «Conciliar con MultiCobros». */
   prefill: { referencia: string; codigo_aut: string; amount: string } | null;
   reconcile: {
@@ -73,12 +84,27 @@ export interface McReport {
   date_from: string | null;
   date_to: string | null;
   counts: Record<McOutcome, number>;
+  /** What the commit does with this file: verify, credit (settle) and close. */
+  actions?: McActions;
   rows: McRow[];
   /** Commit only. */
   verified?: number;
   applied?: number;
   waiting?: number;
+  /** Commit only: `por_conciliar` rows settled, unanswered attempts closed as not charged. */
+  settled?: number;
+  closed?: number;
 }
+
+export interface McActions {
+  verificar: number;
+  acreditar: number;
+  cerrar: number;
+}
+
+/** The commit's work for this report (older answers carry only `counts`). */
+export const mcActions = (r: McReport): McActions =>
+  r.actions ?? { verificar: r.counts.verificar ?? 0, acreditar: 0, cerrar: 0 };
 
 /** A refusal said as staff need it: what happened and what to do next. */
 export interface McProblem {

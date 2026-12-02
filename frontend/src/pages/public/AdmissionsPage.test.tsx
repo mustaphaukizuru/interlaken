@@ -37,13 +37,13 @@ describe('AdmissionsPage — funnel timeline', () => {
   it('renders the 4 steps with their CTAs and correct hrefs', async () => {
     const { container } = renderWithProviders(<AdmissionsPage />, { route: '/admisiones' });
 
-    // The four step titles: informes, visit, exam, then the inscripción.
+    // The four step titles (owner points 2026-12-01, B1): informes, visit, the ficha, then the exam.
     expect(await screen.findByRole('heading', { name: 'Informes' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Visita guiada' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ficha de inscripción' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Examen de valoración' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Inscripción' })).toBeInTheDocument();
-    // The school sends the ficha after admission: the page says so.
-    expect(screen.getByText(/Si su hijo\/a es admitido, le enviamos por correo o WhatsApp su ficha de inscripción personal/)).toBeInTheDocument();
+    // The school sends the ficha after the visit: the page says so.
+    expect(screen.getByText(/Después de la visita le enviamos por correo o WhatsApp su ficha de inscripción personal/)).toBeInTheDocument();
 
     // Step CTAs point at the funnel destinations.
     const visits = screen.getAllByRole('link', { name: /Agendar visita/i });

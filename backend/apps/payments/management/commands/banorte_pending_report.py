@@ -1,26 +1,27 @@
 """
-banorte_pending_report — the Banorte operations staff must look up in MultiCobros.
+banorte_pending_report: card payments staff must look up in MultiCobros.
 
-Banorte tells us the outcome only through the parent's browser. When that
-answer never arrives (the parent closed the window or lost connection after
-paying), or arrives and is not trustworthy, the card may have been charged
-while the wallet was not credited. This command lists those operations from
-the last ``--hours`` (default 72) and emails the active admins:
+Emails the active admins two lists from the last ``--hours`` (default 72), real
+(PRD) operations only unless ``--include-tests``:
 
-- still pending past the checkout window (no final answer yet);
-- an answer we did not trust (``BanorteCheckout.last_error``);
-- expired without an answer (``stage=expire``);
-- superseded by a newer attempt without an answer (``stage=supersede``);
-- bank timeout (Payworks ``T``: the issuer did not answer).
+1. «Aprobadas por verificar en MultiCobros»: approvals that reached us through
+   the parent's browser and are not matched in MultiCobros yet
+   (``BanorteCheckout.needs_verification``). Nothing loads them into the POS
+   until they are verified.
+2. «Intentos sin respuesta del banco (pueden haberse cobrado)»: attempts whose
+   answer never arrived or was not trusted (``multicobros.review_reason``:
+   pending past the checkout window, expired, superseded, bank timeout).
 
-The rule is ``payments.multicobros.review_reason``, the same one the admin
-deposit log uses. Cancellations inside Banorte's window, authentication errors
-and operations staff already closed with "Conciliar con MultiCobros" are left
-out. Simulated (AUT/DEC/RND) operations are skipped unless ``--include-tests``.
+Declined payments are never listed (the bank answered: no charge), nor what
+staff or an uploaded MultiCobros report already closed. Uploading the report
+in Cafetería → Depósitos settles the approved attempts and closes the ones it
+proves were not charged (owner points 2026-12-01, D4), so they leave this list
+by themselves.
 
-It runs hourly (deploy/crontab.example), so it only emails when an operation
-appears that the last email did not list, plus a daily reminder while any
-stays open. ``--no-email`` only prints.
+It runs hourly (deploy/crontab.example) but stays quiet unless something is
+new: each operation is emailed once, plus at most one reminder after 24 h
+while it is still open; a resolved one never appears again. Nothing pending,
+no email. ``--no-email`` only prints.
 
     python manage.py banorte_pending_report [--hours 72] [--include-tests] [--no-email]
 """
@@ -33,23 +34,63 @@ from django.utils import timezone
 from apps.core.models import OpsStatus
 from apps.core.plurals import count
 from apps.payments import ops_alerts
-from apps.payments.models import BanorteCheckout
+from apps.payments.models import BanorteCheckout, Payment
 from apps.payments.multicobros import review_reason
 
 STATE_KEY = "banorte_pending_report"
-# An unchanged list of open operations is re-sent at most this often.
-REMIND_EVERY = timedelta(hours=24)
+# An operation already emailed is reminded once, this long after.
+REMIND_AFTER = timedelta(hours=24)
+
+VERIFY = "v"  # approved, to verify in MultiCobros
+ATTEMPT = "a"  # unanswered attempt, may have been charged
+
+SECTION_TITLES = {
+    VERIFY: "Aprobadas por verificar en MultiCobros",
+    ATTEMPT: "Intentos sin respuesta del banco (pueden haberse cobrado)",
+}
+SECTION_HELP = {
+    VERIFY: (
+        "El banco las aprobó, pero no se cargan en el POS hasta verificarlas en MultiCobros: "
+        "suba el reporte en Cafetería → Depósitos («Subir reporte de MultiCobros») o use "
+        "«Verificar en MultiCobros» en cada una."
+    ),
+    ATTEMPT: (
+        "Banorte no respondió, así que la tarjeta pudo haberse cobrado. Suba el reporte de "
+        "MultiCobros en Cafetería → Depósitos con al menos los últimos 7 días: los intentos que "
+        "aparecen aprobados se acreditan una sola vez y los que no aparecen se cierran solos como "
+        "no cobrados. Lo que el reporte no resuelva se cierra con «Conciliar con MultiCobros»."
+    ),
+}
+FOOTER = (
+    "Los pagos rechazados por el banco no aparecen en este correo. No use un ajuste manual de "
+    "saldo para estos pagos: si después llega la respuesta del banco, el saldo se acreditaría "
+    "dos veces."
+)
 
 
-def _should_email(ids: list[int], now) -> bool:
+def _key(kind: str, payment_id: int) -> str:
+    return f"{kind}:{payment_id}"
+
+
+def _load_state(now) -> dict:
+    """``{key: {"first": iso, "reminded": bool}}``. The format before 2026-12
+    (``{"reported": [payment ids], "alerted_at": iso}``) only had attempts: they
+    count as already emailed at ``alerted_at``, so the deploy sends nothing again."""
     state = OpsStatus.get(STATE_KEY) or {}
-    if set(ids) - set(state.get("reported") or []):
-        return True
+    items = state.get("items")
+    if isinstance(items, dict):
+        return dict(items)
+    first = state.get("alerted_at") or now.isoformat()
+    return {
+        _key(ATTEMPT, pk): {"first": first, "reminded": False} for pk in state.get("reported") or []
+    }
+
+
+def _first_at(entry: dict, now):
     try:
-        sent = datetime.fromisoformat(state.get("alerted_at") or "")
+        return datetime.fromisoformat(entry.get("first") or "")
     except ValueError:
-        return True
-    return now - sent >= REMIND_EVERY
+        return now
 
 
 class Command(BaseCommand):
@@ -69,51 +110,86 @@ class Command(BaseCommand):
         if not include_tests:
             checkouts = checkouts.filter(mode="PRD")
 
-        rows, ids = [], []
+        pending = []  # (key, kind, line)
         for checkout in checkouts.order_by("created_at"):
             payment = checkout.payment
-            reason = review_reason(payment, checkout, now)
-            if reason is None:
-                continue
+            if payment.status == Payment.Status.SUCCESS and checkout.needs_verification:
+                kind, reason = VERIFY, "aprobada, falta verificarla en MultiCobros"
+            else:
+                reason = review_reason(payment, checkout, now)
+                if reason is None:
+                    continue
+                kind = ATTEMPT
             topup = payment.related_topup
             student = topup.student.user.full_name if topup else "-"
-            ids.append(payment.pk)
-            rows.append(
-                f"- {timezone.localtime(checkout.created_at):%d/%m/%Y %H:%M} · {student} · "
+            line = (
+                f"{timezone.localtime(checkout.created_at):%d/%m/%Y %H:%M} · {student} · "
                 f"${payment.amount} · número de control {checkout.control_number} "
                 f"(pago #{payment.pk}, modo {checkout.mode}): {reason}"
             )
+            pending.append((_key(kind, payment.pk), kind, line))
 
-        if not rows:
+        if not pending:
             if not no_email and OpsStatus.get(STATE_KEY):
                 OpsStatus.set(STATE_KEY, {})
             self.stdout.write(f"Banorte: nothing to check in the last {hours} h")
             return
-        for row in rows:
-            self.stdout.write(row)
+        for _, kind, line in pending:
+            self.stdout.write(f"[{SECTION_TITLES[kind]}] {line}")
         if no_email:
             return
-        if not _should_email(ids, now):
-            self.stdout.write("already reported; next reminder within 24 h")
+
+        state = _load_state(now)
+        news, reminders = [], []
+        for key, kind, line in pending:
+            entry = state.get(key)
+            if entry is None:
+                news.append((key, kind, line))
+            elif not entry.get("reminded") and now - _first_at(entry, now) >= REMIND_AFTER:
+                reminders.append((key, kind, line))
+        # Resolved operations drop out of the state: never listed again.
+        current = {key for key, _, _ in pending}
+        kept = {key: entry for key, entry in state.items() if key in current}
+        if not news and not reminders:
+            if kept != state:
+                OpsStatus.set(STATE_KEY, {"items": kept})
+            self.stdout.write("already reported; nothing new and no reminder due")
             return
 
-        body = (
-            f"Operaciones con tarjeta Banorte de las últimas {hours} horas que necesitan "
-            "revisión en MultiCobros (Analítica → Reportes → Transacciones Payworks 2, "
-            "buscar por número de control):\n\n"
-            + "\n".join(rows)
-            + "\n\nCiérrelas en el portal: Cafetería → Depósitos, filtro «Por revisar en "
-            "MultiCobros», botón «Conciliar con MultiCobros». Si MultiCobros la muestra "
-            "APROBADA, capture la referencia, la autorización y el monto: el pago se "
-            "registra una sola vez, queda verificado y la recarga pasa a «Por aplicar» "
-            "hasta cargarla en el POS. Si no aparece, márquela como «No "
-            "aparece en MultiCobros» con una nota. No use un ajuste manual de saldo: si "
-            "después llega la respuesta del banco, el saldo se acreditaría dos veces."
-        )
+        listed = news + reminders
         sent = ops_alerts.email_admins(
-            f"Interlaken: {count(len(rows), 'pago Banorte', 'pagos Banorte')} por revisar en MultiCobros",
-            body,
+            "Interlaken: "
+            f"{count(len(listed), 'pago Banorte', 'pagos Banorte')} por revisar en MultiCobros",
+            self._body(listed, {key for key, _, _ in reminders}, pending),
         )
         if sent:
-            OpsStatus.set(STATE_KEY, {"reported": ids, "alerted_at": now.isoformat()})
+            for key, _, _ in news:
+                kept[key] = {"first": now.isoformat(), "reminded": False}
+            for key, _, _ in reminders:
+                kept[key] = {**kept[key], "reminded": True}
+            OpsStatus.set(STATE_KEY, {"items": kept, "alerted_at": now.isoformat()})
         self.stdout.write(f'report email {"sent" if sent else "NOT sent"} to {sent} admin(s)')
+
+    @staticmethod
+    def _body(listed, reminder_keys, pending) -> str:
+        parts = []
+        for kind in (VERIFY, ATTEMPT):
+            lines = [
+                f"- {line}{' (recordatorio)' if key in reminder_keys else ''}"
+                for key, k, line in listed
+                if k == kind
+            ]
+            if lines:
+                parts.append(
+                    f"{SECTION_TITLES[kind]}:\n" + "\n".join(lines) + f"\n\n{SECTION_HELP[kind]}"
+                )
+        to_verify = sum(1 for _, k, _ in pending if k == VERIFY)
+        attempts = sum(1 for _, k, _ in pending if k == ATTEMPT)
+        totals = (
+            "Pendientes en total: "
+            f"{count(to_verify, 'aprobada por verificar', 'aprobadas por verificar')} y "
+            f"{count(attempts, 'intento sin respuesta', 'intentos sin respuesta')}. "
+            "Cada operación se avisa una vez y se recuerda una sola vez al día siguiente; la "
+            "lista completa está en Cafetería → Depósitos."
+        )
+        return "\n\n".join([*parts, totals, FOOTER])

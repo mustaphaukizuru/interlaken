@@ -448,7 +448,11 @@ class TestOutcomes:
         checkout.refresh_from_db()
         assert checkout.verified_at is None
 
-    def test_por_conciliar_is_listed_with_the_files_values_never_settled(self, api_client, admin):
+    def test_por_conciliar_is_listed_with_the_files_values_and_settled_once(
+        self, api_client, admin
+    ):
+        """Since owner points D4 the upload settles it (through
+        ``reconcile_approved``); before, a person had to «Conciliar» each one."""
         checkout = card_payment("180.00", resultado="", settled=False, codigo_aut="", referencia="")
         BanorteCheckout.objects.filter(pk=checkout.pk).update(referencia="")
         Payment.objects.get(pk=checkout.payment_id).mark_failed("t", stage="bank_timeout")
@@ -471,11 +475,20 @@ class TestOutcomes:
         assert row["reconcile"]["control_number"] == checkout.control_number
         assert "banco" in row["reconcile"]["review_reason"]
 
+        assert row["auto"] is True
+
         resp = upload(api_client, f, dry_run=False)
-        assert resp.data["verified"] == 0
+        assert resp.data["verified"] == 0 and resp.data["settled"] == 1
+        assert outcome_of(resp, checkout.control_number)["outcome"] == "conciliada"
         payment = Payment.objects.get(pk=checkout.payment_id)
-        assert payment.status == Payment.Status.FAILED
+        assert payment.status == Payment.Status.SUCCESS
+        checkout.refresh_from_db()
+        assert checkout.verified_by == admin and checkout.referencia == "700000000123"
+        # Scheduled mode: PAID, the wallet waits for the POS load (never twice).
         assert not CafeteriaTransaction.objects.exists()
+        again = upload(api_client, f, dry_run=False)
+        assert again.data["settled"] == 0
+        assert outcome_of(again, checkout.control_number)["outcome"] == "ya_verificada"
 
     def test_a_hard_declined_payment_approved_in_multicobros_is_a_difference(
         self, api_client, admin

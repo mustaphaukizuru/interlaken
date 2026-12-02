@@ -4,8 +4,9 @@ payments/multicobros_report.py: «Subir reporte de MultiCobros».
 Staff export the day's transactions from MultiCobros once (Analítica →
 Reportes → Transacciones Payworks 2 → exportar; the file is named like
 ``MovimientosPayworks_export_<n>.xlsx``) and upload it in the cafetería
-console. Every row of the file gets ONE outcome, and every outcome that is not
-``verificar`` is left for a person:
+console. Every row of the file gets ONE outcome. The commit acts on three of
+them (``verificar``, ``por_conciliar``, ``no_cobrado``), each through the same
+locked function a person would use; everything else is left for a person:
 
 - ``verificar``: a real (PRD) approved sale of ours, credited and not verified
   yet, whose amount, referencia and (when we stored it) authorization code all
@@ -16,12 +17,26 @@ console. Every row of the file gets ONE outcome, and every outcome that is not
 - ``diferencia``: the same operation with another amount, referencia,
   authorization code, PAGO id or state. Never verified.
 - ``por_conciliar``: MultiCobros shows an approved sale our payment did not
-  receive (expired, superseded, bank timeout). Never settled here: staff
-  confirm each one in «Conciliar con MultiCobros», pre-filled with the file.
+  receive (expired, superseded, bank timeout). The commit settles it through
+  ``multicobros.reconcile_approved`` with the file's referencia, authorization
+  and amount (owner points D4): credited exactly once, verified, audited with
+  the uploader. One it cannot settle (values the dialog would refuse, the time
+  budget) stays ``por_conciliar`` for «Conciliar con MultiCobros».
+- ``conciliada`` (commit only): a ``por_conciliar`` row the commit settled.
 - ``no_aprobada_en_multicobros``: we hold it approved, MultiCobros does not.
 - ``devolucion``: a refund or cancellation (or another non-sale row) of one of
   our payments. That payment is never verified from this file.
 - ``rechazada``: declined in MultiCobros and not approved here either.
+- ``no_cobrado``: an attempt of ours still waiting for the MultiCobros check
+  (``multicobros.review_reason``) that the file proves was not charged: listed
+  declined and never approved (a file row), or not listed at all while the
+  file runs from its date to at least 2 bank days after it (not a file row,
+  see ``bank_days``). The commit closes it through
+  ``multicobros.reconcile_not_charged``: soft, so a genuine late approval is
+  still credited, and nothing moves in any wallet.
+- ``intento_abierto`` (not a file row): such an attempt inside the file's
+  dates that the file does not list, but whose 2 bank days the file does not
+  reach yet. Left open; a later, wider report closes it.
 - ``sin_pago``: no payment of ours (another channel, or an old operation).
 - ``simulacion``: a Payworks simulation (not PRD): ignored.
 - ``no_aparece`` (not a file row): our approved PRD payments still to verify
@@ -52,14 +67,20 @@ from django.utils import timezone
 from apps.core.exceptions import PayloadTooLarge, cap_message
 from apps.core.importing import normalize_header, parse_date_es
 
+from .bank_days import add_bank_days
 from .models import BanorteCheckout, Payment
 from .multicobros import (
+    ReconcileError,
     VerifyError,
     apply_verified,
     can_reconcile,
+    needs_review_q,
     parse_amount,
+    reconcile_approved,
+    reconcile_not_charged,
     review_reason,
     same_auth_code,
+    settle_problem,
     verify_approval,
 )
 
@@ -74,6 +95,14 @@ MAX_BODY_BYTES = MAX_BYTES + 64 * 1024
 # Loyverse once on the short budget (at most 14 s), so the request ends well
 # under gunicorn's 60 s; the rest is applied by the 5-minute POS mirror.
 APPLY_BUDGET_SECONDS = 20
+# Seconds the commit keeps settling ``por_conciliar`` rows. Each settlement
+# may write the top-up into Loyverse right after it commits (``instant`` push,
+# on the short read budget), so the request stays under gunicorn's 60 s; a row
+# left over stays ``por_conciliar`` (upload the file again, or «Conciliar»).
+SETTLE_BUDGET_SECONDS = 15
+# An unanswered attempt is closed only once the file runs this many bank
+# business days past its date (a held charge can show up late).
+SETTLEMENT_BANK_DAYS = 2
 QUERY_CHUNK = 500
 
 VIA = "multicobros-upload"
@@ -89,9 +118,12 @@ OUTCOMES = (
     "ya_verificada",
     "diferencia",
     "por_conciliar",
+    "conciliada",
     "no_aprobada_en_multicobros",
     "devolucion",
     "rechazada",
+    "no_cobrado",
+    "intento_abierto",
     "sin_pago",
     "simulacion",
     "no_aparece",
@@ -428,6 +460,11 @@ class Outcome:
     codigo_aut: str = ""
     prefill: dict | None = None
     reconcile: dict | None = None
+    # The commit acts on this row (``verificar`` always; ``por_conciliar`` when
+    # the file's values would be accepted; ``no_cobrado`` always).
+    auto: bool = False
+    # ``no_cobrado``: why the file proves no charge ("absent" or "declined").
+    close: str = ""
 
     def as_dict(self) -> dict:
         return {
@@ -447,6 +484,7 @@ class Outcome:
             "apply_state": self.apply_state,
             "prefill": self.prefill,
             "reconcile": self.reconcile,
+            "auto": self.auto,
         }
 
 
@@ -459,12 +497,27 @@ class Report:
     verified: int = 0
     applied: int = 0
     waiting: int = 0
+    settled: int = 0
+    closed: int = 0
 
     @property
     def counts(self) -> dict[str, int]:
         out = dict.fromkeys(OUTCOMES, 0)
         for o in self.outcomes:
             out[o.outcome] += 1
+        return out
+
+    @property
+    def actions(self) -> dict[str, int]:
+        """What the commit does with this file (the preview's button)."""
+        out = {"verificar": 0, "acreditar": 0, "cerrar": 0}
+        for o in self.outcomes:
+            if o.outcome == "verificar":
+                out["verificar"] += 1
+            elif o.outcome == "por_conciliar" and o.auto:
+                out["acreditar"] += 1
+            elif o.outcome == "no_cobrado" and o.auto:
+                out["cerrar"] += 1
         return out
 
     def as_dict(self) -> dict:
@@ -474,10 +527,17 @@ class Report:
             "date_from": self.date_from.isoformat() if self.date_from else None,
             "date_to": self.date_to.isoformat() if self.date_to else None,
             "counts": self.counts,
+            "actions": self.actions,
             "rows": [o.as_dict() for o in self.outcomes],
         }
         if not self.dry_run:
-            body.update(verified=self.verified, applied=self.applied, waiting=self.waiting)
+            body.update(
+                verified=self.verified,
+                applied=self.applied,
+                waiting=self.waiting,
+                settled=self.settled,
+                closed=self.closed,
+            )
         return body
 
 
@@ -577,6 +637,17 @@ def _sale_outcome(row: FileRow, checkout: BanorteCheckout, *, approved_elsewhere
                 f"En la plataforma consta aprobada, pero MultiCobros la muestra {label.lower()} "
                 f"({row.resultado or '-'}). No la cargue en el POS y avise a dirección."
             )
+        elif (
+            not approved_elsewhere
+            and checkout.is_live
+            and review_reason(payment, checkout) is not None
+        ):
+            # An unanswered attempt the bank declined: provably not charged.
+            out.outcome, out.auto, out.close = "no_cobrado", True, "declined"
+            out.message = (
+                f"MultiCobros la muestra {label.lower()} ({row.resultado or '-'}): no hubo cargo. "
+                "Al confirmar se cierra el intento como no cobrado."
+            )
         else:
             out.outcome = "rechazada"
             out.message = f"MultiCobros la muestra {label.lower()}: no hubo cargo. Nada que hacer."
@@ -608,10 +679,18 @@ def _sale_outcome(row: FileRow, checkout: BanorteCheckout, *, approved_elsewhere
     if can_reconcile(payment):
         reason = review_reason(payment, checkout) or payment.failure_label() or "sin respuesta"
         out.outcome = "por_conciliar"
-        out.message = (
-            f"MultiCobros la muestra aprobada, pero en la plataforma no se acreditó: {reason}. "
-            "Revísela y confírmela con «Conciliar»."
-        )
+        problem = settle_problem(checkout, referencia=row.referencia, codigo_aut=row.codigo_aut)
+        out.auto = problem is None
+        if out.auto:
+            out.message = (
+                f"MultiCobros la muestra aprobada, pero en la plataforma no se acreditó: {reason}. "
+                "Al confirmar se acredita al alumno una sola vez, ya verificada."
+            )
+        else:
+            out.message = (
+                f"MultiCobros la muestra aprobada, pero en la plataforma no se acreditó: {reason}. "
+                f"No se puede acreditar sola: {problem} Revísela y confírmela con «Conciliar»."
+            )
         out.prefill = {
             "referencia": row.referencia,
             "codigo_aut": row.codigo_aut,
@@ -673,6 +752,7 @@ def analyze(rows: list[FileRow]) -> Report:
         if r.is_sale and r.approved and c is not None:
             approved_sales.setdefault(c.pk, set()).add((r.referencia, r.amount))
 
+    seen: set[int] = set()  # checkouts some file row speaks about
     for row in rows:
         out = _base(row)
         if row.modo != "PRD":
@@ -681,6 +761,8 @@ def analyze(rows: list[FileRow]) -> Report:
             report.outcomes.append(out)
             continue
         checkout = checkout_of(row)
+        if checkout is not None:
+            seen.add(checkout.pk)
         if checkout is None:
             out.outcome = "sin_pago"
             out.message = (
@@ -718,6 +800,9 @@ def analyze(rows: list[FileRow]) -> Report:
     if dates:
         report.date_from, report.date_to = min(dates), max(dates)
         report.outcomes.extend(_missing(report, {r.control for r in rows}))
+        # Simulation rows count too: their control numbers are never ours in PRD.
+        seen |= {c.pk for c in by_control.values()}
+        report.outcomes.extend(_unanswered(report, seen))
     return report
 
 
@@ -757,14 +842,73 @@ def _missing(report: Report, controls: set[str]) -> list[Outcome]:
     return out
 
 
+def _unanswered(report: Report, seen: set[int]) -> list[Outcome]:
+    """Our real (PRD) attempts still waiting for the MultiCobros check
+    (``needs_review_q``), dated inside the file's dates, that no row of the
+    file speaks about: ``no_cobrado`` once the file runs
+    ``SETTLEMENT_BANK_DAYS`` bank days past the attempt's date (the export is
+    one continuous range, so a charge of that day would be in it), otherwise
+    ``intento_abierto``. A later payment of the same child never decides it:
+    only the file does."""
+    now = timezone.now()
+    candidates = (
+        Payment.objects.filter(
+            needs_review_q(now),
+            banorte__mode="PRD",
+            banorte__created_at__date__gte=report.date_from - timedelta(days=1),
+            banorte__created_at__date__lte=report.date_to + timedelta(days=1),
+        )
+        .select_related("banorte__verified_by", "related_topup__student__user")
+        .order_by("created_at", "pk")
+    )
+    out = []
+    for payment in candidates:
+        checkout = payment.banorte
+        day = _local_day(checkout.created_at)
+        if checkout.pk in seen or not (report.date_from <= day <= report.date_to):
+            continue
+        due = add_bank_days(day, SETTLEMENT_BANK_DAYS)
+        reason = review_reason(payment, checkout, now) or "sin respuesta de Banorte"
+        when = timezone.localtime(checkout.created_at)
+        row = Outcome(
+            outcome="",
+            message="",
+            amount=payment.amount,
+            fecha=when.date(),
+            hora=when.strftime("%H:%M"),
+        )
+        if due <= report.date_to:
+            row.outcome, row.auto, row.close = "no_cobrado", True, "absent"
+            row.message = (
+                f"No aparece en MultiCobros, y el reporte llega hasta 2 días hábiles después "
+                f"({reason}). Al confirmar se cierra como no cobrado."
+            )
+        else:
+            row.outcome = "intento_abierto"
+            row.message = (
+                f"Sin respuesta de Banorte y no aparece en el reporte ({reason}). Se cierra sola "
+                f"con un reporte que llegue al {due:%d/%m/%Y} o después (2 días hábiles)."
+            )
+        out.append(_who(row, checkout))
+    return out
+
+
 # ── commit ───────────────────────────────────────────────────
 
 
 def commit(report: Report, actor) -> Report:
-    """Verify every ``verificar`` row through ``verify_approval`` (one locked
-    transaction each), then apply the newly verified ones after their commit,
-    like the dialog. Nothing else is written. Audited per verification (with
-    ``via``) and once for the whole upload (counts only)."""
+    """Act on the three outcomes the upload owns, each through the same locked
+    function a person would use, one transaction per payment:
+
+    1. ``verificar``: ``verify_approval`` (the «Verificar en MultiCobros» rule);
+    2. ``por_conciliar`` the file's values allow: ``reconcile_approved`` (the
+       «Conciliar» rule), within ``SETTLE_BUDGET_SECONDS``;
+    3. ``no_cobrado``: ``reconcile_not_charged`` (soft; nothing moves in a
+       wallet).
+
+    Then, after all of them committed, the newly verified and settled top-ups
+    are applied like the dialog does. Audited per payment (``via``) and once for
+    the whole upload (counts only)."""
     from apps.cafeteria.models import CafeteriaBalance, TopUpRequest
     from apps.core.audit import record_import
 
@@ -797,6 +941,9 @@ def commit(report: Report, actor) -> Report:
         else:
             out.outcome, out.message = "ya_verificada", "Ya estaba verificada."
 
+    settled = _settle(report, actor, seen)
+    _close(report, actor, seen)
+
     def topup_status(payment):
         return (
             TopUpRequest.objects.filter(pk=payment.related_topup_id)
@@ -812,6 +959,14 @@ def commit(report: Report, actor) -> Report:
     }
     from apps.cafeteria.loyverse_push import will_load
 
+    def balance_suffix(payment) -> str:
+        balance = (
+            CafeteriaBalance.objects.filter(student__topup_requests__pk=payment.related_topup_id)
+            .values_list("balance", flat=True)
+            .first()
+        )
+        return f", saldo {_mxn(balance)}" if balance is not None else ""
+
     deadline = time.monotonic() + APPLY_BUDGET_SECONDS
     for out in newly:
         payment = out.payment
@@ -826,15 +981,7 @@ def commit(report: Report, actor) -> Report:
             state = "auto_waiting"  # the 5-minute pass writes it into Loyverse
         out.apply_state = state
         if state == "applied":
-            balance = (
-                CafeteriaBalance.objects.filter(
-                    student__topup_requests__pk=payment.related_topup_id
-                )
-                .values_list("balance", flat=True)
-                .first()
-            )
-            suffix = f", saldo {_mxn(balance)}" if balance is not None else ""
-            out.message = f"Verificada y aplicada (ya estaba en Loyverse{suffix})."
+            out.message = f"Verificada y aplicada (ya estaba en Loyverse{balance_suffix(payment)})."
         elif state == "auto_waiting":
             out.message = (
                 "Verificada: la app la carga sola en Loyverse en unos minutos. "
@@ -845,10 +992,122 @@ def commit(report: Report, actor) -> Report:
         else:
             out.message = "Verificada."
 
+    for out in settled:
+        payment = out.payment
+        status = topup_status(payment)
+        if status == TopUpRequest.Status.COMPLETED:
+            state = "applied"  # written into Loyverse right after the settlement
+        elif time.monotonic() > deadline:
+            state = "pending_sync"
+        else:
+            state = apply_verified(payment, quick_read=True)["apply_state"]
+        if state in ("pending_sync", "not_applicable") and status == TopUpRequest.Status.PAID:
+            state = "auto_waiting" if will_load(payment.related_topup_id) else "pending_sync"
+        out.apply_state = state
+        if state == "applied":
+            out.message = f"Acreditada: MultiCobros la muestra aprobada{balance_suffix(payment)}."
+        elif state == "auto_waiting":
+            out.message = (
+                "Acreditada y verificada: la app la carga sola en Loyverse en unos minutos. "
+                "No la cargue a mano en el POS."
+            )
+        elif state in WAITING_STATES:
+            out.message = (
+                "Acreditada y verificada: se aplica sola cuando esté cargada en el POS de Loyverse."
+            )
+        else:
+            out.message = "Acreditada y verificada."
+
     report.verified = len(newly)
+    report.settled = len(settled)
+    # Of the verified ones (the settled ones say their own state on the row).
     report.applied = sum(1 for o in newly if o.apply_state == "applied")
     report.waiting = sum(1 for o in newly if o.apply_state in WAITING_STATES)
-    counts = {**report.counts, "verificadas": report.verified, "aplicadas": report.applied}
+    counts = {
+        **report.counts,
+        "verificadas": report.verified,
+        "aplicadas": report.applied,
+        "acreditadas": report.settled,
+        "cerradas": report.closed,
+    }
     record_import("multicobros", counts, actor, context=AUDIT_CONTEXT)
     logger.info("multicobros upload by user=%s: %s", getattr(actor, "pk", None), counts)
     return report
+
+
+def _settle(report: Report, actor, seen: set[int]) -> list[Outcome]:
+    """Settle every ``por_conciliar`` row the file's values allow through
+    ``reconcile_approved`` (locked, idempotent, credits once and verifies),
+    within ``SETTLE_BUDGET_SECONDS``. Returns the rows it settled."""
+    settled: list[Outcome] = []
+    deadline = time.monotonic() + SETTLE_BUDGET_SECONDS
+    for out in report.outcomes:
+        if out.outcome != "por_conciliar" or not out.auto or out.payment is None:
+            continue
+        if out.payment.pk in seen:  # the same sale listed twice
+            out.auto = False
+            out.message = "Repetida en el archivo: se acredita una sola vez."
+            continue
+        seen.add(out.payment.pk)
+        if time.monotonic() > deadline:
+            out.auto = False
+            out.message = (
+                "No se acreditó en esta subida (se acabó el tiempo): suba el mismo reporte otra "
+                "vez o confírmela con «Conciliar»."
+            )
+            continue
+        try:
+            result = reconcile_approved(
+                out.payment.pk,
+                referencia=out.referencia,
+                codigo_aut=out.codigo_aut,
+                amount=out.amount,
+                note=f"Acreditado desde el reporte de MultiCobros (renglón {out.line}).",
+                actor=actor,
+                via=VIA,
+            )
+        except ReconcileError as exc:  # changed since the preview: left for a person
+            out.auto = False
+            out.message = f"No se acreditó sola: {exc} Revísela con «Conciliar»."
+            continue
+        out.auto = False
+        out.payment = result.payment
+        if result.detail == "settled":
+            out.outcome = "conciliada"
+            settled.append(out)
+        else:
+            out.outcome, out.message = "ya_verificada", "Ya estaba acreditada."
+    return settled
+
+
+def _close(report: Report, actor, seen: set[int]) -> None:
+    """Close every ``no_cobrado`` attempt through ``reconcile_not_charged``
+    (soft; nothing moves in a wallet)."""
+    for out in report.outcomes:
+        if out.outcome != "no_cobrado" or not out.auto or out.payment is None:
+            continue
+        out.auto = False
+        if out.payment.pk in seen:  # listed twice, or settled above
+            out.message = "Repetido en el archivo: se cierra una sola vez."
+            continue
+        seen.add(out.payment.pk)
+        try:
+            result = reconcile_not_charged(
+                out.payment.pk,
+                actor=actor,
+                declined=out.close == "declined",
+                date_from=report.date_from,
+                date_to=report.date_to,
+                via=VIA,
+            )
+        except ReconcileError as exc:  # changed since the preview: left open
+            out.outcome, out.message = "intento_abierto", f"No se cerró: {exc}"
+            continue
+        out.payment = result.payment
+        if result.detail == "closed":
+            report.closed += 1
+        out.message = (
+            "Cerrado como no cobrado: MultiCobros la muestra rechazada."
+            if out.close == "declined"
+            else "Cerrado como no cobrado: no aparece en MultiCobros."
+        )
