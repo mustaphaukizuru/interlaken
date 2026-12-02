@@ -96,7 +96,7 @@ export const PRICING_COPY: PricingCopy = {
   noteLinkLead: 'Para becas, hermanos o planes de pago,',
   noteLink: { label: 'contacte a admisiones', href: '/contacto' },
   ctaTitle: 'Asegure el lugar de su hijo/a',
-  ctaText: 'Agende una visita para el ciclo {{ciclo}} o escríbanos para recibir informes. Después del examen de valoración, si su hijo/a es admitido, le enviamos su ficha de inscripción.',
+  ctaText: 'Agende una visita para el ciclo {{ciclo}} o escríbanos para recibir informes. Después de la visita le enviamos su ficha de inscripción personal.',
   ctaPrimary: VISIT_CTA,
   ctaSecondary: INFORMES_CTA,
 };

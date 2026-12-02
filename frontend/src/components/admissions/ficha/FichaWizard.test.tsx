@@ -160,8 +160,8 @@ describe('FichaWizard · private ficha (no link)', () => {
     const steps = within(screen.getByRole('list', { name: 'Así es el proceso de admisión' })).getAllByRole('listitem');
     expect(steps.map((li) => li.textContent)).toEqual([
       '1Agende una visita o solicite informes.',
-      '2Su hijo/a presenta el examen de valoración.',
-      '3Si su hijo/a es admitido, le enviamos su ficha de inscripción.',
+      '2Después de la visita le enviamos su ficha de inscripción personal.',
+      '3La llena en línea, entrega los documentos y su hijo/a presenta el examen de valoración.',
     ]);
     expect(screen.getByRole('link', { name: 'Agendar visita' })).toHaveAttribute('href', '/agendar-visita');
     const wa = screen.getByRole('link', { name: /Escribir por WhatsApp/ });

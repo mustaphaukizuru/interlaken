@@ -62,10 +62,11 @@ const STEP_TONES = [
   { dot: 'bg-coral', wash: 'var(--coral)' },
 ];
 
-/** The stored texts start with a dash (a run-in after the concept); on their own line the dash goes and the sentence starts in capitals. */
+/** Older stored texts start with a dash (a run-in after the concept), the defaults do not; on their own line the
+ * dash goes and the sentence always starts in capitals. */
 const runIn = (text: string) => {
   const rest = text.replace(/^\s*[\u2014\u2013-]\s*/, '');
-  return rest === text ? text : rest.charAt(0).toUpperCase() + rest.slice(1);
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
 };
 
 /** What PricingSections should leave out: this page draws the structure, the note and the call itself. */

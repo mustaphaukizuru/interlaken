@@ -121,7 +121,7 @@ export const sections = [
     fields: [f.text('label', 'Etiqueta superior', { hint: 'Puede usar {{ciclo}}.' }), f.text('title', 'Título', { required: true }), f.textarea('subtitle', 'Subtítulo'), f.image('image', 'Foto de fondo')],
     defaults: {
       label: 'Ciclo Escolar {{ciclo}} · Admisiones', title: 'Ficha de inscripción',
-      subtitle: 'Es el último paso de la admisión: el colegio envía a cada familia admitida su enlace personal para llenarla en línea.',
+      subtitle: 'Después de la visita guiada, el colegio envía a cada familia su enlace personal para llenarla en línea.',
       image: '/assets/hopscotch.webp',
     },
   }),
@@ -133,7 +133,7 @@ export const sections = [
   }),
   section({
     type: 'form', label: 'Ficha de inscripción · Formulario', locked: true,
-    description: 'La ficha de inscripción en línea que abre el enlace personal que Admisiones envía a cada familia admitida, y el aviso «La ficha de inscripción es personal» para quien llega sin enlace. Aquí se editan los textos de alrededor (títulos, explicaciones, botones, avisos, firma y confirmación); los campos, sus opciones y sus reglas vienen de la ficha del colegio y no cambian aquí.',
+    description: 'La ficha de inscripción en línea que abre el enlace personal que Admisiones envía a cada familia, y el aviso «La ficha de inscripción es personal» para quien llega sin enlace. Aquí se editan los textos de alrededor (títulos, explicaciones, botones, avisos, firma y confirmación); los campos, sus opciones y sus reglas vienen de la ficha del colegio y no cambian aquí.',
     component: FichaFormView,
     fields: formFields,
     defaults: {
