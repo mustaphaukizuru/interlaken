@@ -179,8 +179,8 @@ export const FICHA_LISTS = {
   ],
   privateSteps: [
     'Agende una visita o solicite informes.',
-    'Su hijo/a presenta el examen de valoración.',
-    'Si su hijo/a es admitido, le enviamos su ficha de inscripción.',
+    'Después de la visita le enviamos su ficha de inscripción personal.',
+    'La llena en línea, entrega los documentos y su hijo/a presenta el examen de valoración.',
   ],
 } as const;
 
@@ -238,7 +238,7 @@ export const RETIRED_DEFAULTS: Partial<Record<TextKey, readonly string[]>> = {
   startIntro: ['Con estos datos guardamos su ficha y le enviamos a su correo un enlace para continuarla. Toda la ficha toma unos 15 minutos y puede guardarla y continuar después.'],
   resumeText: ['Escriba el correo al que le enviamos la ficha de inscripción y le mandamos un enlace nuevo para continuarla.'],
   resumeDone: ['Si hay una ficha en proceso con ese correo, le enviamos un enlace para continuarla. Revise su bandeja de entrada y la carpeta de correo no deseado.'],
-  privateText: ['El colegio envía la ficha de inscripción por correo o WhatsApp a cada familia cuando su hijo/a es admitido.'],
+  privateText: ['El colegio envía la ficha de inscripción por correo o WhatsApp a cada familia después de su visita guiada.'],
   inviteErrorText: ['El enlace ya se usó o venció. Escriba su correo y le enviamos uno nuevo; lo que ya guardó sigue ahí.'],
   laterText: ['Le enviamos a {correo} un enlace para continuar cuando guste. Si no lo ve en unos minutos, revise la carpeta de correo no deseado.'],
   doneText: ['Gracias. La ficha de {nombre} ya está con el equipo de Admisiones. Le enviamos la confirmación a su correo.'],

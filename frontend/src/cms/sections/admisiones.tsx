@@ -156,8 +156,9 @@ const stepKey = (s: StepItem) =>
 /** Each step's illustration when none is chosen: by its key, else by its place in the list. */
 const STEP_ART: Record<string, IllustrationName> = {
   informes: 'informes', visita_guiada: 'visita', examen: 'examen', examen_de_valoracion: 'examen', inscripcion: 'inscripcion',
+  ficha: 'inscripcion', ficha_de_inscripcion: 'inscripcion',
 };
-const STEP_ART_ORDER: IllustrationName[] = ['informes', 'visita', 'examen', 'inscripcion'];
+const STEP_ART_ORDER: IllustrationName[] = ['informes', 'visita', 'inscripcion', 'examen'];
 
 const STEP_LINK = 'inline-flex min-h-[44px] items-center gap-1.5 rounded-sm text-[15px] font-semibold text-purple underline-offset-4 transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40';
 
@@ -465,8 +466,8 @@ const faqChunk = () => import('./admisiones.faq');
 const FAQS: FaqItem[] = [
   { cat: 'Niveles', q: '¿Qué niveles educativos ofrece Colegio Interlaken?', a: 'Ofrecemos preescolar, primaria y secundaria, con un modelo bilingüe (español–inglés) en cada nivel.' },
   { cat: 'Niveles', q: '¿En qué consiste el modelo bilingüe?', a: 'Inglés intensivo desde el nivel inicial, con preparación para certificaciones internacionales de la Universidad de Cambridge en secundaria.' },
-  { cat: 'Inscripción', q: '¿Cuándo se llena la ficha de inscripción?', a: 'Cuando su hijo/a es admitido después del examen de valoración, el colegio le envía por correo o WhatsApp un enlace personal a su ficha de inscripción. Se llena en línea en unos 15 minutos y puede guardarla y continuar después.' },
-  { cat: 'Inscripción', q: '¿Cómo es el proceso de admisión?', a: 'Informes, visita guiada y examen de valoración. Si su hijo/a es admitido, le enviamos su ficha de inscripción, entrega los documentos y confirma su lugar. Un asesor le guía en cada paso.' },
+  { cat: 'Inscripción', q: '¿Cuándo se llena la ficha de inscripción?', a: 'Después de la visita guiada, el colegio le envía por correo o WhatsApp un enlace personal a su ficha de inscripción. Se llena en línea en unos 15 minutos y puede guardarla y continuar después.' },
+  { cat: 'Inscripción', q: '¿Cómo es el proceso de admisión?', a: 'Informes, visita guiada, ficha de inscripción con sus documentos y examen de valoración. Si su hijo/a es admitido, cubre la inscripción y su lugar queda asegurado. Un asesor le guía en cada paso.' },
   { cat: 'Documentos', q: '¿Qué documentos necesito para inscribir a mi hijo?', a: 'Acta de nacimiento, CURP del alumno y de los tutores, INE del tutor, comprobante de domicilio, boletas del ciclo anterior, entre otros. Consulte la lista completa con enlaces oficiales en la sección de Documentación.' },
   { cat: 'Costos', q: '¿Cómo están estructurados los costos?', a: 'Las colegiaturas se pagan en 11 mensualidades, de agosto a junio. Consulte el desglose por sección en la página de Costos.' },
   { cat: 'Costos', q: '¿Ofrecen becas o descuentos?', a: 'Contamos con apoyos para hermanos y casos especiales. Escríbanos desde la sección de Contacto para conocer las opciones vigentes.' },
@@ -477,13 +478,14 @@ const FAQS: FaqItem[] = [
 /**
  * Funnel timeline: from any step a parent reaches a human or a visit in one
  * tap. The ficha de inscripción is private (the school sends it after the
+ * visit, owner points 2026-12-01 B1: ficha and documents come before the
  * exam), so no step links to it.
  */
 const STEPS: StepItem[] = [
   { icon: 'WhatsApp', illustration: 'informes', step: '01', key: 'informes', title: 'Informes', text: 'Escríbanos por WhatsApp y un asesor de admisiones resuelve sus dudas.', color: 'var(--green)', link: { label: '', href: '' } },
   { icon: 'CalendarDays', illustration: 'visita', step: '02', key: 'visita_guiada', title: 'Visita guiada', text: 'Conozca las instalaciones y al equipo docente en un recorrido personalizado.', color: 'var(--purple)', link: { label: 'Agendar visita', href: '/agendar-visita' } },
-  { icon: 'FileText', illustration: 'examen', step: '03', key: 'examen', title: 'Examen de valoración', text: 'Después de la visita agendamos el examen de valoración de su hijo/a. Consulte los documentos que se piden.', color: 'var(--pink)', link: { label: 'Ver documentación', href: '/admisiones/documentacion' } },
-  { icon: 'ClipboardList', illustration: 'inscripcion', step: '04', key: 'inscripcion', title: 'Inscripción', text: 'Si su hijo/a es admitido, le enviamos por correo o WhatsApp su ficha de inscripción personal para llenarla en línea y asegurar su lugar.', color: 'var(--green)', link: { label: 'Ver costos', href: '/admisiones/costos' } },
+  { icon: 'ClipboardList', illustration: 'inscripcion', step: '03', key: 'ficha', title: 'Ficha de inscripción', text: 'Después de la visita le enviamos por correo o WhatsApp su ficha de inscripción personal. La llena en línea y entrega los documentos que se piden.', color: 'var(--pink)', link: { label: 'Ver documentación', href: '/admisiones/documentacion' } },
+  { icon: 'FileText', illustration: 'examen', step: '04', key: 'examen', title: 'Examen de valoración', text: 'Su hijo/a presenta el examen de valoración. Si es admitido, cubre la inscripción y su lugar queda asegurado.', color: 'var(--green)', link: { label: 'Ver costos', href: '/admisiones/costos' } },
 ];
 
 export const sections = [
@@ -595,7 +597,7 @@ export const sections = [
       docsError: 'No se pudo cargar la lista de documentos.', docsIllustration: 'documentos',
       image: '/assets/classroom.webp', imageAlt: 'Salón de clases del Colegio Interlaken',
       badge: 'Inscripciones abiertas · Ciclo {{ciclo}}', title: '¿Listo para comenzar?',
-      text: 'El primer paso es conocernos: agende una visita guiada o escríbanos para recibir informes. Después del examen de valoración, si su hijo/a es admitido, le enviamos su ficha de inscripción.',
+      text: 'El primer paso es conocernos: agende una visita guiada o escríbanos para recibir informes. Después de la visita le enviamos su ficha de inscripción personal.',
       primary: VISIT_CTA,
       secondary: INFORMES_CTA,
     },

@@ -133,7 +133,7 @@ export const OVERRIDES: Record<string, Record<string, string>> = {
     image: 'Foto del recuadro que invita a agendar una visita.',
     badge: 'Etiqueta pequeña sobre la foto, por ejemplo el ciclo escolar.',
     title: 'Encabezado del recuadro que invita a agendar una visita.',
-    text: 'Texto del recuadro que invita a agendar una visita (la ficha de inscripción la envía el colegio después del examen).',
+    text: 'Texto del recuadro que invita a agendar una visita (la ficha de inscripción la envía el colegio después de la visita).',
   },
   'modelo.pillars': {
     'items[].title': 'Nombre del pilar del modelo educativo.',
