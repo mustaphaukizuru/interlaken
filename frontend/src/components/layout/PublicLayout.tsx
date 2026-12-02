@@ -403,6 +403,12 @@ export function PublicLayout() {
           section (card photos, the round extracurricular photos) paints over
           the bar. The stronger shadow keeps its edge visible over white
           sections. */}
+      {/* Behind the open phone/tablet menu: dims the page so the panel reads as a
+          layer, and a tap outside closes it (E9). Same layer as the header, which
+          comes later and so stays on top. */}
+      {open && (
+        <div aria-hidden="true" data-menu-backdrop="" onClick={() => setOpen(false)} className="fixed inset-0 z-header bg-dark/50 motion-safe:animate-[balance-in_150ms_ease-out] lg:hidden" />
+      )}
       <header data-sticky-header="" className="sticky top-0 z-header border-b border-line bg-white shadow-md print:hidden">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between h-[72px]">
           {/* Logo */}
@@ -446,7 +452,7 @@ export function PublicLayout() {
               phones have it in the bottom bar. No call icon (owner,
               2026-11-23); the phone stays in the footer. */}
           <div className="flex items-center gap-1 lg:hidden">
-            <ChromeLink button={payButton} current={onPayPage} onClick={() => trackEvent(ConversionEvent.PaymentsCta, { context: 'encabezado_tableta' })} className="btn-secondary mr-1 hidden text-xs px-3.5 py-2 md:inline-flex aria-[current=page]:bg-brand-50" />
+            <ChromeLink button={payButton} current={onPayPage} onClick={() => trackEvent(ConversionEvent.PaymentsCta, { context: 'encabezado_tableta' })} className={`btn-secondary mr-1 hidden text-xs px-3.5 py-2 aria-[current=page]:bg-brand-50 ${open ? '' : 'md:inline-flex'}`} />
             {signedIn && <SignedInMenu />}
             <button
               ref={burgerRef}
@@ -539,17 +545,10 @@ export function PublicLayout() {
         )}
       </header>
 
-      {/* Page content — bottom pad clears sticky CTA + WA on phones */}
-      <main
-        id="contenido"
-        // Phones always reserve room at the bottom: either the sticky CTA bar or
-        // (on the funnel pages that hide it) the WhatsApp float sits there.
-        className={`flex-1 ${
-          showStickyCta
-            ? 'pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-0'
-            : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'
-        }`}
-      >
+      {/* Page content. The room for the phone's bottom bar (or, on the funnel
+          pages, the WhatsApp button) is kept once, under the footer: a second
+          pad here left an empty grey strip of 88 px above the footer (E18). */}
+      <main id="contenido" className="flex-1">
         <RouteTransition><Outlet /></RouteTransition>
       </main>
 
@@ -561,6 +560,8 @@ export function PublicLayout() {
         // data-sticky-cta: the cookie banner lifts itself above this bar (CookieBanner.tsx).
         <div data-sticky-cta="" className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-sticky flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 items-stretch gap-2 md:hidden print:hidden">
           <ChromeLink button={payButton} current={onPayPage} onClick={() => trackEvent(ConversionEvent.PaymentsCta, { context: 'barra_fija' })} className="btn-pink min-w-0 flex-1 justify-center shadow-lg" />
+          {/* «Volver arriba» joins the bar once the page is long (E7): nothing floats above it. */}
+          <BackToTop bar />
           {settings.whatsapp_number && (
             <a
               // Textos del sitio › «Barra inferior del teléfono»: the general question since version 3.
@@ -578,25 +579,22 @@ export function PublicLayout() {
         </div>
       )}
 
-      {/* Floating WhatsApp bubble — right side, every public page — with
-          «Volver arriba» in its column, right edges aligned (owner, 2026-11-23). */}
+      {/* Floating WhatsApp bubble — right side, every public page (phones: only
+          where the bottom bar is not) — with «Volver arriba» in its column, right
+          edges aligned (owner, 2026-11-23). It steps aside while the page is read
+          below 1280 px (WhatsAppFloat). */}
       <WhatsAppFloat stickyCtaVisible={showStickyCta} above={<BackToTop inline />} />
-      {/* On its own where the bubble is not: no WhatsApp number, or phones
-          while the bottom bar shows (above that bar). Not while the menu is open. */}
-      {(showStickyCta || !settings.whatsapp_number) && !open && (
+      {/* On its own only with no WhatsApp number and no bottom bar (on phones the
+          bar carries it). Not while the menu is open. */}
+      {!settings.whatsapp_number && !open && (
         <BackToTop
-          className={`${showStickyCta ? 'right-[max(1rem,calc((100vw_-_24rem)/2))] bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4rem)]' : 'right-4 bottom-[max(1rem,env(safe-area-inset-bottom))]'} ${
-            settings.whatsapp_number ? 'md:hidden' : 'md:right-6 md:bottom-6'
-          } max-[767px]:[html[data-ficha-steps]_&]:hidden`}
+          className={`${showStickyCta ? 'hidden md:flex' : 'right-4 bottom-[max(1rem,env(safe-area-inset-bottom))]'} md:right-6 md:bottom-6 max-[767px]:[html[data-ficha-steps]_&]:hidden`}
         />
       )}
 
-      {/* Footer */}
-      <footer
-        className={`bg-dark text-white/60 text-sm ${
-          showStickyCta ? 'pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0' : ''
-        }`}
-      >
+      {/* Footer. Phones: its bottom pad is the one room kept for the bar or the
+          WhatsApp button, so the last line is never under them. */}
+      <footer className="bg-dark text-white/60 text-sm pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
           {/* Brand always visible */}
           <div className="mb-8 max-w-sm">
@@ -642,7 +640,7 @@ export function PublicLayout() {
           </div>
 
           {/* Desktop / tablet grid */}
-          <div className="hidden md:grid md:grid-cols-3 lg:grid-cols-5 gap-8 print:hidden">
+          <div className="hidden md:grid md:grid-cols-4 lg:grid-cols-5 gap-8 print:hidden">
             {FOOTER_GROUPS.map((group) => (
               <div key={group.heading}>
                 <h3 className="text-white font-semibold mb-1 text-sm">{group.heading}</h3>
@@ -655,7 +653,8 @@ export function PublicLayout() {
                 </ul>
               </div>
             ))}
-            <div>
+            {/* 768 to 1023: the four groups fill one row and «Contacto» gets the next (no 3 + 2 hole). */}
+            <div className="md:col-span-4 lg:col-span-1">
               <h3 className="text-white font-semibold mb-1 text-sm">{footerContact}</h3>
               <FooterContact settings={settings} />
             </div>
