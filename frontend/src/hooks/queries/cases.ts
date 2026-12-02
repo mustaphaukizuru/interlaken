@@ -218,20 +218,27 @@ export interface CaseDetail extends CaseRow {
     date_sent_at: string | null;
     result_sent_at: string | null;
   };
+  /** 3 · Becas y descuentos: left with «Continuar» (con_beca) or «Sin beca: continuar» (sin_beca). */
+  becas: {
+    outcome: '' | 'con_beca' | 'sin_beca';
+    outcome_label: string;
+    outcome_at: string | null;
+    agreements_note: string;
+    discounts: CaseDiscount[];
+  };
   documentacion: {
     documents_waived: boolean;
     documents_waived_reason: string;
     documents_waived_at: string | null;
-    agreements_note: string;
-    discounts: CaseDiscount[];
   };
   inscrito: { enrolled_at: string | null; payments: CasePayment[]; gates: { ready: boolean; items: GateItem[] } };
   ficha: CaseFicha | null;
   /**
-   * The ficha is private: its link goes out once the exam is «Aceptado» (`allowed`).
-   * Before that `code` is `not_admitted` and an administrator may override it with a reason.
+   * The ficha is private: its link goes out once the family decided to enrol
+   * (visit «Asistió y llena ficha de inscripción», or steps 3 to 6). Before
+   * that `code` is `not_ready`; never for a closed or enrolled case.
    */
-  ficha_link: { allowed: boolean; overridable: boolean; code?: string; reason: string; sent_at: string | null; can_override: boolean };
+  ficha_link: { allowed: boolean; code?: string; reason: string; sent_at: string | null };
   history: CaseHistoryEntry[];
 }
 
@@ -248,8 +255,7 @@ export interface SendResult {
   case: CaseRow;
   registration?: number;
   expires_at?: string | null;
-  override?: boolean;
-  /** «Enviar resultado» when «Aceptado»: the ficha link went with it. */
+  /** «Enviar resultado» when «Aceptado» and the ficha was not sent yet: its link went with it. */
   ficha_link_sent_at?: string | null;
 }
 
@@ -314,12 +320,12 @@ export const casesApi = {
   create: (data: ProspectInput, dryRun = false) =>
     api.post<CaseDetail & { duplicates: CaseRow[]; created?: false }>(`${base}/`, data, dryRun ? { params: { dry_run: 1 } } : undefined),
   get: (id: number) => api.get<CaseDetail>(`${base}/${id}/`),
-  patchStage: (id: number, stage: 'informes' | 'visita' | 'examen' | 'documentacion', data: Record<string, unknown>) =>
+  patchStage: (id: number, stage: 'informes' | 'visita' | 'becas' | 'documentacion' | 'examen', data: Record<string, unknown>) =>
     api.patch<CaseDetail>(`${base}/${id}/${stage}/`, data),
   move: (id: number, data: { stage: string; note?: string }) => api.post<CaseDetail>(`${base}/${id}/move/`, data),
   close: (id: number, data: { outcome: string; reason: string }) => api.post<CaseDetail>(`${base}/${id}/close/`, data),
   reopen: (id: number, data: { note: string; stage?: string }) => api.post<CaseDetail>(`${base}/${id}/reopen/`, data),
-  action: (id: number, action: CaseAction, data: { channel?: 'email' | 'whatsapp' | null; override?: boolean; override_reason?: string }) =>
+  action: (id: number, action: CaseAction, data: { channel?: 'email' | 'whatsapp' | null }) =>
     api.post<SendResult>(`${base}/${id}/actions/${action}/`, data),
   addDiscount: (id: number, data: DiscountInput) => api.post<CaseDiscount>(`${base}/${id}/discounts/`, data),
   updateDiscount: (id: number, item: number, data: Partial<DiscountInput>) =>

@@ -51,7 +51,8 @@ const EXAM_RESULT: Record<string, string> = { aceptado: 'Aceptado', no_aceptado:
 /** Stage names for the outcome toast (lib/caseStages has the full metadata; it
  *  stays out of this chunk so the public entry does not name another chunk). */
 const STAGE_LABEL: Record<string, string> = {
-  informes: 'Informes', visita: 'Visita guiada', examen: 'Examen', documentacion: 'Documentación y acuerdos', inscrito: 'Inscrito', cerrado: 'Cerrado',
+  informes: 'Informes', visita: 'Visita guiada', becas: 'Becas y descuentos', documentacion: 'Ficha de inscripción y documentación',
+  examen: 'Examen', inscripcion: 'Inscripción', inscrito: 'Inscrito', cerrado: 'Cerrado',
 };
 
 /** One exam of the week (GET admissions/admin/exams/). */
@@ -231,7 +232,7 @@ export default function AdminVisitsWeek() {
             <div className="space-y-1">{OUTCOMES.map(([k, l]) => <label key={k} className="flex items-center gap-2 text-sm"><input type="radio" name="outcome" value={k} checked={outcome === k} onChange={() => setOutcome(k)} /> {l}</label>)}</div>
           </fieldset>
           <div><label className="label" htmlFor="outcome-note">Nota (opcional)</label><textarea id="outcome-note" className="input-field" rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></div>
-          <p className="text-xs text-subtle">Marca la visita como asistida y mueve el expediente de la familia: se inscribirá → Examen, no le interesó → cerrado, los demás siguen en Visita guiada.</p>
+          <p className="text-xs text-subtle">Marca la visita como asistida y mueve el expediente de la familia: «Se inscribirá» es «Asistió y llena ficha de inscripción» (pasa a Becas y descuentos y habilita la ficha); «Interesada» y «No por ahora» quedan pendientes en Visita guiada; «No le interesó» cierra el expediente.</p>
           <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setOutcomeFor(null)}>Cancelar</Button><Button onClick={() => setOutcomeM.mutate()} loading={setOutcomeM.isPending}>Guardar resultado</Button></div>
         </div>
       </Modal>

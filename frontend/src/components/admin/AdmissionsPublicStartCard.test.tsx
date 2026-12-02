@@ -16,7 +16,7 @@ describe('Ajustes → «Permitir iniciar la ficha sin enlace»', () => {
   it('explains that the ficha is private and recommends keeping it off', () => {
     renderWithProviders(<AdmissionsPublicStartCard value={false} loaded />);
     expect(screen.getByText(/La ficha de inscripción es personal: el colegio la envía desde el Expediente/)).toBeInTheDocument();
-    expect(screen.getByText(/cualquier persona podría iniciar una ficha desde el sitio sin visita ni examen\. No se recomienda\./)).toBeInTheDocument();
+    expect(screen.getByText(/cualquier persona podría iniciar una ficha desde el sitio sin visita\. No se recomienda\./)).toBeInTheDocument();
   });
 
   it('shows the current state and turns the public start off on its own', async () => {

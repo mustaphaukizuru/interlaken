@@ -14,7 +14,15 @@ import { ReadOnlyNote, SentRow } from './caseBits';
 import { StageCard } from './StageCard';
 import type { StepState } from './StageBar';
 
-type VisitOutcome = '' | 'agenda_examen' | 'no_interesa' | 'no_asistio';
+type VisitOutcome = '' | 'llena_ficha' | 'pendiente' | 'no_interesa' | 'no_asistio';
+
+/** The visit results (owner points 2026-12-01, B2), with what each one does. */
+export const VISIT_OUTCOMES: { value: Exclude<VisitOutcome, ''>; label: string; hint: string; tone?: 'negative' }[] = [
+  { value: 'llena_ficha', label: 'Asistió y llena ficha de inscripción', hint: 'Pasa a «Becas y descuentos» y habilita la ficha.' },
+  { value: 'pendiente', label: 'Asistió, queda pendiente', hint: 'Sigue en «Visita guiada».' },
+  { value: 'no_interesa', label: 'Asistió, no le interesa', hint: 'Cierra el expediente.', tone: 'negative' },
+  { value: 'no_asistio', label: 'No asistió', hint: 'Reagende o cierre.', tone: 'negative' },
+];
 
 const STATUS_TONE: Record<string, string> = {
   pending: 'bg-amber/10 text-amber ring-amber/30',
@@ -35,8 +43,10 @@ export function visitaSummary(d: CaseDetail): string {
 /**
  * 2 · Visita guiada: the visits linked to the case (the family books through
  * the link; the office can link one it booked by phone), the outcome
- * («Asistió y agenda examen», «Asistió, no le interesa», «No asistió» with
- * reagendar) and the reason when the outcome closes the case.
+ * («Asistió y llena ficha de inscripción», «Asistió, queda pendiente»,
+ * «Asistió, no le interesa», «No asistió» with reagendar), the reason when
+ * the outcome closes the case and, once the family will fill in the ficha,
+ * its link right here.
  */
 export function VisitaCard({ detail, state, open, onToggle, onSend }: {
   detail: CaseDetail;
@@ -57,6 +67,9 @@ export function VisitaCard({ detail, state, open, onToggle, onSend }: {
   const patch = useCaseWrite(detail.id, (body: Record<string, unknown>) => casesApi.patchStage(detail.id, 'visita', body));
 
   const closes = outcome === 'no_interesa' || (outcome === 'no_asistio' && !reschedule);
+  // «Asistió y llena ficha»: the ficha link may go out from here (no exam needed).
+  const fichaReady = detail.visita.outcome === 'llena_ficha' && detail.ficha_link.allowed
+    && (!detail.ficha || detail.ficha.status === 'draft');
   const noteValue = note ?? detail.visita.note;
 
   const save = () => {
@@ -124,11 +137,7 @@ export function VisitaCard({ detail, state, open, onToggle, onSend }: {
               value={outcome}
               onChange={(v) => { setOutcome(v); setErrors({}); setSaved(''); }}
               error={errors.outcome}
-              options={[
-                { value: 'agenda_examen', label: 'Asistió y agenda examen', hint: 'Pasa a «Examen».' },
-                { value: 'no_interesa', label: 'Asistió, no le interesa', hint: 'Cierra el expediente.', tone: 'negative' },
-                { value: 'no_asistio', label: 'No asistió', hint: 'Reagende o cierre.', tone: 'negative' },
-              ]}
+              options={VISIT_OUTCOMES}
             />
             {outcome === 'no_asistio' && (
               <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm text-ink">
@@ -156,6 +165,11 @@ export function VisitaCard({ detail, state, open, onToggle, onSend }: {
           </form>
         ) : <ReadOnlyNote stage={detail.stage} />}
       </div>
+
+      {openCase && fichaReady && (
+        <SentRow label="Liga de la ficha de inscripción" sentAt={detail.ficha_link.sent_at} buttonLabel="Enviar liga de la ficha"
+          hint="La familia llenará la ficha: ya puede enviarle la liga." onSend={() => onSend('send-ficha-link')} />
+      )}
 
       <LinkVisitDialog open={linking} onClose={() => setLinking(false)} detail={detail} />
     </StageCard>

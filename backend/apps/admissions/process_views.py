@@ -227,8 +227,9 @@ class CaseDetailView(APIView):
 STAGE_UPDATERS = {
     "informes": process.update_informes,
     "visita": process.update_visita,
-    "examen": process.update_examen,
+    "becas": process.update_becas,
     "documentacion": process.update_documentacion,
+    "examen": process.update_examen,
 }
 
 
@@ -251,7 +252,7 @@ def patch_stage(request, pk, stage):
 
 
 class CaseStageView(APIView):
-    """PATCH admin/cases/<pk>/<stage>/ for informes, examen and documentacion."""
+    """PATCH admin/cases/<pk>/<stage>/ for informes, becas, documentacion and examen."""
 
     admin_area = AREA
     permission_classes = [IsAdmin]
@@ -323,9 +324,6 @@ class CaseActionView(APIView):
         ser = ActionSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         kwargs = {"channel": ser.validated_data.get("channel") or None}
-        if action == "send-ficha-link":
-            kwargs["override"] = ser.validated_data.get("override", False)
-            kwargs["override_reason"] = ser.validated_data.get("override_reason", "")
         lead = get_object_or_404(PreRegistration, pk=pk)
         try:
             out = fn(lead, request.user, **kwargs)

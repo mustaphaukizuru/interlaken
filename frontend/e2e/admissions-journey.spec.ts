@@ -4,13 +4,15 @@ import { CYCLE_START, choose, makeCurp, next } from './fichaHelpers';
 
 /**
  * The admission process end to end (Fase 5, «Expediente»), against the real
- * dev backend: the office creates a prospect, records the Informes outcome,
- * links the visit the family booked and marks it attended, schedules the
- * exam (the private ficha is refused until then) and records «Aceptado»,
- * sends the result with the ficha link in one message (copied); the family
- * fills the ficha on a 390 px phone; the office marks the documents
- * «Entregado en físico», adds a beca, records the inscripción payment,
- * «Marcar como inscrito», and downloads the ficha in Excel and PDF.
+ * dev backend, in the school's six steps (2026-12): the office creates a
+ * prospect, records the Informes outcome, links the visit the family booked
+ * and records «Asistió y llena ficha de inscripción» (the private ficha link
+ * opens: refused before that), copies the ficha link before any exam, adds a
+ * beca in «Becas y descuentos» and continues; the family fills the ficha on a
+ * 390 px phone; in «Ficha de inscripción y documentación» the office marks
+ * the documents «Entregado en físico» and records the inscripción payment;
+ * the exam gets a date and «Aceptado» (on to «Inscripción»); «Marcar como
+ * inscrito»; and the ficha downloads in Excel and PDF.
  *
  * Synthetic people only, unique per run (phone, email, surname). The staff
  * side runs at iPad landscape width (the office's device).
@@ -115,39 +117,39 @@ test('the office takes a prospect from the first call to «Inscrito»', async ({
     await link.getByRole('radio').first().check();
     await link.getByRole('button', { name: 'Vincular visita' }).click();
     await expect(visita.getByRole('list', { name: 'Visitas vinculadas' })).toContainText('10:00');
-    await visita.getByText('Asistió y agenda examen', { exact: true }).click();
+    // The ficha is private: refused until the family decides to enrol.
+    const early = await request.post(`/api/v1/admissions/admin/cases/${caseId}/actions/send-ficha-link/`, { headers: auth, data: { channel: 'whatsapp' } });
+    expect(early.status(), await early.text()).toBe(409);
+    expect((await early.json()).code).toBe('not_ready');
+    await visita.getByText('Asistió y llena ficha de inscripción', { exact: true }).click();
     await visita.getByRole('button', { name: 'Guardar resultado' }).click();
-    await stageIs(page, 'Examen');
+    await stageIs(page, 'Becas y descuentos');
     // The slot is weeks ahead: the case moves on, but a visit that has not
     // happened yet is never marked «Asistió» (QA 2026-11-24).
     await expect(visita.getByRole('list', { name: 'Visitas vinculadas' })).not.toContainText('Asistió');
 
-    // ── 3 · Examen: date, then «Aceptado» ──────────────────────────────────
-    const examen = await openCard(page, 'examen', '3.');
-    const exam = new Date();
-    exam.setDate(exam.getDate() + 3);
-    const examLocal = `${exam.getFullYear()}-${String(exam.getMonth() + 1).padStart(2, '0')}-${String(exam.getDate()).padStart(2, '0')}T09:00`;
-    await examen.getByLabel('Fecha y hora del examen').fill(examLocal);
-    await examen.getByRole('button', { name: 'Agendar examen' }).click();
-    await expect(examen.getByRole('button', { name: 'Guardar cambios' })).toBeVisible();
-    // The ficha is private: an «Examen agendado» is not enough.
-    await expect(examen.getByText('La ficha de inscripción se envía cuando el examen está registrado como Aceptado.', { exact: false })).toBeVisible();
-    await examen.getByText('Aceptado', { exact: true }).click();
-    await examen.getByRole('button', { name: 'Guardar resultado' }).click();
-    await stageIs(page, 'Documentación y acuerdos');
-    await expect(page.getByRole('group', { name: 'Siguiente paso' })).toContainText('Enviar resultado y ficha');
-
-    // ── The result and the ficha link in one message, copied ───────────────
-    await examen.getByRole('button', { name: 'Enviar resultado y ficha' }).click();
-    const send = page.getByRole('dialog', { name: 'Enviar resultado y ficha' });
-    await send.getByRole('radio', { name: /Copiar mensaje/ }).check();
-    await send.getByRole('button', { name: 'Copiar mensaje' }).click();
-    await expect(send.getByRole('status')).toContainText(/Mensaje copiado|Copie el texto/);
+    // ── The ficha link right after the visit, before any exam, copied ──────
+    await visita.getByRole('button', { name: /Enviar liga de la ficha/ }).click();
+    const send = page.getByRole('dialog', { name: 'Enviar ficha de inscripción' });
+    await send.getByRole('radio', { name: /Copiar liga/ }).check();
+    await send.getByRole('button', { name: 'Copiar liga' }).click();
+    await expect(send.getByRole('status')).toContainText(/Liga copiada|Copie el texto/);
     const message = (await send.locator('pre').first().textContent()) ?? '';
-    expect(message).toContain('fue aceptado/a');
     const fichaUrl = new URL(message.match(/https?:\/\/\S+\/pre-registro\?\S+/)![0]);
     expect(fichaUrl.pathname).toBe('/pre-registro');
     await send.getByRole('button', { name: 'Listo' }).click();
+
+    // ── 3 · Becas y descuentos: a beca, then «Continuar» ───────────────────
+    const becas = await openCard(page, 'becas', '3.');
+    await becas.getByRole('button', { name: /Agregar beca o descuento/ }).click();
+    const beca = page.getByRole('dialog', { name: 'Agregar beca o descuento' });
+    await beca.getByLabel('Porcentaje (%)').fill('20');
+    await beca.getByLabel('Autorizó').fill('Dirección general');
+    await beca.getByRole('button', { name: 'Agregar' }).click();
+    await expect(becas.getByRole('list', { name: 'Becas y descuentos' })).toContainText('Beca 20% en colegiatura');
+    await expect(becas.getByRole('button', { name: 'Sin beca: continuar' })).toBeDisabled();
+    await becas.getByRole('button', { name: /^Continuar/ }).click();
+    await stageIs(page, 'Ficha de inscripción y documentación');
 
     // ── The family fills the ficha on a phone ──────────────────────────────
     const family = await browser.newContext({ viewport: PHONE, serviceWorkers: 'block' });
@@ -193,7 +195,7 @@ test('the office takes a prospect from the first call to «Inscrito»', async ({
     expect(await f.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     await family.close();
 
-    // ── 4 · Documentación y acuerdos ───────────────────────────────────────
+    // ── 4 · Ficha de inscripción y documentación: documents and payment ────
     await page.reload();
     await expect(page.getByRole('heading', { level: 1, name: child })).toBeVisible();
     const docs = await openCard(page, 'documentacion', '4.');
@@ -207,22 +209,32 @@ test('the office takes a prospect from the first call to «Inscrito»', async ({
       await expect(page.getByRole('dialog', { name: 'Marcar como entregado en físico' })).toBeHidden();
     }
     await expect(docs.getByText('Documentos completos', { exact: true })).toBeVisible();
-
-    await docs.getByRole('button', { name: /Agregar beca o descuento/ }).click();
-    const beca = page.getByRole('dialog', { name: 'Agregar beca o descuento' });
-    await beca.getByLabel('Porcentaje (%)').fill('20');
-    await beca.getByLabel('Autorizó').fill('Dirección general');
-    await beca.getByRole('button', { name: 'Agregar' }).click();
-    await expect(docs.getByRole('list', { name: 'Becas y descuentos' })).toContainText('Beca 20% en colegiatura');
-
-    // ── 5 · Inscripción: payment, then «Marcar como inscrito» ──────────────
-    const inscripcion = await openCard(page, 'inscrito', '5.');
-    await inscripcion.getByRole('button', { name: /Registrar pago/ }).click();
+    await docs.getByRole('button', { name: /^Registrar pago$/ }).click();
     const pay = page.getByRole('dialog', { name: 'Registrar pago de inscripción' });
     await pay.getByLabel('Monto (MXN)').fill('9500');
     await pay.getByLabel('Referencia (opcional)').fill(`REF-${run}`);
     await pay.getByRole('button', { name: 'Registrar pago' }).click();
-    await expect(inscripcion.getByRole('list', { name: 'Pagos de inscripción' })).toContainText('9,500.00');
+    await expect(docs.getByRole('list', { name: 'Pagos de inscripción' })).toContainText('9,500.00');
+
+    // ── 5 · Examen: date, then «Aceptado» (no ficha box here any more) ─────
+    const examen = await openCard(page, 'examen', '5.');
+    await expect(examen.getByText('Ficha de inscripción', { exact: true })).toHaveCount(0);
+    const exam = new Date();
+    exam.setDate(exam.getDate() + 3);
+    const examLocal = `${exam.getFullYear()}-${String(exam.getMonth() + 1).padStart(2, '0')}-${String(exam.getDate()).padStart(2, '0')}T09:00`;
+    await examen.getByLabel('Fecha y hora del examen').fill(examLocal);
+    await examen.getByRole('button', { name: 'Agendar examen' }).click();
+    await expect(examen.getByRole('button', { name: 'Guardar cambios' })).toBeVisible();
+    await stageIs(page, 'Examen');
+    await expect(examen).toContainText('Pasa a «Inscripción».');
+    await examen.getByText('Aceptado', { exact: true }).click();
+    await examen.getByRole('button', { name: 'Guardar resultado' }).click();
+    await stageIs(page, 'Inscripción');
+    await expect(page.getByRole('group', { name: 'Siguiente paso' })).toContainText('Enviar resultado del examen');
+
+    // ── 6 · Inscripción: the checks, then «Marcar como inscrito» ───────────
+    const inscripcion = await openCard(page, 'inscripcion', '6.');
+    await expect(inscripcion.getByRole('list', { name: 'Requisitos para inscribir' })).toContainText('Examen aceptado');
     await inscripcion.getByRole('button', { name: /Marcar como inscrito/ }).click();
     const enroll = page.getByRole('dialog', { name: /Marcar como inscrito/ });
     await enroll.getByLabel('Grupo (opcional)').fill('A');

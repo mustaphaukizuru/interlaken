@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { FileSignature, Info, Lock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/Button';
 import type { FieldErrorMap } from '@/lib/apiErrors';
-import { fmtDay, fmtDayTime, fromLocalInput, toLocalInput } from '@/lib/caseStages';
+import { fmtDayTime, fromLocalInput, toLocalInput } from '@/lib/caseStages';
 import { casesApi, useCaseWrite, type CaseAction, type CaseDetail } from '@/hooks/queries/cases';
 import { ChoiceGroup, ErrorSummary, SaveStatus, TextareaField, errorsFrom } from './formKit';
 import { ReadOnlyNote, SentRow } from './caseBits';
@@ -22,18 +21,14 @@ export function examenSummary(d: CaseDetail): string {
   return [
     d.examen.exam_at ? `Examen ${fmtDayTime(d.examen.exam_at)}` : 'Sin fecha de examen',
     d.examen.result ? d.examen.result_label : '',
-    d.ficha_link.sent_at ? 'ficha enviada' : '',
   ].filter(Boolean).join(' · ');
 }
 
 /**
- * 3 · Examen: date and time, notes, when the results are given, the result
- * (Aceptado / No aceptado with a reason, which closes the case) and the
- * messages: exam date and result. The ficha de inscripción is private: its
- * link goes out only once the result is «Aceptado», in the same message as
- * the result («Enviar resultado y ficha»); «Enviar ficha de inscripción»
- * resends it. Before «Aceptado» the button stays disabled with the reason
- * (an administrator may override it with a written reason).
+ * 5 · Examen: date and time, notes, when the results are given, the result
+ * (Aceptado: on to «Inscripción»; No aceptado with a reason, which closes the
+ * case) and the messages: exam date and result. The ficha de inscripción
+ * lives in step 4 (it no longer waits for the exam).
  */
 export function ExamenCard({ detail, state, open, onToggle, onSend }: {
   detail: CaseDetail;
@@ -91,16 +86,16 @@ export function ExamenCard({ detail, state, open, onToggle, onSend }: {
         setResult(''); setReason(''); setChanging(false);
         toast.success(result === 'no_aceptado'
           ? 'Expediente cerrado: no aceptado.'
-          : `Aceptado. Expediente en «${d.stage_label}». Siguiente paso: enviar el resultado y la ficha.`);
+          : `Aceptado. Expediente en «${d.stage_label}». Siguiente paso: enviar el resultado.`);
       },
       onError: (e) => setResultErrors(errorsFrom(e)),
     });
   };
 
-  const gate = detail.ficha_link;
   const scheduled = !!detail.examen.exam_at;
-  // «Aceptado» and the link may go out: one message carries the result and the ficha.
-  const resultWithFicha = detail.examen.result === 'aceptado' && gate.allowed;
+  // «Aceptado» while the family has not sent its ficha: the result carries its link.
+  const resultWithFicha = detail.examen.result === 'aceptado' && detail.ficha_link.allowed
+    && (!detail.ficha || detail.ficha.status === 'draft');
 
   return (
     <StageCard stage="examen" state={state} open={open} onToggle={onToggle} summary={examenSummary(detail)}>
@@ -157,7 +152,7 @@ export function ExamenCard({ detail, state, open, onToggle, onSend }: {
               onChange={(v) => { setResult(v); setResultErrors({}); }}
               error={resultErrors.result}
               options={[
-                { value: 'aceptado', label: 'Aceptado', hint: 'Pasa a «Documentación y acuerdos» y habilita la ficha de inscripción.' },
+                { value: 'aceptado', label: 'Aceptado', hint: 'Pasa a «Inscripción».' },
                 { value: 'no_aceptado', label: 'No aceptado', hint: 'Cierra el expediente.', tone: 'negative' },
               ]}
             />
@@ -175,37 +170,6 @@ export function ExamenCard({ detail, state, open, onToggle, onSend }: {
         ) : <ReadOnlyNote stage={detail.stage} />}
       </div>
 
-      <div className="space-y-3 rounded-md bg-cream-2 p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="flex items-center gap-2 font-semibold text-ink"><FileSignature size={16} aria-hidden="true" /> Ficha de inscripción</h3>
-            <p className="mt-0.5 text-sm text-muted">
-              {gate.sent_at ? `Liga enviada el ${fmtDayTime(gate.sent_at)}.` : 'Liga sin enviar.'}
-              {detail.ficha?.invite_expires_at && !detail.ficha.invite_used_at && detail.ficha.status === 'draft'
-                ? ` Vence el ${fmtDay(detail.ficha.invite_expires_at)}.` : ''}
-              {detail.ficha && detail.ficha.status !== 'draft' ? ` La familia la envió (${detail.ficha.status_label.toLowerCase()}).` : ''}
-            </p>
-          </div>
-          <Button type="button" variant="secondary"
-            onClick={() => onSend('send-ficha-link')} disabled={!gate.allowed && !gate.can_override}
-            aria-describedby={!gate.allowed && gate.reason ? 'ficha-link-reason' : undefined}>
-            {gate.sent_at ? 'Reenviar ficha de inscripción' : 'Enviar ficha de inscripción'}
-          </Button>
-        </div>
-        <p id="ficha-link-reason" role="status" aria-live="polite" className="flex items-start gap-2 text-xs text-muted">
-          {!gate.allowed && gate.reason ? (
-            <>
-              <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber" aria-hidden="true" />
-              <span>{gate.reason}{gate.can_override ? ' Como administrador puede enviarla antes, con un motivo.' : ''}</span>
-            </>
-          ) : gate.allowed && !gate.sent_at && !detail.examen.result_sent_at ? (
-            <>
-              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-purple" aria-hidden="true" />
-              <span>La liga va con el resultado: use «Enviar resultado y ficha».</span>
-            </>
-          ) : null}
-        </p>
-      </div>
     </StageCard>
   );
 }

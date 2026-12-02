@@ -59,6 +59,11 @@ const asAdmin = () => useAuthStore.setState({ user: { id: 1, role: 'admin', emai
 const asStaff = () => useAuthStore.setState({ user: { id: 2, role: 'staff', staff_areas: ['admisiones'], email: 'recepcion@ejemplo.test' } as never, isAuthenticated: true });
 
 const nextStep = () => within(screen.getByRole('group', { name: 'Siguiente paso' }));
+/** One stage card, once the Expediente rendered. */
+const cardOf = async (id: string) => {
+  await screen.findByRole('heading', { level: 1, name: 'Lucía Prueba Ejemplo' });
+  return within(document.getElementById(id)!);
+};
 
 const sendResult = (over: Record<string, unknown> = {}) => ({
   data: {
@@ -82,8 +87,10 @@ describe('AdminCase (Expediente)', () => {
   it.each<[StageKey, string, string]>([
     ['informes', '1. Informes: etapa actual', 'Enviar cuotas'],
     ['visita', '2. Visita guiada: etapa actual', 'Registrar resultado de la visita'],
-    ['examen', '3. Examen: etapa actual', 'Agendar examen'],
-    ['documentacion', '4. Documentación y acuerdos: etapa actual', 'Registrar pago de inscripción'],
+    ['becas', '3. Becas y descuentos: etapa actual', 'Registrar becas y descuentos'],
+    ['documentacion', '4. Ficha de inscripción y documentación: etapa actual', 'Registrar pago de inscripción'],
+    ['examen', '5. Examen: etapa actual', 'Agendar examen'],
+    ['inscripcion', '6. Inscripción: etapa actual', 'Marcar como inscrito'],
   ])('renders a case in «%s»: StageBar, its card open, the next action', async (stage, step, next) => {
     serve(makeCase(stage));
     renderCase();
@@ -93,7 +100,7 @@ describe('AdminCase (Expediente)', () => {
     expect(card).toHaveAttribute('aria-expanded', 'true');
     expect(nextStep().getByRole('button', { name: new RegExp(next) })).toBeInTheDocument();
     // Only the current stage's card starts open.
-    const others = ['informes', 'visita', 'examen', 'documentacion', 'inscrito'].filter((s) => s !== stage);
+    const others = ['informes', 'visita', 'becas', 'documentacion', 'examen', 'inscripcion'].filter((s) => s !== stage);
     others.forEach((s) => expect(document.getElementById(`etapa-${s}-toggle`)).toHaveAttribute('aria-expanded', 'false'));
   });
 
@@ -106,7 +113,8 @@ describe('AdminCase (Expediente)', () => {
     expect(await screen.findByText(/matrícula 270001/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Abrir la ficha del alumno' })).toHaveAttribute('href', '/admin/alumnos/44');
     expect(screen.queryByText('Siguiente paso')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '5. Inscrito: completada' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '6. Inscripción: completada' })).toBeInTheDocument();
+    expect(document.getElementById('etapa-inscripcion-toggle')).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('a closed case shows the reason and reopens with a required note', async () => {
@@ -210,70 +218,61 @@ describe('AdminCase (Expediente)', () => {
       expect(within(dialog).getByRole('radio', { name: /Por WhatsApp/ })).toBeChecked();
     });
 
-    it('the ficha before «Aceptado»: disabled reason on the card, an administrator overrides it with a reason', async () => {
+    it('the ficha before the family decided to enrol: disabled with the reason, no override', async () => {
       const user = userEvent.setup();
       serve(makeCase('visita'));
-      post.mockResolvedValue(sendResult({ link: 'https://ejemplo.test/pre-registro?rid=3&token=x', expires_at: '2026-12-05T10:00:00-06:00', override: true }) as never);
       renderCase();
-      await user.click(await screen.findByRole('button', { name: '3. Examen: pendiente' }));
+      await user.click(await screen.findByRole('button', { name: '4. Ficha de inscripción y documentación: pendiente' }));
       // The card says why, with an icon and words (not colour alone).
-      const button = await screen.findByRole('button', { name: 'Enviar ficha de inscripción' });
-      expect(button).toHaveAccessibleDescription(/se envía cuando el examen está registrado como Aceptado\. Como administrador puede enviarla antes, con un motivo\./);
-      await user.click(button);
-      const dialog = await screen.findByRole('dialog', { name: 'Enviar ficha de inscripción' });
-      expect(within(dialog).getByText('La ficha de inscripción se envía cuando el examen está registrado como Aceptado.')).toBeInTheDocument();
-      const submit = within(dialog).getByRole('button', { name: 'Enviar por correo' });
-      expect(submit).toBeDisabled();
-      await user.click(within(dialog).getByRole('checkbox', { name: /Enviar de todos modos/ }));
-      // The reason is required: asked for, never sent without it.
-      expect(submit).toBeEnabled();
-      await user.click(submit);
-      expect(await within(dialog).findByRole('alert')).toHaveTextContent('Escriba por qué envía la ficha antes del resultado «Aceptado».');
-      expect(post).not.toHaveBeenCalled();
-      await user.type(within(dialog).getByLabelText('Motivo (obligatorio)'), 'Hermano inscrito; examen el lunes.');
-      await user.click(submit);
-      await waitFor(() => expect(post).toHaveBeenCalledWith('/admissions/admin/cases/7/actions/send-ficha-link/', {
-        channel: 'email', override: true, override_reason: 'Hermano inscrito; examen el lunes.',
+      const button = await screen.findByRole('button', { name: 'Enviar liga de la ficha' });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAccessibleDescription(/Asistió y llena ficha de inscripción/);
+      expect(screen.queryByRole('checkbox', { name: /Enviar de todos modos/ })).not.toBeInTheDocument();
+    });
+
+    it('«Asistió y llena ficha»: the ficha link goes out from the Visita card, before any exam', async () => {
+      const user = userEvent.setup();
+      serve(makeCase('becas', {
+        visita: { outcome: 'llena_ficha', outcome_label: 'Asistió y llena ficha de inscripción', outcome_at: '2026-11-19T10:00:00-06:00', note: '', bookings: [] },
       }));
+      post.mockResolvedValue(sendResult({ link: 'https://ejemplo.test/pre-registro?rid=3&token=x', expires_at: '2026-12-05T10:00:00-06:00' }) as never);
+      renderCase();
+      await user.click(await screen.findByRole('button', { name: '2. Visita guiada: completada' }));
+      const visita = within(document.getElementById('etapa-visita')!);
+      await user.click(await visita.findByRole('button', { name: /Enviar liga de la ficha/ }));
+      const dialog = await screen.findByRole('dialog', { name: 'Enviar ficha de inscripción' });
+      expect(within(dialog).getByText(/para la familia que decidió inscribirse después de la visita/)).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'Enviar por correo' }));
+      await waitFor(() => expect(post).toHaveBeenCalledWith('/admissions/admin/cases/7/actions/send-ficha-link/', { channel: 'email' }));
       expect(await within(dialog).findByText(/La liga vence el/)).toBeInTheDocument();
     });
 
-    it('a 409 «not_admitted» from the server offers the override to an administrator', async () => {
+    it('a 409 «not_ready» from the server shows the reason and keeps the send disabled', async () => {
       const user = userEvent.setup();
       // The page thinks it is allowed (stale): the server refuses.
-      serve(makeCase('examen', { ficha_link: { allowed: true, overridable: false, reason: '', sent_at: null, can_override: false } }));
-      post.mockRejectedValueOnce({ response: { status: 409, data: { detail: 'La ficha de inscripción se envía cuando el examen está registrado como Aceptado.', code: 'not_admitted', overridable: true } } });
-      post.mockResolvedValueOnce(sendResult() as never);
+      serve(makeCase('documentacion'));
+      post.mockRejectedValueOnce({ response: { status: 409, data: { detail: 'La ficha de inscripción se envía cuando la familia decide inscribirse.', code: 'not_ready' } } });
       renderCase();
-      await user.click(await screen.findByRole('button', { name: 'Enviar ficha de inscripción' }));
+      await user.click(await screen.findByRole('button', { name: 'Enviar liga de la ficha' }));
       const dialog = await screen.findByRole('dialog', { name: 'Enviar ficha de inscripción' });
       await user.click(within(dialog).getByRole('button', { name: 'Enviar por correo' }));
-      const override = await within(dialog).findByRole('checkbox', { name: /Enviar de todos modos/ });
-      expect(within(dialog).getByText('La ficha de inscripción se envía cuando el examen está registrado como Aceptado.')).toBeInTheDocument();
+      expect(await within(dialog).findByText('La ficha de inscripción se envía cuando la familia decide inscribirse.')).toBeInTheDocument();
       expect(within(dialog).getByRole('button', { name: 'Enviar por correo' })).toBeDisabled();
-      await user.click(override);
-      await user.type(within(dialog).getByLabelText('Motivo (obligatorio)'), 'Autorizó la dirección.');
-      await user.click(within(dialog).getByRole('button', { name: 'Enviar por correo' }));
-      await waitFor(() => expect(post).toHaveBeenLastCalledWith('/admissions/admin/cases/7/actions/send-ficha-link/', {
-        channel: 'email', override: true, override_reason: 'Autorizó la dirección.',
-      }));
+      expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
     });
 
-    it('staff without the admin role cannot override the ficha gate', async () => {
-      const user = userEvent.setup();
-      asStaff();
-      serve(makeCase('visita', { ficha_link: { allowed: false, overridable: true, code: 'not_admitted', reason: 'La ficha de inscripción se envía cuando el examen está registrado como Aceptado.', sent_at: null, can_override: false } }));
+    it('the Examen card no longer holds the ficha', async () => {
+      serve(makeCase('examen'));
       renderCase();
-      await user.click(await screen.findByRole('button', { name: '3. Examen: pendiente' }));
-      const button = await screen.findByRole('button', { name: 'Enviar ficha de inscripción' });
-      expect(button).toBeDisabled();
-      expect(button).toHaveAccessibleDescription('La ficha de inscripción se envía cuando el examen está registrado como Aceptado.');
+      const examen = await cardOf('etapa-examen');
+      expect(examen.queryByText('Ficha de inscripción')).not.toBeInTheDocument();
+      expect(examen.queryByRole('button', { name: /ficha/i })).not.toBeInTheDocument();
     });
 
-    it('«Aceptado»: the next step sends the result and the ficha in one message', async () => {
+    it('«Aceptado» without a ficha yet: the result carries its link in one message', async () => {
       const user = userEvent.setup();
-      serve(makeCase('documentacion', {
-        next_action: { code: 'send_exam_result', label: 'Enviar resultado y ficha' },
+      serve(makeCase('inscripcion', {
+        next_action: { code: 'send_exam_result', label: 'Enviar resultado del examen' },
         examen: { exam_at: '2026-11-18T09:00:00-06:00', exam_notes: '', exam_results_at: null, result: 'aceptado', result_label: 'Aceptado', reason: '', date_sent_at: null, result_sent_at: null },
       }));
       post.mockResolvedValue(sendResult({
@@ -282,28 +281,31 @@ describe('AdminCase (Expediente)', () => {
       }) as never);
       renderCase();
       await screen.findByRole('heading', { level: 1, name: 'Lucía Prueba Ejemplo' });
-      await user.click(nextStep().getByRole('button', { name: /Enviar resultado y ficha/ }));
+      await user.click(nextStep().getByRole('button', { name: /Enviar resultado del examen/ }));
       const dialog = await screen.findByRole('dialog', { name: 'Enviar resultado y ficha' });
-      expect(within(dialog).getByText(/El resultado «Aceptado» y la liga personal a la ficha de inscripción, en un solo mensaje/)).toBeInTheDocument();
+      expect(within(dialog).getByText(/que la familia todavía no envía, en un solo mensaje/)).toBeInTheDocument();
       // Copied, the whole message travels (it carries the link).
       expect(within(dialog).getByRole('radio', { name: /Copiar mensaje/ })).toBeInTheDocument();
       await user.click(within(dialog).getByRole('button', { name: 'Enviar por correo' }));
       await waitFor(() => expect(post).toHaveBeenCalledWith('/admissions/admin/cases/7/actions/send-exam-result/', { channel: 'email' }));
-      // The Examen card offers the same single message.
-      await user.click(screen.getByRole('button', { name: 'Listo' }));
-      await user.click(within(screen.getByRole('navigation', { name: 'Etapas del proceso de admisión' })).getByRole('button', { name: /^3\. Examen/ }));
-      await waitFor(() => expect(document.getElementById('etapa-examen')).not.toBeNull());
-      const examen = within(document.getElementById('etapa-examen')!);
-      expect(await examen.findByRole('button', { name: /Enviar resultado y ficha/ })).toBeInTheDocument();
-      expect(examen.getByText('La liga va con el resultado: use «Enviar resultado y ficha».')).toBeInTheDocument();
-      // «Documentación y acuerdos» says the same (no ficha yet).
-      const docs = within(document.getElementById('etapa-documentacion')!);
-      expect(docs.getByRole('button', { name: 'Enviar resultado y ficha' })).toBeInTheDocument();
+    });
+
+    it('«Aceptado» after the family sent its ficha: the result goes alone', async () => {
+      const user = userEvent.setup();
+      serve(makeCase('inscripcion', {
+        next_action: { code: 'send_exam_result', label: 'Enviar resultado del examen' },
+        examen: { exam_at: '2026-11-18T09:00:00-06:00', exam_notes: '', exam_results_at: null, result: 'aceptado', result_label: 'Aceptado', reason: '', date_sent_at: null, result_sent_at: null },
+        ficha: { id: 3, status: 'submitted', status_label: 'Enviada', ficha_version: 2, submitted_at: '2026-11-15T10:00:00-06:00', invite_expires_at: null, invite_used_at: null, completeness: null, documents: { state: 'complete', ok: true, detail: '', missing: [], counts: null }, student: null },
+      }));
+      renderCase();
+      await screen.findByRole('heading', { level: 1, name: 'Lucía Prueba Ejemplo' });
+      await user.click(nextStep().getByRole('button', { name: /Enviar resultado del examen/ }));
+      expect(await screen.findByRole('dialog', { name: 'Enviar resultado del examen' })).toBeInTheDocument();
     });
   });
 
   describe('Inscripción', () => {
-    const ready = () => makeCase('documentacion', {
+    const ready = () => makeCase('inscripcion', {
       next_action: { code: 'enroll', label: 'Marcar como inscrito' },
       inscrito: { enrolled_at: null, payments: [{ id: 1, paid_on: '2026-11-20', amount: '9500.00', method: 'transferencia', method_label: 'Transferencia', reference: 'REF-1', note: '', summary: '$9,500.00 · transferencia · 20 de noviembre de 2026 · ref. REF-1', recorded_by: 'admin@ejemplo.test', created_at: '' }], gates: gates() },
     });
@@ -316,7 +318,7 @@ describe('AdminCase (Expediente)', () => {
         credentials: [{ email: 'marta@ejemplo.test', password: 'Abc123xyz9', name: 'Marta Ejemplo' }], unlinked: [],
       } } as never);
       renderCase();
-      await user.click(await screen.findByRole('button', { name: /Marcar como inscrito/ }));
+      await user.click((await screen.findAllByRole('button', { name: /Marcar como inscrito/ }))[0]);
       const dialog = await screen.findByRole('dialog', { name: /Marcar como inscrito/ });
       expect(within(dialog).getByRole('list', { name: 'Requisitos para inscribir' })).toBeInTheDocument();
       await user.type(within(dialog).getByLabelText('Grupo (opcional)'), 'b');
@@ -335,7 +337,7 @@ describe('AdminCase (Expediente)', () => {
       serve(ready());
       post.mockRejectedValue({ response: { status: 400, data: { detail: 'Faltan requisitos para marcar como inscrito.', code: 'gates', gates: gates({ payment: false }) } } });
       renderCase();
-      await user.click(await screen.findByRole('button', { name: /Marcar como inscrito/ }));
+      await user.click((await screen.findAllByRole('button', { name: /Marcar como inscrito/ }))[0]);
       const dialog = await screen.findByRole('dialog', { name: /Marcar como inscrito/ });
       await user.click(within(dialog).getByRole('button', { name: 'Crear alumno y cuentas' }));
       expect(await within(dialog).findByText('Faltan requisitos para marcar como inscrito.')).toBeInTheDocument();
@@ -345,12 +347,11 @@ describe('AdminCase (Expediente)', () => {
 
     it('only documents missing: an administrator waives them with a reason', async () => {
       const user = userEvent.setup();
-      serve(makeCase('documentacion', { inscrito: { enrolled_at: null, payments: [], gates: gates({ documents: false }) } }));
+      serve(makeCase('inscripcion', { inscrito: { enrolled_at: null, payments: [], gates: gates({ documents: false }) } }));
       post.mockResolvedValue({ data: { already: false, case: makeCase('inscrito'), student: 44, student_id: '270001', credentials: [], unlinked: [] } } as never);
       renderCase();
-      await user.click(await screen.findByRole('button', { name: /5\. Inscrito/ }));
       expect(await screen.findByText(/como administrador puede dispensarlos/)).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: /Marcar como inscrito/ }));
+      await user.click(screen.getAllByRole('button', { name: /Marcar como inscrito/ })[0]);
       const dialog = await screen.findByRole('dialog', { name: /Marcar como inscrito/ });
       const submit = within(dialog).getByRole('button', { name: 'Crear alumno y cuentas' });
       expect(submit).toBeDisabled();
@@ -362,14 +363,15 @@ describe('AdminCase (Expediente)', () => {
       await waitFor(() => expect(post).toHaveBeenCalledWith('/admissions/admin/cases/7/enroll/', expect.objectContaining({ override_documents: true, override_reason: 'Entrega el acta en enero.' })));
     });
 
-    it('records a payment (no future dates) and voids one with a reason', async () => {
+    it('records a payment in step 4 (no future dates) and voids one with a reason', async () => {
       const user = userEvent.setup();
-      serve(ready());
+      serve(makeCase('documentacion', { inscrito: ready().inscrito }));
       post.mockResolvedValue({ data: { id: 2, summary: '$500.00 · efectivo · 21 de noviembre de 2026' } } as never);
       del.mockResolvedValue({ data: null } as never);
       renderCase();
-      await user.click(await screen.findByRole('button', { name: /5\. Inscrito/ }));
-      await user.click(await screen.findByRole('button', { name: /Registrar pago/ }));
+      const docs = await cardOf('etapa-documentacion');
+      expect(await docs.findByRole('heading', { name: 'Pago de inscripción' })).toBeInTheDocument();
+      await user.click(docs.getByRole('button', { name: /^Registrar pago$/ }));
       const dialog = await screen.findByRole('dialog', { name: 'Registrar pago de inscripción' });
       await user.click(within(dialog).getByRole('button', { name: 'Registrar pago' }));
       expect(within(dialog).getAllByText('El monto debe ser mayor que cero.').length).toBeGreaterThan(0);
@@ -388,12 +390,11 @@ describe('AdminCase (Expediente)', () => {
 
     it('records one payment for a double click, and asks before closing a filled-in payment', async () => {
       const user = userEvent.setup();
-      serve(ready());
+      serve(makeCase('documentacion'));
       let resolve: (v: unknown) => void = () => {};
       post.mockImplementationOnce(() => new Promise((r) => { resolve = r; }) as never);
       renderCase();
-      await user.click(await screen.findByRole('button', { name: /5\. Inscrito/ }));
-      await user.click(await screen.findByRole('button', { name: /Registrar pago/ }));
+      await user.click((await cardOf('etapa-documentacion')).getByRole('button', { name: /^Registrar pago$/ }));
       let dialog = await screen.findByRole('dialog', { name: 'Registrar pago de inscripción' });
       await user.type(within(dialog).getByLabelText('Monto (MXN)'), '500');
       await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
@@ -414,7 +415,7 @@ describe('AdminCase (Expediente)', () => {
   describe('DiscountEditor', () => {
     it('adds a beca for a whole cycle (record only) and validates the fields', async () => {
       const user = userEvent.setup();
-      serve(makeCase('documentacion'));
+      serve(makeCase('becas'));
       post.mockResolvedValue({ data: { id: 9, summary: 'Beca 20% en colegiatura · agosto 2027 a junio 2028' } } as never);
       renderCase();
       await user.click(await screen.findByRole('button', { name: /Agregar beca o descuento/ }));
@@ -434,7 +435,7 @@ describe('AdminCase (Expediente)', () => {
 
     it('a fixed amount over custom months needs both months, in order', async () => {
       const user = userEvent.setup();
-      serve(makeCase('documentacion'));
+      serve(makeCase('becas'));
       post.mockResolvedValue({ data: { id: 9, summary: 'Descuento $500.00 en colegiatura · enero a marzo 2028' } } as never);
       renderCase();
       await user.click(await screen.findByRole('button', { name: /Agregar beca o descuento/ }));
@@ -462,8 +463,8 @@ describe('AdminCase (Expediente)', () => {
 
     it('lists the agreed discounts as readable lines and voids one', async () => {
       const user = userEvent.setup();
-      serve(makeCase('documentacion', { documentacion: {
-        documents_waived: false, documents_waived_reason: '', documents_waived_at: null, agreements_note: '',
+      serve(makeCase('becas', { becas: {
+        outcome: '', outcome_label: 'Sin registrar', outcome_at: null, agreements_note: '',
         discounts: [{ id: 5, kind: 'beca_colegiatura', kind_label: 'Beca en colegiatura', percent: '20.00', amount: null, duration: 'ciclo', duration_label: '1 ciclo', start_month: null, end_month: null, authorized_by: 'Dirección', note: 'Hermano en Secundaria', summary: 'Beca 20% en colegiatura · agosto 2027 a junio 2028', months: 11, created_by: 'admin@ejemplo.test', created_at: '', updated_at: '' }],
       } }));
       del.mockResolvedValue({ data: null } as never);
@@ -475,6 +476,42 @@ describe('AdminCase (Expediente)', () => {
       const dialog = await screen.findByRole('dialog', { name: 'Anular beca o descuento' });
       await user.click(within(dialog).getByRole('button', { name: 'Anular' }));
       await waitFor(() => expect(del).toHaveBeenCalledWith('/admissions/admin/cases/7/discounts/5/', { data: { reason: '' } }));
+    });
+  });
+
+  describe('Becas y descuentos (step 3)', () => {
+    it('«Sin beca: continuar» records no beca and moves on', async () => {
+      const user = userEvent.setup();
+      serve(makeCase('becas'));
+      patch.mockResolvedValue({ data: makeCase('documentacion') } as never);
+      renderCase();
+      const card = await cardOf('etapa-becas');
+      expect(card.getByRole('button', { name: /^Continuar/ })).toBeDisabled();
+      await user.click(card.getByRole('button', { name: 'Sin beca: continuar' }));
+      await waitFor(() => expect(patch).toHaveBeenCalledWith('/admissions/admin/cases/7/becas/', { outcome: 'sin_beca' }));
+      expect(toast.success).toHaveBeenCalledWith('Registrado: sin beca. Expediente en «Ficha de inscripción y documentación».');
+    });
+
+    it('«Continuar» with an agreement saves it in the same request', async () => {
+      const user = userEvent.setup();
+      serve(makeCase('becas'));
+      patch.mockResolvedValue({ data: makeCase('documentacion') } as never);
+      renderCase();
+      const card = await cardOf('etapa-becas');
+      await user.type(card.getByLabelText('Otros acuerdos con la familia'), 'Paga en dos partes.');
+      await user.click(card.getByRole('button', { name: /^Continuar/ }));
+      await waitFor(() => expect(patch).toHaveBeenCalledWith('/admissions/admin/cases/7/becas/', { outcome: 'con_beca', agreements_note: 'Paga en dos partes.' }));
+    });
+
+    it('with a beca registered, «Sin beca» is off', async () => {
+      serve(makeCase('becas', { becas: {
+        outcome: '', outcome_label: 'Sin registrar', outcome_at: null, agreements_note: '',
+        discounts: [{ id: 5, kind: 'beca_colegiatura', kind_label: 'Beca en colegiatura', percent: '20.00', amount: null, duration: 'ciclo', duration_label: '1 ciclo', start_month: null, end_month: null, authorized_by: 'Dirección', note: '', summary: 'Beca 20% en colegiatura · agosto 2027 a junio 2028', months: 11, created_by: 'admin@ejemplo.test', created_at: '', updated_at: '' }],
+      } }));
+      renderCase();
+      const card = await cardOf('etapa-becas');
+      expect(card.getByRole('button', { name: 'Sin beca: continuar' })).toBeDisabled();
+      expect(card.getByRole('button', { name: /^Continuar/ })).toBeEnabled();
     });
   });
 
@@ -528,7 +565,7 @@ describe('AdminCase (Expediente)', () => {
     serve(makeCase('examen'));
     patch.mockImplementation(async (_url: string, body: unknown) => {
       const b = body as Record<string, unknown>;
-      current = makeCase(b.result ? 'documentacion' : 'examen', { exam_at: '2026-12-07T15:00:00.000Z', examen: { ...makeCase().examen, exam_at: '2026-12-07T15:00:00.000Z' } });
+      current = makeCase(b.result ? 'inscripcion' : 'examen', { exam_at: '2026-12-07T15:00:00.000Z', examen: { ...makeCase().examen, exam_at: '2026-12-07T15:00:00.000Z' } });
       return { data: current } as never;
     });
     renderCase();
@@ -563,14 +600,14 @@ describe('AdminCase (Expediente)', () => {
 
   it('a recorded outcome stays as a line until «Cambiar el resultado»', async () => {
     const user = userEvent.setup();
-    serve(makeCase('examen', { visita: { outcome: 'agenda_examen', outcome_label: 'Asistió y agenda examen', outcome_at: '2026-11-19T10:00:00-06:00', note: 'Vino con la abuela.', bookings: [] } }));
+    serve(makeCase('examen', { visita: { outcome: 'llena_ficha', outcome_label: 'Asistió y llena ficha de inscripción', outcome_at: '2026-11-19T10:00:00-06:00', note: 'Vino con la abuela.', bookings: [] } }));
     renderCase();
     await user.click(await screen.findByRole('button', { name: '2. Visita guiada: completada' }));
     const card = document.getElementById('etapa-visita')!;
-    expect(within(card).getByText('Asistió y agenda examen')).toBeInTheDocument();
+    expect(within(card).getByText('Asistió y llena ficha de inscripción')).toBeInTheDocument();
     expect(within(card).queryByRole('radio')).not.toBeInTheDocument();
     await user.click(within(card).getByRole('button', { name: 'Cambiar el resultado o la nota' }));
-    expect(within(card).getAllByRole('radio')).toHaveLength(3);
+    expect(within(card).getAllByRole('radio')).toHaveLength(4);
     expect(within(card).getByLabelText('Nota de la visita (opcional)')).toHaveValue('Vino con la abuela.');
   });
 

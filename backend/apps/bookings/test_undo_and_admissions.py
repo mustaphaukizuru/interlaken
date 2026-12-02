@@ -249,7 +249,7 @@ def test_post_creates_the_case_in_visita_guiada_and_links_the_visit(admin_client
 def test_post_applies_a_result_already_recorded_on_the_visit(admin_client):
     b = _booking(_slot(days=-1), status=Booking.Status.ATTENDED, outcome=Booking.Outcome.ENROLLING)
     r = admin_client.post(_url(b), PROSPECT, format="json")
-    assert r.status_code == 201 and r.data["case"]["stage"] == "examen"
+    assert r.status_code == 201 and r.data["case"]["stage"] == "becas"
 
 
 @pytest.mark.django_db

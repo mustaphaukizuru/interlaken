@@ -6,20 +6,26 @@ import type { StageKey } from '@/lib/caseStages';
  * it, on any stage, for the console tests. Synthetic people only.
  */
 const STAGE_LABEL: Record<StageKey, string> = {
-  informes: 'Informes', visita: 'Visita guiada', examen: 'Examen', documentacion: 'Documentación y acuerdos', inscrito: 'Inscrito', cerrado: 'Cerrado',
+  informes: 'Informes', visita: 'Visita guiada', becas: 'Becas y descuentos', documentacion: 'Ficha de inscripción y documentación',
+  examen: 'Examen', inscripcion: 'Inscripción', inscrito: 'Inscrito', cerrado: 'Cerrado',
 };
 
 const NEXT: Partial<Record<StageKey, { code: string; label: string }>> = {
   informes: { code: 'send_costs', label: 'Enviar cuotas' },
   visita: { code: 'visit_outcome', label: 'Registrar resultado de la visita' },
-  examen: { code: 'schedule_exam', label: 'Agendar examen' },
+  becas: { code: 'becas', label: 'Registrar becas y descuentos' },
   documentacion: { code: 'record_payment', label: 'Registrar pago de inscripción' },
+  examen: { code: 'schedule_exam', label: 'Agendar examen' },
+  inscripcion: { code: 'enroll', label: 'Marcar como inscrito' },
 };
 
-export function gates(over: Partial<Record<'stage' | 'ficha' | 'documents' | 'payment', boolean>> = {}): { ready: boolean; items: GateItem[] } {
-  const ok = { stage: true, ficha: true, documents: true, payment: true, ...over };
+/** Steps 3 to 6: the ficha link is open (no exam needed). */
+const FICHA_OPEN: StageKey[] = ['becas', 'documentacion', 'examen', 'inscripcion'];
+
+export function gates(over: Partial<Record<'exam' | 'ficha' | 'documents' | 'payment', boolean>> = {}): { ready: boolean; items: GateItem[] } {
+  const ok = { exam: true, ficha: true, documents: true, payment: true, ...over };
   const items: GateItem[] = [
-    { key: 'stage', label: 'Expediente en «Documentación y acuerdos»', ok: ok.stage, detail: ok.stage ? '' : 'Está en «Examen».' },
+    { key: 'exam', label: 'Examen aceptado', ok: ok.exam, detail: ok.exam ? '' : 'Registre en «Examen» el resultado «Aceptado».' },
     { key: 'ficha', label: 'Ficha de inscripción enviada por la familia', ok: ok.ficha, detail: ok.ficha ? '' : 'Aún no hay ficha.' },
     {
       key: 'documents', label: 'Documentos completos o dispensados', ok: ok.documents, state: ok.documents ? 'complete' : 'incomplete',
@@ -61,14 +67,18 @@ export function makeCase(stage: StageKey = 'informes', over: Partial<CaseDetail>
     informes: { costs_sent_at: null, visit_link_sent_at: null, outcome: '', outcome_label: 'Sin registrar' },
     visita: { outcome: '', outcome_label: 'Sin registrar', outcome_at: null, note: '', bookings: [] },
     examen: { exam_at: null, exam_notes: '', exam_results_at: null, result: '', result_label: 'Sin resultado', reason: '', date_sent_at: null, result_sent_at: null },
-    documentacion: { documents_waived: false, documents_waived_reason: '', documents_waived_at: null, agreements_note: '', discounts: [] },
-    inscrito: { enrolled_at: null, payments: [], gates: gates({ stage: stage === 'documentacion', ficha: false, payment: false }) },
+    becas: { outcome: '', outcome_label: 'Sin registrar', outcome_at: null, agreements_note: '', discounts: [] },
+    documentacion: { documents_waived: false, documents_waived_reason: '', documents_waived_at: null },
+    inscrito: { enrolled_at: null, payments: [], gates: gates({ exam: stage === 'inscripcion', ficha: false, payment: false }) },
     ficha: null,
     ficha_link: closed
-      ? { allowed: false, overridable: false, code: 'closed', reason: 'El expediente está cerrado. Reábralo para modificarlo.', sent_at: null, can_override: false }
-      : stage === 'documentacion'
-        ? { allowed: true, overridable: false, code: '', reason: '', sent_at: null, can_override: false }
-        : { allowed: false, overridable: true, code: 'not_admitted', reason: 'La ficha de inscripción se envía cuando el examen está registrado como Aceptado.', sent_at: null, can_override: true },
+      ? { allowed: false, code: 'closed', reason: 'El expediente está cerrado. Reábralo para modificarlo.', sent_at: null }
+      : FICHA_OPEN.includes(stage)
+        ? { allowed: true, code: '', reason: '', sent_at: null }
+        : {
+          allowed: false, code: 'not_ready', sent_at: null,
+          reason: 'La ficha de inscripción se envía cuando la familia decide inscribirse: registre en «Visita guiada» el resultado «Asistió y llena ficha de inscripción».',
+        },
     history: [
       {
         id: 1, at: '2026-11-18T10:00:00-06:00', actor: 'admin@ejemplo.test', action: 'update', object_type: 'admissions.preregistration',

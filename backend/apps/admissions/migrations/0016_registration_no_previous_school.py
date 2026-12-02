@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('admissions', '0014_admission_process'),
+        ('admissions', '0015_admissions_steps_v2'),
     ]
 
     operations = [

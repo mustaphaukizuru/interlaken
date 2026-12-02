@@ -9,9 +9,9 @@ import { RegistrationReviewModal } from '@/components/admin/RegistrationReviewMo
 import type { FieldErrorMap } from '@/lib/apiErrors';
 import { fmtDay } from '@/lib/caseStages';
 import { casesApi, useCaseWrite, type CaseAction, type CaseDetail, type DocumentsState } from '@/hooks/queries/cases';
-import { ErrorSummary, SaveStatus, TextareaField, errorsFrom } from './formKit';
+import { ErrorSummary, TextareaField, errorsFrom } from './formKit';
 import { ReadOnlyNote } from './caseBits';
-import { DiscountEditor } from './DiscountEditor';
+import { PaymentBlock, paymentsText } from './PaymentBlock';
 import { StageCard } from './StageCard';
 import type { StepState } from './StageBar';
 
@@ -32,19 +32,19 @@ export function fichaProgress(d: CaseDetail): string {
 
 export function documentacionSummary(d: CaseDetail): string {
   const docs = d.ficha?.documents ?? null;
-  const n = d.documentacion.discounts.length;
   return [
     d.ficha ? `Ficha ${d.ficha.status_label.toLowerCase()}` : 'Sin ficha',
     docs ? DOC_STATE[docs.state].label.toLowerCase() : '',
-    n ? `${n} ${n === 1 ? 'beca o descuento' : 'becas o descuentos'}` : '',
+    paymentsText(d).toLowerCase(),
   ].filter(Boolean).join(' · ');
 }
 
 /**
- * 4 · Documentación y acuerdos: the family's ficha (status, progress,
- * «Revisar ficha»), the documents of its level (Fase 4 checklist, two
- * columns), the administrator's waiver, the becas y descuentos agreed and a
- * note of other agreements.
+ * 4 · Ficha de inscripción y documentación: the family's ficha (its private
+ * link, status, progress, «Revisar ficha»), the documents of its level (Fase
+ * 4 checklist, two columns), the administrator's waiver and the «Pago de
+ * inscripción» (record only). The ficha link opens once the family decided
+ * to enrol (visit «Asistió y llena ficha de inscripción»); no exam needed.
  */
 export function DocumentacionCard({ detail, state, open, onToggle, onSend, isAdmin }: {
   detail: CaseDetail;
@@ -57,26 +57,12 @@ export function DocumentacionCard({ detail, state, open, onToggle, onSend, isAdm
   const openCase = detail.stage !== 'cerrado' && detail.stage !== 'inscrito';
   const [reviewing, setReviewing] = useState(false);
   const [waiving, setWaiving] = useState(false);
-  const [agreements, setAgreements] = useState<string | null>(null);
-  const [saved, setSaved] = useState('');
-  const [errors, setErrors] = useState<FieldErrorMap>({});
   const patch = useCaseWrite(detail.id, (body: Record<string, unknown>) => casesApi.patchStage(detail.id, 'documentacion', body));
   const ficha = detail.ficha;
   const docs = ficha?.documents ?? null;
   const docMeta = docs ? DOC_STATE[docs.state] : null;
   const DocIcon = docMeta?.icon ?? Info;
-  const agreementsValue = agreements ?? detail.documentacion.agreements_note;
   const gate = detail.ficha_link;
-  // The first ficha link goes with the «Aceptado» result (one message).
-  const resultWithFicha = gate.allowed && detail.examen.result === 'aceptado' && !detail.examen.result_sent_at && !gate.sent_at;
-
-  const saveAgreements = () => {
-    setErrors({});
-    patch.mutate({ agreements_note: agreementsValue }, {
-      onSuccess: () => { setAgreements(null); setSaved('Acuerdos guardados.'); },
-      onError: (e) => setErrors(errorsFrom(e)),
-    });
-  };
 
   const unwaive = () => patch.mutate({ documents_waived: false }, {
     onSuccess: () => toast.success('Dispensa quitada: los documentos vuelven a contar.'),
@@ -97,8 +83,8 @@ export function DocumentacionCard({ detail, state, open, onToggle, onSend, isAdm
               </p>
             ) : (
               <p className="mt-0.5 text-sm text-muted">
-                {resultWithFicha
-                  ? 'Todavía no hay ficha. Envíe el resultado con la liga de la ficha para que la familia la llene.'
+                {gate.sent_at
+                  ? `Liga enviada el ${fmtDay(gate.sent_at)}; la familia todavía no envía la ficha.`
                   : 'Todavía no hay ficha. Envíe la liga para que la familia la llene.'}
               </p>
             )}
@@ -109,21 +95,18 @@ export function DocumentacionCard({ detail, state, open, onToggle, onSend, isAdm
                 <Eye size={15} aria-hidden="true" /> Revisar ficha
               </Button>
             )}
-            {openCase && (!ficha || ficha.status === 'draft') && (resultWithFicha ? (
-              <Button type="button" onClick={() => onSend('send-exam-result')}>Enviar resultado y ficha</Button>
-            ) : (
-              <Button type="button" onClick={() => onSend('send-ficha-link')}
-                disabled={!gate.allowed && !gate.can_override}
+            {openCase && (!ficha || ficha.status === 'draft') && (
+              <Button type="button" onClick={() => onSend('send-ficha-link')} disabled={!gate.allowed}
                 aria-describedby={!gate.allowed && gate.reason ? 'docs-ficha-reason' : undefined}>
                 {gate.sent_at ? 'Reenviar liga de la ficha' : 'Enviar liga de la ficha'}
               </Button>
-            ))}
+            )}
           </div>
         </div>
         {openCase && !gate.allowed && gate.reason && (!ficha || ficha.status === 'draft') && (
           <p id="docs-ficha-reason" className="mt-2 flex items-start gap-2 text-xs text-muted">
             <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber" aria-hidden="true" />
-            <span>{gate.reason}{gate.can_override ? ' Como administrador puede enviarla antes, con un motivo.' : ''}</span>
+            <span>{gate.reason}</span>
           </p>
         )}
       </div>
@@ -147,21 +130,9 @@ export function DocumentacionCard({ detail, state, open, onToggle, onSend, isAdm
 
       {ficha ? <DocumentChecklist registrationId={ficha.id} columns={2} /> : null}
 
-      <DiscountEditor detail={detail} readOnly={!openCase} />
+      <PaymentBlock detail={detail} />
 
-      <div className="space-y-3">
-        <TextareaField label="Otros acuerdos con la familia" id="agreements-note" value={agreementsValue}
-          disabled={!openCase} onChange={(e) => { setAgreements(e.target.value); setSaved(''); }} error={errors.agreements_note}
-          placeholder="Pagará la inscripción en dos partes; entrega el acta original en enero." />
-        <ErrorSummary errors={errors} labels={{ agreements_note: 'Acuerdos' }} />
-        {openCase ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" variant="secondary" size="sm" onClick={saveAgreements} loading={patch.isPending}
-              disabled={agreements === null || agreements === detail.documentacion.agreements_note}>Guardar acuerdos</Button>
-            <SaveStatus message={saved} />
-          </div>
-        ) : <ReadOnlyNote stage={detail.stage} />}
-      </div>
+      {!openCase && <ReadOnlyNote stage={detail.stage} />}
 
       <RegistrationReviewModal id={ficha?.id ?? null} open={reviewing && !!ficha} onClose={() => setReviewing(false)} />
       <WaiveDialog open={waiving} onClose={() => setWaiving(false)} detail={detail} />

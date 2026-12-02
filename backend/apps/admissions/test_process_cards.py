@@ -120,8 +120,10 @@ def test_list_filters_counts_next_action_and_days_waiting(admin_client):
     assert r.data["counts"] == {
         "informes": 1,
         "visita": 0,
-        "examen": 1,
+        "becas": 0,
         "documentacion": 0,
+        "examen": 1,
+        "inscripcion": 0,
         "inscrito": 0,
         "cerrado": 1,
     }
@@ -149,7 +151,13 @@ def test_list_filters_counts_next_action_and_days_waiting(admin_client):
 
 
 def test_case_detail_shape(admin_client):
-    lead = at_stage(make_lead(), Stage.DOCUMENTACION, exam_at=future(-3), exam_result="aceptado")
+    lead = at_stage(
+        make_lead(),
+        Stage.INSCRIPCION,
+        exam_at=future(-3),
+        exam_result="aceptado",
+        exam_result_sent_at=future(-2),
+    )
     reg = make_registration(lead)
     booking = make_booking(lead, status=Booking.Status.ATTENDED)
     make_payment(lead)
@@ -167,8 +175,9 @@ def test_case_detail_shape(admin_client):
         "lead",
         "informes",
         "visita",
-        "examen",
+        "becas",
         "documentacion",
+        "examen",
         "inscrito",
         "ficha",
         "ficha_link",
@@ -181,7 +190,7 @@ def test_case_detail_shape(admin_client):
     assert d["visita"]["bookings"][0]["id"] == booking.pk
     assert d["inscrito"]["payments"][0]["summary"].startswith("$9,500.00 · transferencia")
     gates = {g["key"]: g for g in d["inscrito"]["gates"]["items"]}
-    assert gates["stage"]["ok"] and gates["ficha"]["ok"] and gates["payment"]["ok"]
+    assert gates["exam"]["ok"] and gates["ficha"]["ok"] and gates["payment"]["ok"]
     assert gates["documents"]["state"] == "complete" and gates["documents"]["ok"]
     assert d["ficha"]["documents"]["counts"]["done"] == d["ficha"]["documents"]["counts"]["total"]
     assert d["inscrito"]["gates"]["ready"] is True and d["next_action"]["code"] == "enroll"
@@ -241,18 +250,18 @@ def test_informes_no_interesa_needs_a_reason(admin_client):
 
 
 # ── Visita guiada ─────────────────────────────────────────────────────────
-def test_visit_attended_and_books_the_exam(admin_client):
+def test_visit_attended_and_will_fill_in_the_ficha(admin_client):
     lead = at_stage(make_lead(), Stage.VISITA)
     booking = make_booking(lead, slot=make_slot(days=-1))  # the visit already happened
     r = admin_client.patch(
         card(lead, "visita"),
-        {"outcome": "agenda_examen", "note": "Le gustó el patio"},
+        {"outcome": "llena_ficha", "note": "Le gustó el patio"},
         format="json",
     )
-    assert r.status_code == 200 and r.data["stage"] == "examen"
+    assert r.status_code == 200 and r.data["stage"] == "becas"
     booking.refresh_from_db()
     assert booking.status == "attended" and booking.outcome == "enrolling"
-    assert r.data["visita"]["outcome_label"] == "Asistió y agenda examen"
+    assert r.data["visita"]["outcome_label"] == "Asistió y llena ficha de inscripción"
 
 
 def test_visit_no_show_reschedules_or_closes(admin_client):
@@ -315,7 +324,7 @@ def test_exam_rules(admin_client):
     no_reason = admin_client.patch(card(lead, "examen"), {"result": "no_aceptado"}, format="json")
     assert no_reason.status_code == 400 and "reason" in no_reason.data
     ok = admin_client.patch(card(lead, "examen"), {"result": "aceptado"}, format="json")
-    assert ok.status_code == 200 and ok.data["stage"] == "documentacion"
+    assert ok.status_code == 200 and ok.data["stage"] == "inscripcion"
     assert ok.data["examen"]["result_label"] == "Aceptado"
 
 

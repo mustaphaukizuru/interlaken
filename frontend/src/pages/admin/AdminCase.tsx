@@ -16,8 +16,9 @@ import { StageBar, stepStates } from '@/components/admin/admissions/case/StageBa
 import { cardDomId, cardToggleId } from '@/components/admin/admissions/case/StageCard';
 import { InformesCard } from '@/components/admin/admissions/case/InformesCard';
 import { VisitaCard } from '@/components/admin/admissions/case/VisitaCard';
-import { ExamenCard } from '@/components/admin/admissions/case/ExamenCard';
+import { BecasCard } from '@/components/admin/admissions/case/BecasCard';
 import { DocumentacionCard } from '@/components/admin/admissions/case/DocumentacionCard';
+import { ExamenCard } from '@/components/admin/admissions/case/ExamenCard';
 import { InscripcionCard } from '@/components/admin/admissions/case/InscripcionCard';
 import { CaseSidePanel, waLink } from '@/components/admin/admissions/case/CaseSidePanel';
 import { CaseHeaderFacts } from '@/components/admin/admissions/case/CaseHeaderFacts';
@@ -26,11 +27,12 @@ import { CloseDialog, MoveDialog, ReopenDialog } from '@/components/admin/admiss
 import { api, downloadBlob } from '@/services/api';
 import { useAuthStore } from '@/store/authStore';
 import { apiErrorStatus } from '@/lib/apiErrors';
-import { fmtDay, isStale, phoneDigits, stageMeta, waitingText } from '@/lib/caseStages';
+import { OPEN_STAGES, fmtDay, isStale, phoneDigits, stageMeta, waitingText, type StepKey } from '@/lib/caseStages';
 import { fichaErrorMessage } from '@/hooks/queries/fichaExports';
 import { cuotasPreviewPath, useCase, type CaseAction, type CaseDetail } from '@/hooks/queries/cases';
 
-type CardKey = 'informes' | 'visita' | 'examen' | 'documentacion' | 'inscrito';
+/** The six cards, one per step (an enrolled case keeps «inscripcion» open). */
+type CardKey = StepKey;
 
 /** What the «next action» button does for each code of `process.next_action`. */
 type NextDo =
@@ -46,24 +48,26 @@ const NEXT: Record<string, NextDo> = {
   await_booking: { kind: 'wait', card: 'visita' },
   visit_scheduled: { kind: 'wait', card: 'visita' },
   visit_outcome: { kind: 'jump', card: 'visita' },
+  visit_pending: { kind: 'jump', card: 'visita' },
+  becas: { kind: 'jump', card: 'becas' },
   schedule_exam: { kind: 'jump', card: 'examen', focus: 'exam-at' },
   send_exam_date: { kind: 'send', action: 'send-exam-date' },
   exam_scheduled: { kind: 'wait', card: 'examen' },
   exam_result: { kind: 'jump', card: 'examen' },
-  // «Aceptado»: one message with the result and the ficha link.
   send_exam_result: { kind: 'send', action: 'send-exam-result' },
   send_ficha_link: { kind: 'send', action: 'send-ficha-link' },
   await_ficha: { kind: 'wait', card: 'documentacion' },
   review_documents: { kind: 'jump', card: 'documentacion' },
-  record_payment: { kind: 'jump', card: 'inscrito' },
+  record_payment: { kind: 'jump', card: 'documentacion' },
   enroll: { kind: 'enroll' },
 };
 
 function cardFor(d: CaseDetail): CardKey {
   if (d.stage === 'cerrado') {
     const from = d.closed?.from_stage;
-    return (['informes', 'visita', 'examen', 'documentacion'] as string[]).includes(from ?? '') ? (from as CardKey) : 'informes';
+    return (OPEN_STAGES as string[]).includes(from ?? '') ? (from as CardKey) : 'informes';
   }
+  if (d.stage === 'inscrito') return 'inscripcion';
   return d.stage as CardKey;
 }
 
@@ -104,6 +108,13 @@ function CaseView({ detail, isAdmin }: { detail: CaseDetail; isAdmin: boolean })
   const [sending, setSending] = useState<CaseAction | null>(null);
   const [dialog, setDialog] = useState<'move' | 'close' | 'reopen' | null>(null);
   const [enrollOpen, setEnrollOpen] = useState(false);
+  // A result that moves the case opens the card of its new step, so the
+  // office does not have to look for where the file continues.
+  const [seenStage, setSeenStage] = useState(detail.stage);
+  if (seenStage !== detail.stage) {
+    setSeenStage(detail.stage);
+    setOpen((prev) => new Set(prev).add(cardFor(detail)));
+  }
   const states = stepStates(detail.stage, detail.closed?.from_stage);
   const openCase = detail.stage !== 'cerrado' && detail.stage !== 'inscrito';
 
@@ -127,7 +138,7 @@ function CaseView({ detail, isAdmin }: { detail: CaseDetail; isAdmin: boolean })
     const todo = detail.next_action ? NEXT[detail.next_action.code] : undefined;
     if (!todo) return;
     if (todo.kind === 'send') setSending(todo.action);
-    else if (todo.kind === 'enroll') { jump('inscrito'); setEnrollOpen(true); }
+    else if (todo.kind === 'enroll') { jump('inscripcion'); setEnrollOpen(true); }
     else jump(todo.card, todo.kind === 'jump' ? todo.focus : undefined);
   };
 
@@ -204,16 +215,17 @@ function CaseView({ detail, isAdmin }: { detail: CaseDetail; isAdmin: boolean })
         <div className="min-w-0 space-y-4">
           <InformesCard detail={detail} state={states.informes} open={open.has('informes')} onToggle={() => toggle('informes')} onSend={setSending} />
           <VisitaCard detail={detail} state={states.visita} open={open.has('visita')} onToggle={() => toggle('visita')} onSend={setSending} />
-          <ExamenCard detail={detail} state={states.examen} open={open.has('examen')} onToggle={() => toggle('examen')} onSend={setSending} />
+          <BecasCard detail={detail} state={states.becas} open={open.has('becas')} onToggle={() => toggle('becas')} />
           <DocumentacionCard detail={detail} state={states.documentacion} open={open.has('documentacion')} onToggle={() => toggle('documentacion')}
             onSend={setSending} isAdmin={isAdmin} />
-          <InscripcionCard detail={detail} state={states.inscrito} open={open.has('inscrito')} onToggle={() => toggle('inscrito')}
+          <ExamenCard detail={detail} state={states.examen} open={open.has('examen')} onToggle={() => toggle('examen')} onSend={setSending} />
+          <InscripcionCard detail={detail} state={states.inscripcion} open={open.has('inscripcion')} onToggle={() => toggle('inscripcion')}
             isAdmin={isAdmin} enrollOpen={enrollOpen} setEnrollOpen={setEnrollOpen} />
         </div>
         <CaseSidePanel detail={detail} />
       </div>
 
-      <SendDialog open={!!sending} onClose={() => setSending(null)} action={sending} detail={detail} isAdmin={isAdmin} />
+      <SendDialog open={!!sending} onClose={() => setSending(null)} action={sending} detail={detail} />
       <MoveDialog open={dialog === 'move'} onClose={() => setDialog(null)} detail={detail} />
       <CloseDialog open={dialog === 'close'} onClose={() => setDialog(null)} detail={detail} />
       <ReopenDialog open={dialog === 'reopen'} onClose={() => setDialog(null)} detail={detail} />

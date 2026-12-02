@@ -10,7 +10,7 @@ import type { SiteSettings } from '@/types/content';
  * Ajustes → «Ficha de inscripción en línea»: the «Permitir iniciar la ficha sin
  * enlace» switch (SiteSettings.admissions_public_start). Off (the default since
  * 2026-11-21, recommended): the ficha is private, only the personal link the
- * school sends from the Expediente once the exam is «Aceptado» opens one (the
+ * school sends from the Expediente once the family decided to enrol opens one (the
  * public start answers 403 and /pre-registro shows «La ficha de inscripción es
  * personal»). On: anyone could start a ficha from /pre-registro. Saved on its
  * own, at once: it is not part of the contact form's «Guardar».
@@ -37,11 +37,11 @@ export function AdmissionsPublicStartCard({ value, loaded }: { value: boolean | 
         <div className="min-w-0 space-y-1.5 text-sm">
           <p id="public-start-label" className="font-semibold text-ink">Permitir iniciar la ficha sin enlace</p>
           <p className="text-subtle">
-            La ficha de inscripción es personal: el colegio la envía desde el Expediente a cada familia cuando su hijo/a es admitido
-            («Enviar resultado y ficha»). Déjelo apagado.
+            La ficha de inscripción es personal: el colegio la envía desde el Expediente a cada familia que decide inscribirse
+            después de la visita guiada («Enviar liga de la ficha»). Déjelo apagado.
           </p>
           <p className="text-subtle">
-            Encendido, cualquier persona podría iniciar una ficha desde el sitio sin visita ni examen. No se recomienda.
+            Encendido, cualquier persona podría iniciar una ficha desde el sitio sin visita. No se recomienda.
           </p>
           <p className="inline-flex items-center gap-1.5 font-medium text-ink" aria-live="polite">
             {enabled

@@ -25,27 +25,17 @@ def audit_rows(lead):
 
 # ── the transition contract ───────────────────────────────────────────────
 def test_stage_table_matches_the_contract():
-    assert {s: set(t) for s, t in TRANSITIONS["admissions.stage"].items()} == {
-        "informes": {"visita", "examen", "documentacion", "cerrado"},
-        "visita": {"examen", "documentacion", "informes", "cerrado"},
-        "examen": {"documentacion", "visita", "informes", "cerrado"},
-        "documentacion": {"inscrito", "examen", "visita", "informes", "cerrado"},
-        "cerrado": {"informes", "visita", "examen", "documentacion"},
-        "inscrito": set(),
-    }
+    # The six steps (2026-12): informes, visita, becas, documentacion, examen, inscripcion.
+    steps = ["informes", "visita", "becas", "documentacion", "examen", "inscripcion"]
+    expected = {s: set(steps) - {s} | {"cerrado"} for s in steps}
+    expected["inscripcion"].add("inscrito")  # only «Marcar como inscrito» gets there
+    expected["cerrado"] = set(steps)
+    expected["inscrito"] = set()
+    assert {s: set(t) for s, t in TRANSITIONS["admissions.stage"].items()} == expected
     reverse = {(c, t) for e, c, t in REVERSE_TRANSITIONS if e == "admissions.stage"}
     # Every move back and every reopen needs a note.
-    assert reverse == {
-        ("visita", "informes"),
-        ("examen", "visita"),
-        ("examen", "informes"),
-        ("documentacion", "examen"),
-        ("documentacion", "visita"),
-        ("documentacion", "informes"),
-        ("cerrado", "informes"),
-        ("cerrado", "visita"),
-        ("cerrado", "examen"),
-        ("cerrado", "documentacion"),
+    assert reverse == {(steps[i], steps[j]) for i in range(len(steps)) for j in range(i)} | {
+        ("cerrado", s) for s in steps
     }
 
 
