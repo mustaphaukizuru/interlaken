@@ -1,18 +1,19 @@
 """
-admissions/eligibility.py — age rule for pre-registration (BACKLOG P1-G1).
+admissions/eligibility.py — the minimum age for Maternal and Preescolar.
 
-School rule (WhatsApp, 2026-08-21): the child must have the required age on
-**31 December of the current year**:
+School rule (WhatsApp, 2026-12-01, owner points C3): only Maternal and
+Preescolar have an age rule, and it is a MINIMUM. The child must have
+turned, by **31 December of the cycle's first year**:
 
     Maternal      2 years
     1° Preescolar 3
     2° Preescolar 4
     3° Preescolar 5
-    1° Primaria   6
 
-Higher grades follow the same +1 per grade progression (2° Primaria 7 … 3°
-Secundaria 14). The check is strict on the public form; admins can still log
-exceptions from the console.
+An older child is allowed (the office decides). Primaria and Secundaria have
+no age rule: children of different ages join every grade. The same rule
+applies on the ficha (the family's submit), the old public pre-registro, the
+imports (a warning) and the form's hint.
 """
 from __future__ import annotations
 
@@ -21,19 +22,19 @@ from datetime import date
 
 from django.utils import timezone
 
-_BASE = {'maternal': 2, 'preescolar': 2, 'primaria': 5, 'secundaria': 11}
+MATERNAL_AGE = 2
+PREESCOLAR_BASE = 2  # 1° Preescolar = 3, 2° = 4, 3° = 5
 
 
 def required_age(grade: str) -> int | None:
-    """Required age for a grade label like 'Preescolar 1°', '1° Primaria', 'Maternal'."""
+    """Minimum age for a grade label ('Maternal', '1° Preescolar', 'Preescolar 2°');
+    None for Primaria, Secundaria or an unknown grade."""
     g = (grade or '').lower()
     if 'maternal' in g:
-        return _BASE['maternal']
-    m = re.search(r'(\d)', g)
-    n = int(m.group(1)) if m else None
-    for level in ('preescolar', 'primaria', 'secundaria'):
-        if level in g:
-            return _BASE[level] + (n or 1)
+        return MATERNAL_AGE
+    if 'preescolar' in g:
+        m = re.search(r'([1-3])', g)
+        return PREESCOLAR_BASE + (int(m.group(1)) if m else 1)
     return None
 
 
@@ -44,7 +45,7 @@ def age_on_dec31(dob: date, year: int | None = None) -> int:
 
 
 def eligibility_error(dob: date, grade: str, year: int | None = None) -> str | None:
-    """None when eligible; otherwise a Spanish message for the form.
+    """None when the child may apply; otherwise a Spanish message for the form.
 
     ``year`` is the year whose 31 December counts (default: this year). The
     ficha passes the first year of the cycle applied for, so a family that
@@ -55,7 +56,8 @@ def eligibility_error(dob: date, grade: str, year: int | None = None) -> str | N
         return None
     year = year or timezone.localdate().year
     have = age_on_dec31(dob, year)
-    if have == need:
+    if have >= need:
         return None
-    return (f'Para {grade} el alumno debe tener {need} años cumplidos al 31 de diciembre de {year} '
-            f'(tendrá {have}). Elija el grado que corresponde a su edad o contacte a admisiones.')
+    return (f'Para {grade} el alumno debe tener al menos {need} años cumplidos al 31 de diciembre '
+            f'de {year} (tendrá {have}). Elija el grado que corresponde a su edad o llame a '
+            f'admisiones.')

@@ -104,7 +104,8 @@ class FichaSectionView(APIView):
             {
                 "section": section,
                 "data": data,
-                "completeness": ficha.completeness(values),
+                "completeness": ficha.completeness(values, sent=ficha.is_sent(reg)),
+                "curp_warnings": ficha.curp_warnings(values),
                 "status": reg.status,
                 "ficha_version": reg.ficha_version,
                 "updated_at": reg.updated_at,

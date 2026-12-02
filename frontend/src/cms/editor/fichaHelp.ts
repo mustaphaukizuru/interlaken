@@ -84,7 +84,7 @@ export const FICHA_HELP: Record<string, string> = {
   curpFilled: 'Aviso en verde cuando la CURP llenó la fecha de nacimiento, el sexo o el estado.',
   curpLink: 'Enlace junto a la nota de la CURP a la consulta oficial en gob.mx.',
   levelLabel: 'Palabra antes del nivel que se calcula con el grado, por ejemplo «Nivel: Primaria».',
-  ageHint: 'Se ve si la edad no corresponde al grado. Escriba {grado}, {edad} (la que pide el grado), {anio} y {tiene} (la del alumno): se llenan solos.',
+  ageHint: 'Se ve en Maternal y Preescolar si el alumno no tiene la edad mínima del grado. Escriba {grado}, {edad} (la mínima del grado), {anio} y {tiene} (la del alumno): se llenan solos.',
   countryMexico: 'Primera opción del país de nacimiento.',
   countryOther: 'Segunda opción del país de nacimiento; abre un campo para escribirlo.',
   countryOtherLabel: 'Lo que dice arriba del campo para escribir otro país.',

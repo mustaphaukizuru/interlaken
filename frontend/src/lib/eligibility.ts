@@ -1,16 +1,19 @@
 /**
- * eligibility.ts — mirror of backend apps/admissions/eligibility.py (BACKLOG P1-G1).
- * Required age on 31 December of the current year per grade.
+ * eligibility.ts — mirror of backend apps/admissions/eligibility.py.
+ *
+ * Only Maternal and Preescolar have an age rule, and it is a MINIMUM (owner
+ * points C3, 2026-12-01): by 31 December of the cycle's first year the child
+ * must have turned 2 (Maternal), 3, 4 or 5 (1°, 2°, 3° Preescolar). An older
+ * child is allowed; Primaria and Secundaria have no age rule.
  */
-const BASE: Record<string, number> = { maternal: 2, preescolar: 2, primaria: 5, secundaria: 11 };
+const MATERNAL_AGE = 2;
+const PREESCOLAR_BASE = 2; // 1° Preescolar = 3, 2° = 4, 3° = 5
 
+/** Minimum age for a grade label; null for Primaria, Secundaria or an unknown grade. */
 export function requiredAge(grade: string): number | null {
   const g = (grade || '').toLowerCase();
-  if (g.includes('maternal')) return BASE.maternal;
-  const n = Number(/(\d)/.exec(g)?.[1] ?? 1);
-  for (const level of ['preescolar', 'primaria', 'secundaria']) {
-    if (g.includes(level)) return BASE[level] + n;
-  }
+  if (g.includes('maternal')) return MATERNAL_AGE;
+  if (g.includes('preescolar')) return PREESCOLAR_BASE + Number(/([1-3])/.exec(g)?.[1] ?? 1);
   return null;
 }
 
@@ -22,17 +25,16 @@ export function ageOnDec31(dobIso: string, year = new Date().getFullYear()): num
   return year - y - (before ? 0 : 1);
 }
 
-/** Null when eligible (or unknown); otherwise the facts the hint under the grade states. */
-export function eligibilityGap(dobIso: string, grade: string): { grado: string; edad: number; anio: number; tiene: number } | null {
+/** Null when the child may apply (or unknown); otherwise the facts the hint under the grade states. */
+export function eligibilityGap(dobIso: string, grade: string, year = new Date().getFullYear()): { grado: string; edad: number; anio: number; tiene: number } | null {
   const need = requiredAge(grade);
-  const have = ageOnDec31(dobIso);
-  if (need === null || have === null) return null;
-  if (have === need) return null;
-  return { grado: grade, edad: need, anio: new Date().getFullYear(), tiene: have };
+  const have = ageOnDec31(dobIso, year);
+  if (need === null || have === null || have >= need) return null;
+  return { grado: grade, edad: need, anio: year, tiene: have };
 }
 
-/** Null when eligible (or unknown); otherwise the Spanish hint shown under the grade. */
+/** Null when the child may apply (or unknown); otherwise the Spanish hint shown under the grade. */
 export function eligibilityHint(dobIso: string, grade: string): string | null {
   const gap = eligibilityGap(dobIso, grade);
-  return gap && `Para ${gap.grado} el alumno debe tener ${gap.edad} años al 31 de diciembre de ${gap.anio} (tendrá ${gap.tiene}).`;
+  return gap && `Para ${gap.grado} el alumno debe tener al menos ${gap.edad} años cumplidos al 31 de diciembre de ${gap.anio} (tendrá ${gap.tiene}).`;
 }

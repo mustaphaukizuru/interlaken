@@ -4,6 +4,8 @@
  * Madre, Emergencia, Firma (plus who filled it in). Labels and options come
  * from the ficha schema; the health fields arrive masked from the server for
  * anyone who may not read them, and say so instead of showing blanks.
+ * A CURP that looks wrong carries its warning (it never blocks the family:
+ * owner points C2), and its group says «CURP con advertencia».
  */
 import { Lock } from 'lucide-react';
 import { displayValue, isHidden } from '@/components/admissions/ficha/choices';
@@ -35,12 +37,13 @@ function Rows({ rows }: { rows: [string, string | null][] }) {
   );
 }
 
-function Group({ title, missing, children }: { title: string; missing?: boolean; children: React.ReactNode }) {
+function Group({ title, missing, curpWarned, children }: { title: string; missing?: boolean; curpWarned?: boolean; children: React.ReactNode }) {
   return (
     <section className="rounded-md border border-line px-3 py-2.5">
       <h3 className="mb-1 flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wide text-subtle">
         {title}
         {missing ? <span className="rounded-full bg-amber-bright/20 px-2 py-0.5 text-[11px] normal-case tracking-normal text-amber">Faltan datos</span> : null}
+        {curpWarned ? <span className="rounded-full bg-amber-bright/20 px-2 py-0.5 text-[11px] normal-case tracking-normal text-amber">CURP con advertencia</span> : null}
       </h3>
       {children}
     </section>
@@ -50,11 +53,16 @@ function Group({ title, missing, children }: { title: string; missing?: boolean;
 export function FichaReadOnly({ schema, ficha }: { schema: FichaSchema; ficha: FichaPayload }) {
   const step = (key: string) => schema.steps.find((s) => s.key === key);
   const missing = (key: string) => ficha.completeness?.sections?.[key]?.complete === false;
+  const warnings = (key: string) => ficha.curp_warnings?.[key] ?? {};
   const rowsOf = (st: FichaStep) => {
     const values = ficha.sections[st.key] ?? {};
     return st.fields
       .filter((f) => f.name !== 'not_applicable' && !isHidden(f, values))
-      .map((f): [string, string | null] => [f.label, displayValue(schema, f, values[f.name], YES_NO)]);
+      .map((f): [string, string | null] => {
+        const shown = displayValue(schema, f, values[f.name], YES_NO);
+        const warn = warnings(st.key)[f.name];
+        return [f.label, warn?.length && shown !== null ? `${shown} · ${warn.join(' ')}` : shown];
+      });
   };
   const contact = step('contacto');
   return (
@@ -76,7 +84,11 @@ export function FichaReadOnly({ schema, ficha }: { schema: FichaSchema; ficha: F
             </Group>
           );
         }
-        return <Group key={key} title={st.title} missing={missing(key)}><Rows rows={rowsOf(st)} /></Group>;
+        return (
+          <Group key={key} title={st.title} missing={missing(key)} curpWarned={Object.keys(warnings(key)).length > 0}>
+            <Rows rows={rowsOf(st)} />
+          </Group>
+        );
       })}
       {/* The acceptances themselves are in «Consentimientos», right below. */}
       <Group title="Firma">

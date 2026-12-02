@@ -11,15 +11,20 @@ from .models import (  # noqa: F401 (re-exported)
     current_school_cycle,
 )
 
+MSG_CHILD_DOB = 'Revise la fecha de nacimiento del alumno'
+MSG_CHILD_DOB_FUTURE = f'{MSG_CHILD_DOB}: no puede ser posterior a hoy.'
+MSG_CHILD_DOB_TOO_OLD = f'{MSG_CHILD_DOB}: indica que tiene más de 25 años.'
+
 
 def _validate_child_dob(value):
     """A child's date of birth can't be in the future, and a school applicant
-    isn't plausibly older than ~25 years — both public forms accepted anything."""
+    isn't plausibly older than ~25 years — both public forms accepted anything.
+    Worded as a request to check it (owner points Q10, 2026-12-01)."""
     today = timezone.localdate()
     if value > today:
-        raise serializers.ValidationError('La fecha de nacimiento no puede ser futura.')
+        raise serializers.ValidationError(MSG_CHILD_DOB_FUTURE)
     if value < today - timedelta(days=365 * 25):
-        raise serializers.ValidationError('La fecha de nacimiento no es válida.')
+        raise serializers.ValidationError(MSG_CHILD_DOB_TOO_OLD)
     return value
 
 
@@ -78,7 +83,7 @@ class PublicPreRegistrationSerializer(serializers.Serializer):
         return check_phone(value)
 
     def validate(self, attrs):
-        # Age rule (BACKLOG P1-G1): strict on the public form.
+        # Minimum age for Maternal and Preescolar (owner points C3): strict here.
         from .eligibility import eligibility_error
 
         err = eligibility_error(attrs.get('child_dob'), attrs.get('grade_applying', ''))

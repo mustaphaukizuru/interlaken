@@ -1,7 +1,9 @@
 /**
  * Paso 1 · Información del alumno, in three short blocks: Nombre (as on the
  * birth certificate), Nacimiento (CURP first: it fills the rest) and Escuela
- * (grade, cycle, previous school).
+ * (grade, cycle, previous school). «Escuela anterior» is required unless the
+ * family checks «Primer ingreso escolar» (owner points C6); it starts with the
+ * file's «Colegio de procedencia» when the office wrote one.
  */
 import { CmsAnchor } from '@/cms/sections/kit';
 import { eligibilityGap } from '../choices';
@@ -12,7 +14,7 @@ import { Block, Blocks, HALF, Row } from '../parts';
 
 const PLACED = [
   'child_paternal_surname', 'child_maternal_surname', 'child_given_names', 'child_curp', 'child_dob', 'child_sex',
-  'child_birth_country', 'child_birth_state', 'grade_applying', 'cycle', 'previous_school',
+  'child_birth_country', 'child_birth_state', 'grade_applying', 'cycle', 'previous_school', 'no_previous_school',
 ] as const;
 
 export function StepAlumno() {
@@ -55,6 +57,7 @@ export function StepAlumno() {
         <Field name="cycle" />
         {gap ? <FieldNote tone="warn">{fillText(copy.t('ageHint'), gap)}</FieldNote> : null}
         <Field name="previous_school" />
+        <Field name="no_previous_school" as="checkbox" />
         <RestFields placed={PLACED} />
       </Block>
     </Blocks>

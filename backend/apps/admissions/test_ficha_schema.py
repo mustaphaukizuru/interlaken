@@ -131,25 +131,76 @@ class TestRequiredRules:
             "child_sex",
             "child_dob",
             "child_birth_country",
+            "previous_school",
         }
         assert set(missing["domicilio"]) == {
             "address_street",
             "address_ext_number",
+            "address_between_streets",
             "address_state",
             "address_municipality",
             "address_neighborhood",
             "address_postal_code",
         }
-        assert set(missing["salud"]) == {"blood_type", "has_allergies", "consent_medical_data"}
+        assert set(missing["salud"]) == {
+            "blood_type",
+            "has_allergies",
+            "consent_medical_data",
+            "estatura",
+            "peso",
+        }
         assert set(missing["emergencia"]) == {
             "emergency_surnames",
             "emergency_given_names",
             "emergency_phone",
         }
-        # A blank parent block's country defaults to México: its CURP is required.
-        assert "curp" in missing["padre"] and "maternal_surname" not in missing["padre"]
+        # Owner points C1: a parent block only needs the name.
+        assert set(missing["padre"]) == {"paternal_surname", "given_names"}
+        assert set(missing["madre"]) == {"paternal_surname", "given_names"}
+
+    def test_parent_block_needs_only_the_name(self):
+        named = {"paternal_surname": "López", "given_names": "Luis", "birth_country": "México"}
+        assert fs.section_missing(fs.PADRE, named) == {}
+        for name in (
+            "mobile",
+            "email",
+            "office_phone",
+            "office_ext",
+            "dob",
+            "sex",
+            "curp",
+            "marital_status",
+            "education_level",
+            "occupation",
+        ):
+            assert not fs.PADRE.field(name).is_required(named), name
+        # «No aplica» and «at least one parent» stay.
+        assert fs.section_missing(fs.MADRE, {"not_applicable": True}) == {}
+        both_na = {"padre": {"not_applicable": True}, "madre": {"not_applicable": True}}
+        assert "not_applicable" in fs.global_missing(both_na)["padre"]
+        assert fs.CONTACTO.field("contact_phone").required
+
+    def test_previous_school_or_first_school(self):
+        assert "previous_school" in fs.section_missing(fs.ALUMNO, {})
+        assert "previous_school" in fs.section_missing(fs.ALUMNO, {"no_previous_school": False})
+        assert "previous_school" not in fs.section_missing(fs.ALUMNO, {"no_previous_school": True})
+        assert "previous_school" not in fs.section_missing(
+            fs.ALUMNO, {"previous_school": "Kínder Sol"}
+        )
+
+    def test_a_sent_ficha_is_not_reopened_by_the_new_required_fields(self):
+        values = _values()
+        new = fs.REQUIRED_SINCE_2026_12
+        draft = fs.missing_by_section(values)
+        assert new <= {n for fields in draft.values() for n in fields}
+        sent = fs.missing_by_section(values, sent=True)
+        assert not new & {n for fields in sent.values() for n in fields}
+        # Everything else still counts.
+        assert "address_street" in sent["domicilio"] and "blood_type" in sent["salud"]
+        assert fs.completeness(values, sent=True)["complete"] is False
 
     def test_born_in_mexico_needs_state_curp_and_maternal_surname(self):
+        # The child's CURP stays required when born in México (only parents' became optional).
         alumno = {"child_birth_country": "México"}
         missing = fs.section_missing(fs.ALUMNO, alumno)
         assert {"child_birth_state", "child_curp", "child_maternal_surname"} <= set(missing)

@@ -4,7 +4,7 @@
  * and `global_missing`, so the form can name what is missing before it asks
  * the server, and in the same words.
  */
-import { ageOnDec31, requiredAge } from '@/lib/eligibility';
+import { eligibilityGap as gapOn } from '@/lib/eligibility';
 import type { Choice, Condition, FichaField, FichaSchema, FichaStep, FieldErrors, Values } from './types';
 
 export function conditionMet(cond: Condition | null | undefined, values: Values): boolean {
@@ -31,8 +31,8 @@ export function isRequired(field: FichaField, values: Values): boolean {
 /** DOM id of a field (the error summary links to it). */
 export const fieldId = (section: string, name: string) => `ficha-${section}-${name}`;
 
-/** Fields shown only while their own condition holds («¿Cuáles?» alergias, «¿Cuál ocupación?»). */
-export const CONDITIONAL_FIELDS: ReadonlySet<string> = new Set(['allergies', 'occupation_other']);
+/** Fields shown only while their own condition holds («¿Cuáles?» alergias, «¿Cuál ocupación?», «Escuela anterior» unless «Primer ingreso escolar»). */
+export const CONDITIONAL_FIELDS: ReadonlySet<string> = new Set(['allergies', 'occupation_other', 'previous_school']);
 
 /** True when a conditional field is not asked right now. */
 export function isHidden(field: FichaField, values: Values): boolean {
@@ -144,13 +144,14 @@ export function messagesFor(schema: FichaSchema, step: FichaStep, names: string[
   return Object.fromEntries(names.map((n) => [n, known[n] ?? stepField(step, n)?.message ?? requiredMsg]));
 }
 
-/** The facts of the age hint, measured on 31 December of the cycle's first year; null when it fits. */
+/**
+ * The facts of the age hint, measured on 31 December of the cycle's first
+ * year; null when the child may apply. Maternal and Preescolar only, as a
+ * minimum (owner points C3).
+ */
 export function eligibilityGap(dob: string, grade: string, cycle: string): { grado: string; edad: number; anio: number; tiene: number } | null {
-  const need = requiredAge(grade);
   const year = Number(/^(\d{4})-\d{4}$/.exec(cycle || '')?.[1]) || new Date().getFullYear();
-  const have = ageOnDec31(dob, year);
-  if (need === null || have === null || have === need) return null;
-  return { grado: grade, edad: need, anio: year, tiene: have };
+  return gapOn(dob, grade, year);
 }
 
 const isoToDate = (v: string) => {

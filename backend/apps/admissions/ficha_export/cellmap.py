@@ -13,10 +13,13 @@ Entries are keyed by a logical field id («alumno.curp», «padre.estado_civil»
   for «Soltero» and «Casado» only: «Unión libre», «Divorciado/a» and
   «Viudo/a» mark the second box and replace its «Casado» label.
 
-Every coordinate is a cell of the original form: the export never adds a
-cell, a merge or a note. ``data.py`` builds the values, ``excel.py`` writes
-them into the template and ``pdf.py`` draws the same cells on its Letter
-pages, so both files agree.
+Every coordinate is a cell of the form: the export never adds a cell, a
+merge or a note. Two boxes were added to the 2021 form on 2026-12-01 (owner
+points B5 and C7), in its blank space and with its own styles:
+«BECA / DESCUENTO ASIGNADO» under the title (F6:AC7) and «Celular de
+contacto» next to the home phone (V32:AC33). ``data.py`` builds the values,
+``excel.py`` writes them into the template and ``pdf.py`` draws the same
+cells on its Letter pages, so both files agree.
 """
 
 from __future__ import annotations
@@ -36,6 +39,9 @@ PAGES: tuple[tuple[int, int], ...] = ((1, 45), (46, 91), (92, 137))
 # ── single values ────────────────────────────────────────────────────────
 CELLS: dict[str, str] = {
     "ciclo": "F3",
+    # Beca / descuento asignado (added box): one line per agreement, two lines
+    "beca.linea_1": "K6",
+    "beca.linea_2": "K7",
     # Datos del alumno
     "alumno.apellido_paterno": "B10",
     "alumno.apellido_materno": "O10",
@@ -59,6 +65,8 @@ CELLS: dict[str, str] = {
     "domicilio.colonia": "Q30",
     "domicilio.codigo_postal": "Y30",
     "domicilio.telefono_casa": "J33",
+    # The celular of whoever filled the ficha (added box)
+    "domicilio.celular_contacto": "V33",
     # Datos adicionales (salud)
     "salud.estatura": "F37",
     "salud.peso": "K37",

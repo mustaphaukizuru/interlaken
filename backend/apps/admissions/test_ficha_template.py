@@ -14,6 +14,14 @@ The template must match it exactly except the owner-approved changes:
 student's cycle) and the privacy link; plus the print setup (print area
 A1:AC137, Letter, no printer settings) and no hyperlinks. It must also hold
 no personal data anywhere in the package.
+
+2026-12-01 (owner points B5 and C7) two boxes were added in the form's blank
+space, with styles the form already has (``styles.xml`` stays the
+original's byte for byte): «BECA / DESCUENTO ASIGNADO» under the title
+(F6:J7, values K6:AC6 and K7:AC7) and «Celular de contacto (10 dígitos)»
+next to «Teléfono de casa» (V32:AC32, value V33:AC33). ``ADDED_BOXES`` lists
+them; ``ficha_fingerprint.json`` stays the 2021 original's, so every other
+cell is still proven to be the original's.
 """
 
 from __future__ import annotations
@@ -55,6 +63,39 @@ SHEET_TAGS = {
     "mergeCells": r"<mergeCells [^>]*>.*?</mergeCells>",
     "pageMargins": r"<pageMargins [^>]*/>",
 }
+# 2026-12-01: the added boxes. Each cell takes the original style of a cell
+# of the same kind of box («like»), so no new format enters the workbook.
+ADDED_MERGES = ["F6:J7", "K6:AC6", "K7:AC7", "V32:AC32", "V33:AC33"]
+ADDED_LABELS = {
+    "F6": [["BECA / DESCUENTO ASIGNADO", None]],
+    "V32": [["Celular de contacto (10 dígitos)", None]],
+}
+
+
+def _cols(first: str, last: str) -> list[str]:
+    from openpyxl.utils import column_index_from_string, get_column_letter
+
+    a, b = column_index_from_string(first), column_index_from_string(last)
+    return [get_column_letter(c) for c in range(a, b + 1)]
+
+
+def _added_cells() -> dict[str, str]:
+    """Added cell → the original cell whose style it takes."""
+    out = {}
+    for row in (6, 7):
+        # Label: grey, bold, wrapped (L14), closed like «Teléfono de casa» (K32, T32).
+        for c in _cols("F", "J"):
+            out[f"{c}{row}"] = "L14" if c == "F" else "T32" if c == "J" else "K32"
+        # Value line: Times New Roman 10, left (B20), closed like J33:T33 (K33, T33).
+        for c in _cols("K", "AC"):
+            out[f"{c}{row}"] = "B20" if c == "K" else "T33" if c == "AC" else "K33"
+    for c in _cols("V", "AC"):
+        out[f"{c}32"] = "J32" if c == "V" else "T32" if c == "AC" else "K32"
+        out[f"{c}33"] = "J33" if c == "V" else "T33" if c == "AC" else "K33"
+    return out
+
+
+ADDED_BOXES = _added_cells()
 CURP_PATTERN = re.compile(rb"[A-Z]{4}\d{6}[HMX][A-Z]{5}[A-Z0-9]\d")
 PHONE_PATTERN = re.compile(rb"(?<!\d)\d{10}(?!\d)")
 
@@ -187,23 +228,61 @@ def test_unchanged_parts_are_the_originals_byte_for_byte():
     assert _template()["parts_sha256"] == _original()["parts_sha256"]
 
 
+def _merges(xml: str) -> list[str]:
+    return re.findall(r'<mergeCell ref="([A-Z0-9:]+)"/>', xml)
+
+
 def test_sheet_layout_xml_is_the_originals():
     """Column widths, every row's height and flags, merges, margins, view."""
     tpl, orig = _template(), _original()
-    assert tpl["sheet_xml"] == orig["sheet_xml"]
+    same = {k: v for k, v in tpl["sheet_xml"].items() if k != "mergeCells"}
+    assert same == {k: v for k, v in orig["sheet_xml"].items() if k != "mergeCells"}
     assert tpl["row_tags"] == orig["row_tags"]
     assert len(orig["row_tags"]) == 144
     assert orig["sheet_xml"]["mergeCells"].startswith('<mergeCells count="194">')
     assert 'left="0.39370078740157483"' in orig["sheet_xml"]["pageMargins"]
+    # The original's 194 merges, then the 5 of the added boxes.
+    assert _merges(tpl["sheet_xml"]["mergeCells"]) == (
+        _merges(orig["sheet_xml"]["mergeCells"]) + ADDED_MERGES
+    )
+    assert tpl["sheet_xml"]["mergeCells"].startswith('<mergeCells count="199">')
+
+
+def _resolved(fp) -> dict[str, dict]:
+    """Cell → its resolved format (rows are listed from column A)."""
+    from openpyxl.utils import get_column_letter
+
+    return {
+        f"{get_column_letter(n + 1)}{row}": fp["styles"][i]
+        for row, ids in fp["cells"].items()
+        for n, i in enumerate(ids)
+    }
 
 
 def test_every_cell_keeps_its_original_format():
-    tpl, orig = _template(), _original()
+    tpl, orig = _resolved(_template()), _resolved(_original())
+    assert set(tpl) == set(orig)
+    added = set(ADDED_BOXES)
+    assert {c: tpl[c] for c in tpl if c not in added} == {
+        c: orig[c] for c in orig if c not in added
+    }
+    # An added cell points at the very style record of its model cell (and
+    # ``styles.xml`` is the original's: test_unchanged_parts…), so no new
+    # format exists. (openpyxl resolves a merged box's borders by position,
+    # hence the raw ``s`` index rather than the resolved format.)
+    raw = dict(re.findall(r'<c r="([A-Z]+[0-9]+)" s="([0-9]+)"', _sheet_xml()))
+    for cell, like in ADDED_BOXES.items():
+        assert raw[cell] == raw[like], cell
 
-    def resolved(fp):
-        return {row: [fp["styles"][i] for i in ids] for row, ids in fp["cells"].items()}
 
-    assert resolved(tpl) == resolved(orig)
+def test_added_boxes_sit_in_the_forms_blank_space():
+    """They take blank cells only: no label, value or box of the original moves."""
+    orig = _original()
+    blank = _resolved(orig)["A1"]  # the sheet's default (no border, no fill)
+    for cell in ADDED_BOXES:
+        assert _resolved(orig)[cell] == blank, cell
+        assert cell not in orig["labels"], cell
+    assert not set(ADDED_BOXES) & set(orig["value_cells"])
 
 
 def test_labels_are_the_originals_except_the_approved_changes():
@@ -213,6 +292,7 @@ def test_labels_are_the_originals_except_the_approved_changes():
     approved["A80"] = [["CURP MADRE", None]]  # the 2021 form said «CURP PADRE» twice
     ((text, font),) = orig_labels["A104"]
     approved["A104"] = [[text.replace(OLD_LINK, AVISO_URL), font]]
+    approved.update(ADDED_LABELS)  # 2026-12-01: the two added boxes
     assert _template()["labels"] == approved
     assert orig_labels["F3"] == [["Ciclo Escolar 2022-2023", None]]
     assert orig_labels["A80"] == orig_labels["A59"] == [["CURP PADRE", None]]

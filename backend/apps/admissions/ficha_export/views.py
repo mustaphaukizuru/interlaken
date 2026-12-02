@@ -73,9 +73,10 @@ def _staff(request, view) -> bool:
 
 
 def _registrations():
-    return Registration.objects.select_related("privacy_notice_version").prefetch_related(
-        "guardians"
-    )
+    # The case's becas print on the form (owner points B5).
+    return Registration.objects.select_related(
+        "privacy_notice_version", "pre_registration"
+    ).prefetch_related("guardians", "pre_registration__discounts")
 
 
 class FichaExportView(APIView):

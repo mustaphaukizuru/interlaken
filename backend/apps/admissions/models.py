@@ -253,6 +253,8 @@ class Registration(models.Model):
     child_curp       = models.CharField(max_length=20, blank=True, verbose_name='CURP')
     child_nationality= models.CharField(max_length=50, default='Mexicana')
     previous_school  = models.CharField(max_length=200, blank=True, verbose_name='Escuela anterior')
+    # «Primer ingreso escolar»: the child never attended school (previous_school stays empty).
+    no_previous_school = models.BooleanField(default=False, verbose_name='Primer ingreso escolar')
     level            = models.CharField(max_length=20)
     grade_applying   = models.CharField(max_length=30)
     cycle            = models.CharField(max_length=20, default=current_school_cycle)

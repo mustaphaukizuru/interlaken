@@ -164,7 +164,8 @@ _NORMALIZERS = {
     "phone": validators.normalize_phone,
     "extension": validators.normalize_extension,
     "postal_code": validators.normalize_postal_code,
-    "curp": validators.normalize_curp,
+    # Never refused for its format (owner points C2): see ``curp_warnings``.
+    "curp": validators.store_curp,
     "country": validators.normalize_country,
 }
 _MEASURES = {"cm": validators.normalize_height_cm, "kg": validators.normalize_weight_kg}
@@ -197,7 +198,7 @@ def _drf_field(spec):
     return serializers.CharField(allow_blank=True, max_length=spec.max_length or 200, **kw)
 
 
-# (curp, birth date, sex) per section: the CURP must agree with the other two.
+# (curp, birth date, sex) per section: the CURP should agree with the other two.
 CURP_TRIPLES = {
     "alumno": ("child_curp", "child_dob", "child_sex"),
     "padre": ("curp", "dob", "sex"),
@@ -228,12 +229,6 @@ class FichaSectionSerializer(serializers.Serializer):
                 attrs[f.name] = canonical
             elif attrs[f.name] != saved.get(f.name):
                 errors[f.name] = [MSG_STATE]
-        triple = CURP_TRIPLES.get(self.section_key)
-        if triple and any(name in attrs for name in triple):
-            curp, dob, sex = (merged.get(name) for name in triple)
-            messages = validators.curp_agreement_errors(curp or "", dob, sex)
-            if messages:
-                errors[triple[0]] = messages
         if self.section_key == "salud" and attrs.get("has_allergies") == "no":
             attrs["allergies"] = ""
         if errors:
@@ -248,6 +243,30 @@ def serializer_class(key: str) -> type[FichaSectionSerializer]:
     attrs["section_key"] = key
     meta = type(FichaSectionSerializer)
     return meta(f"Ficha{key.capitalize()}Serializer", (FichaSectionSerializer,), attrs)
+
+
+def curp_warnings(values_by_section: dict[str, dict]) -> dict[str, dict[str, list[str]]]:
+    """``{section: {curp_field: [message]}}`` for every CURP that looks wrong:
+    length, format, check digit, or a birth date / sex that disagrees with the
+    ones typed. Warnings only (owner points C2): the CURP saves and the ficha
+    sends as typed; the Expediente shows «CURP con advertencia»."""
+    out: dict[str, dict[str, list[str]]] = {}
+    for key, (curp_name, dob_name, sex_name) in CURP_TRIPLES.items():
+        values = values_by_section.get(key) or {}
+        if values.get("not_applicable") is True:
+            continue
+        curp = values.get(curp_name) or ""
+        messages = validators.curp_problems(curp) or validators.curp_agreement_errors(
+            validators.clean_curp(curp), values.get(dob_name), values.get(sex_name)
+        )
+        if messages:
+            out[key] = {curp_name: messages}
+    return out
+
+
+def is_sent(reg) -> bool:
+    """The family already sent it: a rule added later never reopens it."""
+    return reg.status != Registration.Status.DRAFT
 
 
 # ── reading ──────────────────────────────────────────────────────────────
@@ -326,10 +345,25 @@ def _notice_label(reg) -> str:
     return getattr(ver, "version", None) or str(ver)
 
 
+def lead_previous_school(reg) -> str:
+    """The file's «Colegio de procedencia» (Informes), to start a blank
+    «Escuela anterior» of a draft with."""
+    lead = reg.pre_registration if reg.pre_registration_id else None
+    return ((lead.previous_school if lead is not None else "") or "").strip()
+
+
 def ficha_payload(reg, *, is_staff: bool, medical_ok: bool, guardians: dict | None = None) -> dict:
     guardians = guardians if guardians is not None else guardians_by_role(reg)
     values = all_values(reg, guardians)
     sections = {key: json_section(v) for key, v in values.items()}
+    alumno = sections["alumno"]
+    if (
+        not is_sent(reg)
+        and not alumno.get("previous_school")
+        and not alumno.get("no_previous_school")
+    ):
+        # Prefilled, not saved: the family confirms it with the step.
+        alumno["previous_school"] = lead_previous_school(reg)[:200]
     if not medical_ok:
         for name in REGISTRATION_MEDICAL_FIELDS:
             if name in sections["salud"]:
@@ -357,7 +391,8 @@ def ficha_payload(reg, *, is_staff: bool, medical_ok: bool, guardians: dict | No
         "sections": sections,
         "medical_masked": not medical_ok,
         "firma": firma,
-        "completeness": completeness(values),
+        "completeness": completeness(values, sent=is_sent(reg)),
+        "curp_warnings": curp_warnings(values),
         "submitted_at": reg.submitted_at,
         "created_at": reg.created_at,
         "updated_at": reg.updated_at,
@@ -388,6 +423,14 @@ def _apply_registration(reg, key: str, attrs: dict) -> dict:
         level = level_for_grade(reg.grade_applying)
         if level:
             reg.level = level
+        if reg.no_previous_school and reg.previous_school:
+            # «Primer ingreso escolar»: there is no escuela anterior to keep.
+            before = changes.get("previous_school", [reg.previous_school])[0]
+            reg.previous_school = ""
+            if before:
+                changes["previous_school"] = [before, ""]
+            else:
+                changes.pop("previous_school", None)
     elif key == "emergencia":
         name = join_name(reg.emergency_given_names, reg.emergency_surnames)
         if name:

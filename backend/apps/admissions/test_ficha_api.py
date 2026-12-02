@@ -5,6 +5,8 @@ Synthetic data only (apps.admissions.factories): invented names, CURPs built
 with the official check digit.
 """
 
+from datetime import date
+
 import pytest
 from django.core import mail
 from django.db import connection
@@ -339,17 +341,56 @@ class TestSections:
             "address_postal_code" in resp.data["completeness"]["sections"]["domicilio"]["missing"]
         )
 
-    def test_format_errors_are_spanish_field_errors(self, api_client):
+    def test_curp_problems_are_warnings_that_save(self, api_client):
+        """Owner points C2: a CURP that looks wrong saves as typed (uppercase, no
+        spaces) and comes back as a warning; it never blocks."""
         reg_id, token = _start(api_client)
         curp = alumno_data()["child_curp"]
         bad_digit = curp[:17] + str((int(curp[17]) + 1) % 10)
-        resp = _patch(api_client, reg_id, "alumno", alumno_data(child_curp=bad_digit), token)
-        assert resp.status_code == 400 and "último dígito" in resp.data["child_curp"][0]
+        typed = f"{bad_digit[:4].lower()} {bad_digit[4:10]} {bad_digit[10:]}"
+        resp = _patch(api_client, reg_id, "alumno", alumno_data(child_curp=typed), token)
+        assert resp.status_code == 200, resp.data
+        assert resp.data["data"]["child_curp"] == bad_digit
+        assert Registration.objects.get(pk=reg_id).child_curp == bad_digit
+        (warning,) = resp.data["curp_warnings"]["alumno"]["child_curp"]
+        assert warning.startswith("Revise la CURP:") and "último dígito" in warning
         other_day = alumno_data(child_dob=CHILD_DOB.replace(day=2).isoformat())
         resp = _patch(api_client, reg_id, "alumno", other_day, token)
-        assert resp.status_code == 400 and "CURP indica" in resp.data["child_curp"][0]
+        assert resp.status_code == 200
+        assert (
+            "indica la fecha de nacimiento" in resp.data["curp_warnings"]["alumno"]["child_curp"][0]
+        )
         resp = _patch(api_client, reg_id, "alumno", alumno_data(child_sex="masculino"), token)
-        assert "sexo" in resp.data["child_curp"][0]
+        assert resp.status_code == 200
+        assert "sexo" in resp.data["curp_warnings"]["alumno"]["child_curp"][0]
+        short = alumno_data(child_curp="LOHA2005")
+        resp = _patch(api_client, reg_id, "alumno", short, token)
+        assert resp.status_code == 200
+        assert resp.data["curp_warnings"]["alumno"]["child_curp"] == [
+            "Revise la CURP: tiene 8 caracteres y una CURP tiene 18."
+        ]
+        resp = _patch(api_client, reg_id, "alumno", alumno_data(child_curp="A" * 21), token)
+        assert resp.status_code == 400 and "20 caracteres" in resp.data["child_curp"][0]
+        resp = _patch(api_client, reg_id, "alumno", alumno_data(), token)
+        assert resp.data["curp_warnings"] == {}
+
+    def test_ficha_with_a_curp_warning_still_sends(self, api_client):
+        reg_id, token = _start(api_client)
+        curp = alumno_data()["child_curp"]
+        _fill(
+            api_client,
+            reg_id,
+            token,
+            alumno={"child_curp": curp[:17] + str((int(curp[17]) + 1) % 10)},
+        )
+        assert _submit(api_client, reg_id, token).status_code == 200
+        ficha = api_client.get(
+            reverse("register-ficha", args=[reg_id]), HTTP_X_SESSION_TOKEN=token
+        ).data
+        assert "alumno" in ficha["curp_warnings"]
+
+    def test_format_errors_are_spanish_field_errors(self, api_client):
+        reg_id, token = _start(api_client)
         resp = _patch(
             api_client,
             reg_id,
@@ -374,7 +415,8 @@ class TestSections:
         )
         wrong = make_curp(CHILD_DOB.replace(day=3), "M", initials="LOHA")
         resp = _patch(api_client, reg_id, "alumno", {"child_curp": wrong}, token)
-        assert resp.status_code == 400 and "child_curp" in resp.data
+        assert resp.status_code == 200
+        assert "child_curp" in resp.data["curp_warnings"]["alumno"]
 
     def test_born_abroad_needs_no_curp(self, api_client):
         reg_id, token = _start(api_client)
@@ -618,13 +660,46 @@ class TestSubmit:
         assert "Ficha de inscripción recibida" in mail.outbox[0].subject
 
     def test_age_rule_for_families_not_for_staff(self, api_client):
-        reg_id, token = _start(api_client, grade_applying="3° Primaria")
-        _fill(api_client, reg_id, token, alumno={"grade_applying": "3° Primaria"})
+        # Owner points C3: a minimum age, in Maternal and Preescolar only.
+        two = date(cycles.cycle_start_year() - 2, 5, 1)  # turns 2 this cycle
+        reg_id, token = _start(api_client, grade_applying="1° Preescolar")
+        _fill(
+            api_client,
+            reg_id,
+            token,
+            alumno={
+                "grade_applying": "1° Preescolar",
+                "child_dob": two.isoformat(),
+                "child_curp": make_curp(two, "M", initials="LOHA"),
+            },
+        )
         resp = _submit(api_client, reg_id, token)
         assert resp.status_code == 400
-        assert "años cumplidos" in resp.data["sections"]["alumno"]["grade_applying"][0]
+        (message,) = resp.data["sections"]["alumno"]["grade_applying"]
+        assert "al menos 3 años cumplidos al 31 de diciembre" in message
         api_client.force_authenticate(staff("admisiones"))
         assert _submit(api_client, reg_id).status_code == 200
+
+    @pytest.mark.parametrize(
+        "grade, age",
+        [("2° Primaria", 9), ("3° Primaria", 6), ("1° Secundaria", 15), ("1° Preescolar", 4)],
+    )
+    def test_no_age_lock_in_primaria_secundaria_nor_for_an_older_child(
+        self, api_client, grade, age
+    ):
+        dob = date(cycles.cycle_start_year() - age, 5, 1)
+        reg_id, token = _start(api_client, grade_applying=grade)
+        _fill(
+            api_client,
+            reg_id,
+            token,
+            alumno={
+                "grade_applying": grade,
+                "child_dob": dob.isoformat(),
+                "child_curp": make_curp(dob, "M", initials="LOHA"),
+            },
+        )
+        assert _submit(api_client, reg_id, token).status_code == 200
 
     def test_age_rule_uses_the_cycle_applied_for(self, api_client):
         # Next cycle: a child one year younger fits 1° Primaria.

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { CYCLE_START, admitAndSendFicha, adminAuth, choose, makeCurp, next } from './fichaHelpers';
+import { CYCLE_START, admitAndSendFicha, adminAuth, choose, expectRequired, makeCurp, next } from './fichaHelpers';
 
 /**
  * Ficha de inscripción (/pre-registro), end to end on a 390 px phone against
@@ -75,6 +75,9 @@ test('a family fills the ficha in two sittings and sends it', async ({ page, bro
   await expect(page.getByLabel('Fecha de nacimiento')).toHaveValue(CHILD_DOB);
   await expect(page.getByRole('radio', { name: 'Femenino' })).toBeChecked();
   await expect(page.getByLabel('Estado de nacimiento')).toHaveValue('Ciudad de México');
+  // «Escuela anterior» is required (owner points C6): blank, the step stays.
+  await expectRequired(page, 'Escuela anterior', 'Paso 1 de 7: Información del alumno');
+  await page.getByLabel('Escuela anterior', { exact: true }).fill('Jardín de Niños Arcoíris');
   await shot(page, '01-alumno');
   await next(page, 'Paso 2 de 7: Domicilio');
   await expect(page.getByRole('status').filter({ hasText: 'Guardado' })).toBeVisible();
@@ -86,6 +89,9 @@ test('a family fills the ficha in two sittings and sends it', async ({ page, bro
   await page.getByLabel('Código postal').fill('54000');
   await page.getByLabel('Municipio o alcaldía').fill('Tlalnepantla');
   await page.getByLabel('Estado', { exact: true }).selectOption('Estado de México');
+  // «Entre calles» is required (owner points C4).
+  await expectRequired(page, 'Entre calles', 'Paso 2 de 7: Domicilio');
+  await page.getByLabel('Entre calles', { exact: true }).fill('Av. Juárez y Calle Morelos');
   await shot(page, '02-domicilio');
   await next(page, 'Paso 3 de 7: Información de salud');
 
@@ -94,6 +100,9 @@ test('a family fills the ficha in two sittings and sends it', async ({ page, bro
   await page.getByLabel('Estatura').fill('118');
   await choose(page, 'No');
   await page.getByLabel(/Autorizo al Colegio Interlaken a tratar los datos de salud/).check();
+  // «Estatura» and «Peso» are required (owner points C5).
+  await expectRequired(page, 'Peso', 'Paso 3 de 7: Información de salud');
+  await page.getByLabel('Peso', { exact: true }).fill('22');
   await shot(page, '03-salud');
   await next(page, 'Paso 4 de 7: Información del padre');
   await page.close();
@@ -121,7 +130,8 @@ test('a family fills the ficha in two sittings and sends it', async ({ page, bro
   // ── 5 · Madre: prefilled from who fills the ficha ──────────────────────
   await expect(later.getByLabel('Nombre(s)')).toHaveValue('Marta');
   await expect(later.getByLabel('Correo electrónico')).toHaveValue(email);
-  await later.getByLabel('CURP', { exact: true }).fill(MOTHER_CURP);
+  // Only the name is required in a parent block now (owner points C1).
+  await later.getByLabel('CURP (opcional)', { exact: true }).fill(MOTHER_CURP);
   await expect(later.getByLabel('Fecha de nacimiento')).toHaveValue('1988-03-15');
   await choose(later, 'Casado/a');
   await choose(later, 'Lic. / Ing.');

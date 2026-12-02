@@ -159,6 +159,8 @@ test('the office takes a prospect from the first call to «Inscrito»', async ({
     await expect(f.getByLabel('Apellido paterno')).toHaveValue(surname);
     await f.getByLabel('CURP', { exact: true }).fill(CHILD_CURP);
     await expect(f.getByLabel('Fecha de nacimiento')).toHaveValue(CHILD_DOB);
+    // The file's «Colegio de procedencia» starts «Escuela anterior» (owner points C6).
+    await expect(f.getByLabel('Escuela anterior', { exact: true })).toHaveValue('Colegio Ficticio');
     await next(f, 'Paso 2 de 7: Domicilio');
     await f.getByLabel('Calle', { exact: true }).fill('Calle Ficticia');
     await f.getByLabel('Núm. exterior').fill('7');
@@ -166,16 +168,18 @@ test('the office takes a prospect from the first call to «Inscrito»', async ({
     await f.getByLabel('Código postal').fill('54000');
     await f.getByLabel('Municipio o alcaldía').fill('Tlalnepantla');
     await f.getByLabel('Estado', { exact: true }).selectOption('Estado de México');
+    await f.getByLabel('Entre calles', { exact: true }).fill('Calle Hidalgo y Calle Allende');
     await next(f, 'Paso 3 de 7: Información de salud');
     await choose(f, 'A+');
     await f.getByLabel('Estatura').fill('117');
+    await f.getByLabel('Peso', { exact: true }).fill('21');
     await choose(f, 'No');
     await f.getByLabel(/Autorizo al Colegio Interlaken a tratar los datos de salud/).check();
     await next(f, 'Paso 4 de 7: Información del padre');
     await f.locator('label').filter({ has: f.getByRole('switch', { name: /No aplica/ }) }).click();
     await next(f, 'Paso 5 de 7: Información de la madre');
     await expect(f.getByLabel('Correo electrónico')).toHaveValue(email);
-    await f.getByLabel('CURP', { exact: true }).fill(MOTHER_CURP);
+    await f.getByLabel('CURP (opcional)', { exact: true }).fill(MOTHER_CURP);
     await choose(f, 'Casado/a');
     await choose(f, 'Lic. / Ing.');
     await choose(f, 'Independiente');

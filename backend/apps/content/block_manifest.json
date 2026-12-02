@@ -4055,7 +4055,7 @@
         "curpHint": "¿No tiene la CURP a la mano?",
         "curpFilled": "Llenamos la fecha de nacimiento, el sexo y el estado con la CURP. Revíselos.",
         "levelLabel": "Nivel",
-        "ageHint": "Para {grado} el alumno debe tener {edad} años cumplidos al 31 de diciembre de {anio} (tendrá {tiene}). Revise el grado y la fecha de nacimiento, o llame a admisiones.",
+        "ageHint": "Para {grado} el alumno debe tener al menos {edad} años cumplidos al 31 de diciembre de {anio} (tendrá {tiene}). Revise el grado y la fecha de nacimiento, o llame a admisiones.",
         "countryMexico": "México",
         "countryOther": "Otro país",
         "countryOtherLabel": "Escriba el país",

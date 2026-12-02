@@ -201,9 +201,11 @@ describe('short titled blocks', () => {
     const contact = screen.getByRole('group', { name: 'Contacto' });
     expect(within(personal).getByRole('switch', { name: 'Es tutor/a legal' })).toBeInTheDocument();
     await user.type(within(personal).getByLabelText('Nombre(s)'), 'Luis');
-    await user.type(within(birth).getByLabelText('CURP'), 'RIRL850212HDFSSS05');
+    // Owner points C1: only the name is required; the rest says «(opcional)».
+    expect(within(birth).getByLabelText('CURP (opcional)')).toBeInTheDocument();
+    await user.type(within(birth).getByLabelText(/^CURP/), 'RIRL850212HDFSSS05');
     await user.click(within(work).getByRole('radio', { name: 'Negocio propio' }));
-    await user.type(within(contact).getByLabelText('Correo electrónico'), 'luis.ficha@ejemplo.test');
+    await user.type(within(contact).getByLabelText('Correo electrónico (opcional)'), 'luis.ficha@ejemplo.test');
 
     savesAs('padre');
     await user.click(screen.getByRole('button', { name: /^Guardar y continuar$/ }));

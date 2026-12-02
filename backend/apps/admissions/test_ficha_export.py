@@ -187,6 +187,8 @@ class TestCellMap:
         _wb, ws = ficha_xlsx(reg)
         expected = {
             "F3": f"Ciclo Escolar {reg.cycle}",
+            # beca / descuento asignado (added box, 2026-12-01): no case, no agreement
+            "K6": "Sin beca ni descuento",
             # alumno
             "B10": "LÓPEZ",
             "O10": "HERNÁNDEZ",
@@ -209,6 +211,7 @@ class TestCellMap:
             "Q30": "COLONIA INVENTADA",
             "Y30": "54000",
             "J33": "5533334444",
+            "V33": "5511112222",  # celular de contacto (added box, 2026-12-01)
             # salud
             "A43": "X",
             "F37": "118 cm",
@@ -406,7 +409,7 @@ class TestExcelFile:
         _wb, ws = ficha_xlsx(make_registration())
         _twb, tws = workbook(template.template_bytes())
         assert {str(r) for r in ws.merged_cells.ranges} == {str(r) for r in tws.merged_cells.ranges}
-        assert len(ws.merged_cells.ranges) == 194
+        assert len(ws.merged_cells.ranges) == 199  # the original's 194 + the 2 added boxes' 5
         assert ws.print_area == tws.print_area == "'Hoja1'!$A$1:$AC$137"
         assert not ws.row_breaks.brk
         assert int(ws.page_setup.paperSize) == 1
@@ -482,6 +485,132 @@ LABELS_ON_PDF = (
     "Nombre y Firma de la Madre",
     "FICHA DE INSCRIPCIÓN",
 )
+
+
+class TestBecaBoxAndCelular:
+    """Owner points B5 and C7 (2026-12-01): «BECA / DESCUENTO ASIGNADO» at the
+    top of page 1 (one line per agreement, voided ones left out) and the
+    family's celular next to the home phone, the same in Excel and PDF."""
+
+    def _case(self, *discounts, **reg):
+        from apps.admissions.models import AdmissionDiscount, PreRegistration
+
+        lead = PreRegistration.objects.create(
+            child_first_name="Ana Sofía",
+            child_last_name="López Hernández",
+            level="primaria",
+            grade_applying="1° Primaria",
+            cycle="2027-2028",
+            parent_name="Marta Hernández Gil",
+            parent_email="marta.ficha@ejemplo.test",
+            parent_phone="5511112222",
+        )
+        for kw in discounts:
+            AdmissionDiscount.objects.create(pre_registration=lead, **kw)
+        made = make_registration(pre_registration=lead, cycle="2027-2028", **reg)
+        return (
+            Registration.objects.select_related("pre_registration")
+            .prefetch_related("guardians", "pre_registration__discounts")
+            .get(pk=made.pk)
+        )
+
+    BECA = dict(kind="beca_colegiatura", percent="50", duration="ciclo", authorized_by="Rene Maya")
+    INSCRIPCION = dict(kind="inscripcion", amount="1500", authorized_by="Rene Maya")
+
+    LINE_BECA = (
+        "Beca en colegiatura: 50 % · 1 ciclo, agosto 2027 a junio 2028 · Autorizó: Rene Maya"
+    )
+    LINE_INSCRIPCION = "Descuento en inscripción: $1,500 · ciclo 2027-2028 · Autorizó: Rene Maya"
+
+    def test_no_agreement_says_so(self):
+        _wb, ws = ficha_xlsx(self._case())
+        assert ws["K6"].value == "Sin beca ni descuento" and ws["K7"].value is None
+        assert ws["F6"].value == "BECA / DESCUENTO ASIGNADO"
+
+    def test_one_beca_on_the_first_line(self):
+        _wb, ws = ficha_xlsx(self._case(self.BECA))
+        assert ws["K6"].value == self.LINE_BECA and ws["K7"].value is None
+
+    def test_two_agreements_two_lines_and_voided_ones_left_out(self):
+        from django.utils import timezone
+
+        voided = dict(self.BECA, percent="90", voided_at=timezone.now())
+        reg = self._case(self.BECA, voided, self.INSCRIPCION)
+        _wb, ws = ficha_xlsx(reg)
+        assert ws["K6"].value == self.LINE_BECA
+        assert ws["K7"].value == self.LINE_INSCRIPCION
+        assert "90 %" not in str(written(ws))
+        content = build_pdf(data.ficha_sheet(reg, medical_ok=True))
+        assert_well_formed(content)
+        for text in ("BECA / DESCUENTO", "ASIGNADO", self.LINE_BECA, self.LINE_INSCRIPCION):
+            assert has_text(content, text), text
+
+    def test_a_long_line_splits_or_shortens_to_fit_its_box(self):
+        long_name = dict(self.BECA, authorized_by="Dirección General del Colegio")
+        _wb, ws = ficha_xlsx(self._case(long_name))
+        # One agreement: «Autorizó» moves to the second line.
+        assert ws["K6"].value == "Beca en colegiatura: 50 % · 1 ciclo, agosto 2027 a junio 2028"
+        assert ws["K7"].value == "Autorizó: Dirección General del Colegio"
+        grid = template.grid()
+        _page, _x, _y, width, _h = grid.box("K6")
+        style = grid.styles[template_pos("K6")]
+
+        def fits(lines):
+            return all(pdf.run_width(x, style.run(x)) < width - 3 for x in lines)
+
+        # Two by the same person: «Autorizó» once, at the end.
+        beca = dict(self.BECA, authorized_by="Dirección General")
+        same = dict(self.INSCRIPCION, authorized_by="Dirección General")
+        lines = data.box_lines(self._case(beca, same))
+        assert lines == [
+            "Beca en colegiatura: 50 % · 1 ciclo, agosto 2027 a junio 2028",
+            "Descuento en inscripción: $1,500 · ciclo 2027-2028 · Autorizó: Dirección General",
+        ]
+        assert fits(lines)
+        # Two by different people: each keeps its line, the month names shorten.
+        lines = data.box_lines(self._case(beca, self.INSCRIPCION))
+        assert lines[0] == (
+            "Beca en colegiatura: 50 % · 1 ciclo, ago. 2027 a jun. 2028 · "
+            "Autorizó: Dirección General"
+        )
+        assert fits(lines)
+
+    def test_durations_in_words(self):
+        reg = self._case(
+            dict(
+                kind="descuento_colegiatura",
+                percent="12.5",
+                duration="3_meses",
+                authorized_by="Dirección",
+            ),
+            dict(
+                kind="beca_colegiatura",
+                amount="800.50",
+                duration="permanente",
+                authorized_by="Dirección",
+            ),
+        )
+        lines = data.discount_lines(reg)
+        assert lines[0] == (
+            "Descuento en colegiatura: 12.5 % · 3 meses, agosto a octubre 2027 · "
+            "Autorizó: Dirección"
+        )
+        assert lines[1] == (
+            "Beca en colegiatura: $800.50 · permanente, desde agosto 2027 · Autorizó: Dirección"
+        )
+
+    def test_celular_and_first_school_print(self):
+        reg = self._case(contact_phone="5599990000", no_previous_school=True)
+        _wb, ws = ficha_xlsx(reg)
+        assert ws["V33"].value == "5599990000"
+        assert ws["V32"].value == "Celular de contacto (10 dígitos)"
+        assert ws["R15"].value == "PRIMER INGRESO ESCOLAR"
+        content = build_pdf(data.ficha_sheet(reg, medical_ok=True))
+        assert has_text(content, "5599990000") and has_text(content, "PRIMER INGRESO ESCOLAR")
+
+    def test_blank_form_keeps_the_boxes_empty(self):
+        _wb, ws = workbook(build_xlsx(data.blank_sheet()))
+        assert ws["K6"].value is None and ws["V33"].value is None
 
 
 class TestPdf:
