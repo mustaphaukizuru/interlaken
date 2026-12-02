@@ -37,6 +37,7 @@ urlpatterns = [
     path('admin/caja/cortes/',               corte_views.CortesView.as_view(),             name='caja-cortes'),
     path('admin/caja/corte/close/',          corte_views.CorteCloseView.as_view(),         name='caja-corte-close'),
     path('admin/caja/corte/<int:pk>/reopen/', corte_views.CorteReopenView.as_view(),       name='caja-corte-reopen'),
+    path('admin/caja/ingresos/',             corte_views.CajaIngresosView.as_view(),       name='caja-ingresos'),
     path('admin/ingresos/',                  corte_views.IngresosView.as_view(),           name='cafeteria-ingresos'),
     path('admin/ingresos/export/',           corte_views.IngresosExportView.as_view(),     name='cafeteria-ingresos-export'),
     path('admin/balances/',              admin_data.AdminBalancesView.as_view(),       name='admin-balances'),

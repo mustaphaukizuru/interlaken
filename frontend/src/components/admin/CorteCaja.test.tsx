@@ -19,7 +19,7 @@ const row = (over: Record<string, unknown> = {}) => ({
 });
 const summary = (over: Record<string, unknown> = {}) => ({
   day: '2026-11-27', user: { id: 3, name: 'Veronica Prueba' },
-  expected: { cash: '200.00', card: '150.00', link: '0.00' }, expected_total: '350.00', count: 2,
+  expected: { cash: '200.00', card: '150.00', link: '0.00', transfer: '0.00' }, expected_total: '350.00', count: 2,
   pending_load: { count: 0, amount: '0.00' },
   topups: [row(), row({ id: 2, folio: 'R-000002', amount: '150.00', desk_method: 'card', desk_method_label: 'Tarjeta en recepción', reference: 'A1', needs_verification: true })],
   voids: [row({ id: 3, folio: 'R-000003', amount: '50.00', voided: true, void_reason: 'Error de captura', voided_by: 'Veronica Prueba' })],
@@ -27,8 +27,9 @@ const summary = (over: Record<string, unknown> = {}) => ({
 });
 const closed = {
   id: 9, closed: true, closed_at: '2026-11-27T22:00:00Z', closed_by: 'Veronica Prueba',
-  expected: { cash: '200.00', card: '150.00', link: '0.00' }, counted: { cash: '180.00', card: null, link: null },
-  difference: { cash: '-20.00', card: null, link: null }, topups_count: 2, note: 'Faltan 20',
+  expected: { cash: '200.00', card: '150.00', link: '0.00', transfer: '0.00' },
+  counted: { cash: '180.00', card: null, link: null, transfer: null },
+  difference: { cash: '-20.00', card: null, link: null, transfer: null }, topups_count: 2, note: 'Faltan 20',
   reopened_at: null, reopened_by: '', reopen_reason: '',
 };
 
@@ -72,7 +73,7 @@ describe('CorteCaja', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Cerrar corte' }));
     await waitFor(() => expect(api.close).toHaveBeenCalledWith({
       day: expect.any(String), user: undefined, counted_cash: '180',
-      counted_card: undefined, counted_link: undefined, note: 'Faltan 20',
+      counted_card: undefined, counted_link: undefined, counted_transfer: undefined, note: 'Faltan 20',
     }));
     expect(await screen.findByText('Corte cerrado')).toBeInTheDocument();
   });
@@ -81,7 +82,7 @@ describe('CorteCaja', () => {
     api.get.mockResolvedValue({ data: summary({ close: closed }) } as never);
     const { unmount } = renderWithProviders(<CorteCaja isAdmin={false} meId={3} />);
     expect(await screen.findByText('Corte cerrado')).toBeInTheDocument();
-    expect(screen.getAllByText('Sin contar').length).toBe(2);
+    expect(screen.getAllByText('Sin contar').length).toBe(3);
     expect(screen.queryByRole('button', { name: /Reabrir/ })).toBeNull();
     expect(screen.getByRole('button', { name: /Imprimir corte/ })).toBeInTheDocument();
     unmount();
@@ -96,6 +97,27 @@ describe('CorteCaja', () => {
     await user.type(within(dialog).getByLabelText(/Motivo/), 'Contó mal');
     await user.click(confirm);
     await waitFor(() => expect(api.reopen).toHaveBeenCalledWith(9, 'Contó mal'));
+  });
+
+  it('transfers are their own line and their bank total is optional (owner 2026-12-01)', async () => {
+    const user = userEvent.setup();
+    api.get.mockResolvedValue({ data: summary({
+      expected: { cash: '200.00', card: '0.00', link: '0.00', transfer: '500.00' }, expected_total: '700.00',
+      topups: [row(), row({ id: 4, folio: 'R-000004', amount: '500.00', desk_method: 'transfer', desk_method_label: 'Transferencia', reference: 'BNET0101', needs_verification: true })],
+    }) } as never);
+    api.close.mockResolvedValue({ data: summary({ close: closed }) } as never);
+    renderWithProviders(<CorteCaja isAdmin={false} meId={3} />);
+    const list = await screen.findByRole('list', { name: 'Recargas del corte' });
+    expect(within(list).getByText('Transferencia (BNET0101)')).toBeInTheDocument();
+    expect(screen.getByText('$500.00', { selector: 'dd' })).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Efectivo contado'), '200');
+    await user.type(screen.getByLabelText('Transferencias según el banco (opcional)'), '500');
+    await user.click(screen.getByRole('button', { name: /Cerrar corte/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cerrar corte' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cerrar corte' }));
+    await waitFor(() => expect(api.close).toHaveBeenCalledWith(expect.objectContaining({
+      counted_cash: '200', counted_transfer: '500',
+    })));
   });
 
   it('admins choose whose corte to see', async () => {

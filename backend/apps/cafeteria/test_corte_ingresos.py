@@ -4,7 +4,9 @@ Pins ``cafeteria/corte.py`` (expected totals per person and day, close, the
 closed-day guard on voids and new top-ups, admin reopen) and
 ``cafeteria/ingresos.py`` (income by channel and day, each top-up counted once:
 true POS recargas are the ``pos-topup-`` ledger rows only, never the app's own
-loads). Every name is invented.
+loads). Owner 2026-12-01: «Transferencia» is its own method and channel, and
+«Caja» staff print a desk-only report of what they received. Every name is
+invented.
 """
 
 import itertools
@@ -103,7 +105,12 @@ def test_summary_counts_by_method_includes_waiting_and_lists_voids_and_duplicate
     desk_row(other, child, "300", "cash", when=at(today, 10))  # someone else's drawer
 
     s = corte.summary(desk, today)
-    assert s["expected"] == {"cash": "400.00", "card": "150.00", "link": "80.00"}
+    assert s["expected"] == {
+        "cash": "400.00",
+        "card": "150.00",
+        "link": "80.00",
+        "transfer": "0.00",
+    }
     assert s["expected_total"] == "630.00"
     assert s["count"] == 4
     assert s["pending_load"] == {"count": 1, "amount": "80.00"}
@@ -133,6 +140,28 @@ def test_close_snapshot_differences_and_no_second_close(desk, child):
         f"{BASE}/corte/close/", {"day": today.isoformat(), "counted_cash": "200"}, format="json"
     )
     assert again.status_code == 409 and again.json()["code"] == "already_closed"
+
+
+def test_transfer_is_its_own_line_in_the_corte(desk, child):
+    today = corte.today()
+    desk_row(desk, child, "200", "cash", when=at(today, 9))
+    desk_row(desk, child, "500", "transfer", when=at(today, 10))
+    desk_row(desk, child, "90", "transfer", when=at(today, 11), voided=True)
+    s = corte.summary(desk, today)
+    assert s["expected"]["transfer"] == "500.00" and s["expected_total"] == "700.00"
+    assert [r["desk_method_label"] for r in s["topups"]] == ["Efectivo", "Transferencia"]
+    assert s["topups"][1]["needs_verification"] is True
+    r = client_for(desk).post(
+        f"{BASE}/corte/close/",
+        {"day": today.isoformat(), "counted_cash": "200", "counted_transfer": "450"},
+        format="json",
+    )
+    assert r.status_code == 200, r.content
+    close = r.json()["close"]
+    assert close["expected"]["transfer"] == "500.00" and close["counted"]["transfer"] == "450.00"
+    assert close["difference"]["transfer"] == "-50.00" and close["difference"]["card"] is None
+    row = DeskCashClose.objects.get(user=desk)
+    assert (row.expected_transfer, row.counted_transfer) == (D("500.00"), D("450.00"))
 
 
 def test_close_needs_counted_cash_and_refuses_the_future(desk):
@@ -284,6 +313,62 @@ def test_report_counts_each_channel_once_and_reconciles(desk, child):
     assert row["count"] == 6
     assert row["pending_load"] == D("40.00")
     assert row["to_verify"] == D("150.00")
+
+
+def test_transfers_are_their_own_channel_and_wait_to_be_checked(desk, child):
+    day = corte.today() - timedelta(days=1)
+    desk_row(desk, child, "500", "transfer", when=at(day, 9))
+    desk_row(desk, child, "300", "transfer", when=at(day, 10), verified=True)
+    desk_row(desk, child, "100", "transfer", when=at(day, 11), voided=True)
+    row = ingresos.report(day, day)["rows"][0]
+    assert row["desk_transfer"] == D("800.00") and row["desk_cash"] == D("0.00")
+    assert row["total"] == D("800.00") and row["count"] == 2
+    assert row["to_verify"] == D("500.00")
+    assert ("desk_transfer", "Recepción · transferencia") in ingresos.CHANNELS
+
+
+def test_desk_only_report_is_what_that_person_received(desk, child, admin):
+    day = corte.today() - timedelta(days=1)
+    desk_row(desk, child, "200", "cash", when=at(day, 9))
+    desk_row(desk, child, "150", "card", when=at(day, 10))
+    desk_row(desk, child, "500", "transfer", when=at(day, 11))
+    desk_row(desk, child, "40", "cash", when=at(day, 12), status="pending")
+    other = UserFactory(role=User.Role.STAFF, staff_areas=["caja"])
+    desk_row(other, child, "999", "cash", when=at(day, 9))  # someone else's drawer
+    _portal(child, "300", at(day, 8))  # portal and POS: not the desk's
+    _pos(child, "100", at(day, 14))
+
+    rep = ingresos.report(day, day, received_by=desk)
+    row = rep["rows"][0]
+    assert set(ingresos.CHANNEL_KEYS) - set(row) == {"portal", "pos"}
+    assert (row["desk_cash"], row["desk_card"], row["desk_transfer"]) == (
+        D("240.00"),
+        D("150.00"),
+        D("500.00"),
+    )
+    assert row["total"] == D("890.00") and row["count"] == 4
+    assert row["pending_load"] == D("40.00") and row["to_verify"] == D("650.00")
+
+    url = f"{BASE}/ingresos/"
+    week = {"from": (day - timedelta(days=6)).isoformat(), "to": day.isoformat()}
+    r = client_for(desk).get(url, week)
+    assert r.status_code == 200, r.content
+    body = r.json()
+    assert [c["key"] for c in body["channels"]] == [
+        "desk_cash",
+        "desk_card",
+        "desk_link",
+        "desk_transfer",
+    ]
+    assert body["totals"]["total"] == "890.00" and len(body["rows"]) == 7
+    assert body["user"] == {"id": desk.pk, "name": desk.full_name}
+    # Their own figures only: ``?user=`` is for administrators.
+    assert client_for(desk).get(url, {**week, "user": other.pk}).json()["user"]["id"] == desk.pk
+    theirs = client_for(admin).get(url, {**week, "user": other.pk}).json()
+    assert theirs["user"]["id"] == other.pk and theirs["totals"]["total"] == "999.00"
+    cafeteria_staff = UserFactory(role=User.Role.STAFF, staff_areas=["cafeteria"])
+    assert client_for(cafeteria_staff).get(url, week).status_code == 403
+    assert client_for(ParentFactory()).get(url, week).status_code == 403
 
 
 def test_report_day_boundaries_follow_mexico_city(desk, child):

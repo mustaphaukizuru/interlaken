@@ -7,18 +7,22 @@ vi.mock('@/services/caja', () => ({
   corteApi: { get: vi.fn(), people: vi.fn(), close: vi.fn(), reopen: vi.fn() },
   newIdempotencyKey: () => 'key-1',
 }));
+vi.mock('@/services/ingresos', () => ({ ingresosApi: { report: vi.fn(), export: vi.fn(), deskReport: vi.fn() } }));
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 
 import AdminCaja from './AdminCaja';
 import { cajaApi, corteApi } from '@/services/caja';
+import { ingresosApi } from '@/services/ingresos';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { useAuthStore } from '@/store/authStore';
 
 const api = vi.mocked(cajaApi);
 const ANA = {
   id: 7, name: 'Ana Prueba', tipo: 'alumno' as const, grade: '3° Primaria', group: 'A', puesto_label: '',
-  student_id: '09999', code: 'ci09999', photo: '', balance: '100.00', linked: true,
+  student_id: '09999', code: 'ci09999', photo: '', balance: '100.00', linked: true, found_by: 'code' as const,
 };
+const OLIVIA_A = { ...ANA, id: 21, name: 'Olivia Núñez', grade: '5° Primaria', group: 'A', student_id: '04001', code: 'ci04001', balance: '35.00', found_by: 'name' as const };
+const OLIVIA_B = { ...ANA, id: 22, name: 'Olivia Ramírez', grade: '2° Primaria', group: 'B', student_id: '04002', code: 'ci04002', balance: '120.00', found_by: 'name' as const };
 const topup = (over: Record<string, unknown> = {}) => ({
   id: 11, folio: 'R-000011', student: { id: 7, name: 'Ana Prueba', grade: '3° Primaria', group: 'A', tipo: 'alumno' },
   amount: '200.00', desk_method: 'cash', desk_method_label: 'Efectivo', reference: '', note: '',
@@ -30,7 +34,7 @@ const topup = (over: Record<string, unknown> = {}) => ({
 async function scanAna() {
   const user = userEvent.setup();
   renderWithProviders(<AdminCaja />, { route: '/admin/caja' });
-  const field = screen.getByLabelText('Credencial o matrícula');
+  const field = screen.getByLabelText('Credencial, matrícula o nombre');
   expect(field).toHaveFocus(); // a USB scanner types straight into it
   await user.type(field, 'ci09999{Enter}');
   await screen.findByText('Ana Prueba');
@@ -113,6 +117,61 @@ describe('AdminCaja', () => {
     await waitFor(() => expect(api.void).toHaveBeenCalledWith(11, 'Monto equivocado'));
   });
 
+  it('a name lists every match with what the desk needs and never chooses by itself (D1)', async () => {
+    api.lookup.mockResolvedValue({ data: { results: [OLIVIA_A, OLIVIA_B], more: false } } as never);
+    api.create.mockResolvedValue({ data: { topup: topup(), outcome: { state: 'pushed', reason: '', balance: '235.00' }, created: true } } as never);
+    const user = userEvent.setup();
+    renderWithProviders(<AdminCaja />, { route: '/admin/caja' });
+    const field = screen.getByLabelText('Credencial, matrícula o nombre');
+    expect(field).toHaveAttribute('placeholder', 'Escanee la credencial, escriba la matrícula o el nombre');
+    await user.type(field, 'olivia{Enter}');
+    const group = await screen.findByRole('group', { name: 'Elija la cuenta' });
+    expect(group).toHaveTextContent('2 cuentas coinciden: elija la correcta.');
+    const choice = within(group).getByRole('button', { name: /Elegir a Olivia Ramírez, 2° Primaria B, matrícula 04002/ });
+    expect(choice).toHaveTextContent('$120.00');
+    expect(screen.queryByRole('form', { name: /Recarga para/ })).toBeNull(); // nothing chosen yet
+    expect(screen.queryByRole('button', { name: /Registrar recarga/ })).toBeNull();
+    await user.click(choice);
+    await user.click(screen.getByRole('button', { name: '$100.00' }));
+    await user.click(screen.getByRole('button', { name: 'Registrar recarga de $100.00' }));
+    await waitFor(() => expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ student: 22, found_by: 'name' })));
+  });
+
+  it('a single name match still waits for the desk to choose it; staff are marked «Personal»', async () => {
+    const staff = { ...OLIVIA_A, tipo: 'personal' as const, grade: '', group: '', puesto_label: 'Docente', name: 'Rosa Lince' };
+    api.lookup.mockResolvedValue({ data: { results: [staff], more: true } } as never);
+    const user = userEvent.setup();
+    renderWithProviders(<AdminCaja />, { route: '/admin/caja' });
+    await user.type(screen.getByLabelText('Credencial, matrícula o nombre'), 'rosa{Enter}');
+    const group = await screen.findByRole('group', { name: 'Elija la cuenta' });
+    expect(within(group).getByText('Personal')).toBeInTheDocument();
+    expect(group).toHaveTextContent('Hay más: escriba también el apellido.');
+    expect(screen.queryByText(/Saldo actual:/)).toBeNull();
+  });
+
+  it('asks for 3 letters before a name search and says so when nothing matches', async () => {
+    api.lookup.mockResolvedValue({ data: { results: [] } } as never);
+    const user = userEvent.setup();
+    renderWithProviders(<AdminCaja />, { route: '/admin/caja' });
+    await user.type(screen.getByLabelText('Credencial, matrícula o nombre'), 'zz{Enter}');
+    expect(screen.getByText('Para buscar por nombre escriba al menos 3 letras.')).toHaveClass('text-ink');
+    expect(await screen.findByText(/ninguna cuenta activa con ese código o nombre/)).toBeInTheDocument();
+  });
+
+  it('«Transferencia» needs its folio or clave de rastreo (Q15)', async () => {
+    api.create.mockResolvedValue({ data: { topup: topup({ desk_method: 'transfer', desk_method_label: 'Transferencia' }), outcome: { state: 'pushed', reason: '', balance: '350.00' }, created: true } } as never);
+    const user = await scanAna();
+    await user.click(screen.getByRole('button', { name: '$200.00' }));
+    await user.click(screen.getByLabelText('Transferencia'));
+    const submit = screen.getByRole('button', { name: 'Registrar recarga de $200.00' });
+    expect(submit).toBeDisabled();
+    await user.type(screen.getByLabelText('Folio o clave de rastreo'), 'BNET01001234');
+    await user.click(submit);
+    await waitFor(() => expect(api.create).toHaveBeenCalledWith(expect.objectContaining({
+      desk_method: 'transfer', reference: 'BNET01001234', found_by: 'code',
+    })));
+  });
+
   it('an unlinked account cannot be recharged', async () => {
     api.lookup.mockResolvedValue({ data: { results: [{ ...ANA, linked: false }] } } as never);
     await scanAna();
@@ -121,10 +180,50 @@ describe('AdminCaja', () => {
   });
 });
 
+describe('AdminCaja: reporte de ingresos (owner 2026-12-01, D2/Q13)', () => {
+  const report = {
+    start: '2026-12-01', end: '2026-12-01', user: { id: 3, name: 'Caja Prueba' },
+    channels: [
+      { key: 'desk_cash', label: 'Recepción · efectivo' }, { key: 'desk_card', label: 'Recepción · tarjeta' },
+      { key: 'desk_link', label: 'Recepción · liga de pago' }, { key: 'desk_transfer', label: 'Recepción · transferencia' },
+    ],
+    rows: [{ day: '2026-12-01', desk_cash: '200.00', desk_card: '0.00', desk_link: '0.00', desk_transfer: '500.00', total: '700.00', count: 2, pending_load: '0.00', to_verify: '500.00' }],
+    totals: { desk_cash: '200.00', desk_card: '0.00', desk_link: '0.00', desk_transfer: '500.00', total: '700.00', count: 2, pending_load: '0.00', to_verify: '500.00' },
+  };
+
+  it('«Caja» alone gets a desk-only report of what they received, printable', async () => {
+    useAuthStore.setState({ user: { id: 3, email: 'caja@x.mx', role: 'staff', staff_areas: ['caja'], full_name: 'Caja Prueba' } as never });
+    vi.mocked(ingresosApi.deskReport).mockResolvedValue({ data: report } as never);
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    const user = userEvent.setup();
+    renderWithProviders(<AdminCaja />, { route: '/admin/caja' });
+    expect(screen.queryByRole('link', { name: /Reporte de ingresos/ })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Reporte de ingresos' }));
+    const table = await screen.findByRole('table', { name: 'Ingresos en recepción por día' });
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toContain('Recepción · transferencia');
+    expect(screen.queryByText('Portal (tarjeta en línea)')).toBeNull();
+    const call = vi.mocked(ingresosApi.deskReport).mock.calls[0][0];
+    expect(call.from).toBe(call.to); // «Hoy» first: the day's money
+    expect(screen.getByRole('tab', { name: 'Hoy' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('button', { name: /Imprimir/ }));
+    await waitFor(() => expect(print).toHaveBeenCalled());
+    expect(screen.getByText('Recibió: Caja Prueba')).toBeInTheDocument();
+    expect(screen.getByText(/Impreso por Caja Prueba el/)).toBeInTheDocument();
+    print.mockRestore();
+  });
+
+  it('administrators and «Cafetería» get a link to the full report instead', async () => {
+    useAuthStore.setState({ user: { id: 1, email: 'dir@x.mx', role: 'admin', full_name: 'Dirección' } as never });
+    renderWithProviders(<AdminCaja />, { route: '/admin/caja' });
+    expect(screen.getByRole('link', { name: /Reporte de ingresos/ })).toHaveAttribute('href', '/admin/ingresos');
+    expect(screen.queryByRole('tab', { name: 'Reporte de ingresos' })).toBeNull();
+  });
+});
+
 describe('AdminCaja: corte de caja tab (Part 2)', () => {
   it('opens the corte from its tab and keeps it in the address', async () => {
     vi.mocked(corteApi.get).mockResolvedValue({ data: {
-      day: '2026-11-27', user: { id: 3, name: 'Caja Prueba' }, expected: { cash: '0.00', card: '0.00', link: '0.00' },
+      day: '2026-11-27', user: { id: 3, name: 'Caja Prueba' }, expected: { cash: '0.00', card: '0.00', link: '0.00', transfer: '0.00' },
       expected_total: '0.00', count: 0, pending_load: { count: 0, amount: '0.00' }, topups: [], voids: [],
       duplicates: [], close: null, is_today: true,
     } } as never);
@@ -132,7 +231,7 @@ describe('AdminCaja: corte de caja tab (Part 2)', () => {
     renderWithProviders(<AdminCaja />, { route: '/admin/caja' });
     await user.click(screen.getByRole('tab', { name: 'Corte de caja' }));
     expect(await screen.findByText(/No hay recargas registradas ese día/)).toBeInTheDocument();
-    expect(screen.queryByLabelText('Credencial o matrícula')).toBeNull();
+    expect(screen.queryByLabelText('Credencial, matrícula o nombre')).toBeNull();
     expect(screen.getByRole('tab', { name: 'Corte de caja' })).toHaveAttribute('aria-selected', 'true');
   });
 });

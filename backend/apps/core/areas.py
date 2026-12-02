@@ -43,7 +43,7 @@ AREAS: dict[str, tuple[str, str]] = {
                   'Saldos, depósitos, carga en POS, reconciliación y pagos con tarjeta.'),
     # Owner 2026-11-27: whoever takes money at the front desk (Veronica).
     'caja': ('Caja',
-             'Registrar recargas en recepción y ver su corte de caja.'),
+             'Registrar recargas en recepción, su corte de caja y su reporte de ingresos.'),
 }
 
 # Puestos: ready-made area sets for the staff form ("Personalizado" = any mix).
