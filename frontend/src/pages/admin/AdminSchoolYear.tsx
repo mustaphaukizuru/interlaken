@@ -23,6 +23,10 @@ const MAX_LABEL = `$${LOW_BALANCE_THRESHOLD_MAX.toLocaleString('es-MX')}`;
 const money = (n: number) => `$${n.toLocaleString('es-MX', { maximumFractionDigits: 2 })}`;
 /** «empieza en agosto de 2027». */
 const startsIn = (cycle: string) => `empieza en agosto de ${cycle.slice(0, 4)}`;
+/** «1 alumno» / «8 alumnos». */
+const pupils = (n: number) => `${n} ${n === 1 ? 'alumno' : 'alumnos'}`;
+/** A cycle that never breaks at its dash. */
+const Cycle = ({ value }: { value: string }) => <span className="whitespace-nowrap">{showCycle(value)}</span>;
 const longDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
 
 /**
@@ -131,12 +135,10 @@ export default function AdminSchoolYear() {
                       <legend className="label">Ciclo nuevo</legend>
                       <div className="space-y-2">
                         {options.map((c) => (
-                          <label key={c} className={`flex min-h-[44px] cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm ${chosen === c ? 'border-purple bg-purple/5' : 'border-line'}`}>
-                            <input type="radio" name="new-cycle" value={c} checked={chosen === c} onChange={() => setCycle(c)} />
-                            <span>
-                              <span className="font-semibold tabular-nums text-ink">{showCycle(c)}</span>
-                              <span className="block text-xs text-muted">{startsIn(c)}{c === data.suggested_cycle ? ' · sugerido' : ''}</span>
-                            </span>
+                          <label key={c} htmlFor={`new-cycle-${c}`} className={`grid min-h-[44px] cursor-pointer grid-cols-[auto_1fr] items-center gap-x-3 rounded-md border px-3 py-2 text-sm ${chosen === c ? 'border-purple bg-purple/5' : 'border-line'}`}>
+                            <input id={`new-cycle-${c}`} type="radio" name="new-cycle" value={c} checked={chosen === c} onChange={() => setCycle(c)} className="row-span-2" />
+                            <span className="whitespace-nowrap font-semibold tabular-nums text-ink">{showCycle(c)}</span>
+                            <span className="text-xs text-muted">{startsIn(c)}{c === data.suggested_cycle ? ' · sugerido' : ''}</span>
                           </label>
                         ))}
                       </div>
@@ -167,13 +169,16 @@ export default function AdminSchoolYear() {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <p className="text-sm font-semibold text-ink">Al aplicar el ciclo {showCycle(chosen)}:</p>
+                  <p className="text-sm font-semibold text-ink">Al aplicar el ciclo <Cycle value={chosen} />:</p>
                   <ul className="list-disc space-y-1 pl-5 text-sm text-ink">
-                    <li>{promote ? `${moving} alumnos pasan al grado siguiente.` : 'Los grados no se mueven: ya vienen de Loyverse.'}</li>
-                    <li>{data.graduates} alumnos de 3° de Secundaria quedan como egresados; su acceso al portal se desactiva (las familias conservan el suyo).</li>
-                    {data.skipped > 0 && <li>{data.skipped} alumnos en baja no cambian.</li>}
+                    <li>{promote ? `${pupils(moving)} ${moving === 1 ? 'pasa' : 'pasan'} al grado siguiente.` : 'Los grados no se mueven: ya vienen de Loyverse.'}</li>
+                    <li>
+                      {data.graduates === 1 ? '1 alumno de 3° de Secundaria queda como egresado' : `${data.graduates} alumnos de 3° de Secundaria quedan como egresados`};
+                      {' '}su acceso al portal se desactiva (las familias conservan el suyo).
+                    </li>
+                    {data.skipped > 0 && <li>{pupils(data.skipped)} en baja no {data.skipped === 1 ? 'cambia' : 'cambian'}.</li>}
                     {threshold !== null && <li>El aviso de saldo bajo de todos los alumnos queda en {money(threshold)}.</li>}
-                    <li>El ciclo de los alumnos pasa de {data.current_cycle ? showCycle(data.current_cycle) : 'ninguno'} a {showCycle(chosen)}.</li>
+                    <li>El ciclo de los alumnos pasa de {data.current_cycle ? <Cycle value={data.current_cycle} /> : 'ninguno'} a <Cycle value={chosen} />.</li>
                   </ul>
                   <p className="text-xs text-muted">Queda registrado en Auditoría. No se deshace con un clic.</p>
                   <Input label="Escriba AVANZAR para confirmar" value={confirm} onChange={(e) => setConfirm(e.target.value.toUpperCase())} error={errors.confirm} />

@@ -30,7 +30,7 @@ describe('AdminSchoolYear', () => {
     await user.click(screen.getByRole('button', { name: /Revisar y confirmar/ }));
     expect(screen.getByText('40 alumnos pasan al grado siguiente.')).toBeInTheDocument();
     expect(screen.getByText(/12 alumnos de 3° de Secundaria quedan como egresados/)).toBeInTheDocument();
-    expect(screen.getByText('El ciclo de los alumnos pasa de 2026–2027 a 2027–2028.')).toBeInTheDocument();
+    expect(screen.getByText(/El ciclo de los alumnos pasa de/).closest('li')).toHaveTextContent('El ciclo de los alumnos pasa de 2026–2027 a 2027–2028.');
     const apply = screen.getByRole('button', { name: 'Aplicar el ciclo 2027–2028' });
     expect(apply).toBeDisabled();
     await user.type(screen.getByLabelText(/Escriba AVANZAR/), 'avanzar');

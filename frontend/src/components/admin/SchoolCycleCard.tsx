@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useInRouterContext } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { AlertTriangle, CalendarRange } from 'lucide-react';
@@ -39,6 +39,12 @@ export function alignMonth(start: number, now = new Date()): number | null {
 /** «Inscripción y reinscripción, Colegiaturas y Estancia». */
 const joinEs = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`);
 
+/** A console link; a plain one where the card is drawn outside a router (tests of the whole Ajustes page). */
+function ConsoleLink({ to, children }: { to: string; children: ReactNode }) {
+  const cls = 'font-semibold text-purple underline underline-offset-2';
+  return useInRouterContext() ? <Link to={to} className={cls}>{children}</Link> : <a href={to} className={cls}>{children}</a>;
+}
+
 function Part({ term, value, children }: { term: string; value: ReactNode; children: ReactNode }) {
   return (
     <div className="rounded-md border border-line bg-cream/40 px-3 py-2.5">
@@ -71,10 +77,10 @@ export function SchoolCycleCard({ value, loaded }: { value: number | undefined; 
     enabled: loaded,
   });
   const ref = useRef<HTMLElement>(null);
-  const { hash } = useLocation();
+  // /admin/ajustes#ciclo (the links from Costos y precios and Nuevo ciclo): bring the card into view once loaded.
   useEffect(() => {
-    if (hash === '#ciclo' && loaded) ref.current?.scrollIntoView?.({ block: 'start' });
-  }, [hash, loaded]);
+    if (loaded && window.location.hash === '#ciclo') ref.current?.scrollIntoView?.({ block: 'start' });
+  }, [loaded]);
 
   const save = useMutation({
     mutationFn: (next: number) => contentApi.adminUpdateSettings({ admissions_next_from_month: next }),
@@ -109,14 +115,14 @@ export function SchoolCycleCard({ value, loaded }: { value: number | undefined; 
           {pricesReady && pending.length > 0
             ? <>Precios pendientes en {joinEs(pending)}. </>
             : <>Sigue los precios publicados de cada sección. </>}
-          <Link to="/admin/costos" className="font-semibold text-purple underline underline-offset-2">Año de los precios</Link>
+          <ConsoleLink to="/admin/costos">Año de los precios</ConsoleLink>
         </Part>
         <Part term="Ficha de inscripción" value={`${cycleLabel(today.ficha[0])} o ${cycleLabel(today.ficha[1])}`}>
           La familia elige el ciclo en curso o el siguiente; cambia sola el 1 de agosto.
         </Part>
         <Part term="Alumnos" value={roster.isLoading ? '…' : roster.isError ? '—' : applied ? showCycle(applied) : 'Sin aplicar'}>
           Grados y egresados avanzan una vez al año en{' '}
-          <Link to="/admin/nuevo-ciclo" className="font-semibold text-purple underline underline-offset-2">Nuevo ciclo escolar</Link>.
+          <ConsoleLink to="/admin/nuevo-ciclo">Nuevo ciclo escolar</ConsoleLink>.
         </Part>
       </dl>
 
