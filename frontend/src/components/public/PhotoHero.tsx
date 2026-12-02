@@ -29,7 +29,7 @@ interface Props {
  * fetchpriority high; the srcSet keeps phones on the 960w candidate.
  */
 export function PhotoHero({
-  label, labelClass = 'section-label-purple', title, subtitle, image, focus = 'center', opacity = 0.35, children, className = '',
+  label, labelClass = 'section-label-pink', title, subtitle, image, focus = 'center', opacity = 0.35, children, className = '',
 }: Props) {
   return (
     <section className={`relative overflow-hidden bg-dark text-white ${className}`.trim()}>

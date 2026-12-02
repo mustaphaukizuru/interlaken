@@ -16,7 +16,6 @@ import { z } from 'zod';
 import { contactApi } from '@/services/api';
 import { Section } from '@/components/ui/Section';
 import { Reveal } from '@/components/ui/Reveal';
-import { Blob } from '@/components/ui/Blob';
 import { PrivacyNote } from '@/components/ui/PrivacyNote';
 import { FieldError } from '@/components/public/FormMessages';
 import { useSiteSettings } from '@/hooks/useSiteSettings';
@@ -40,10 +39,8 @@ function ContactHeroView(p: HeroProps) {
   const img = useCmsImage(p.image, '', { full: true });
   return (
     <section className="relative overflow-hidden bg-dark text-white">
-      {img.src && <img src={img.src} srcSet={img.srcSet} sizes="100vw" alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" loading="eager" />}
+      {img.src && <img src={img.src} srcSet={img.srcSet} sizes="100vw" alt="" className="absolute inset-0 h-full w-full object-cover opacity-[0.35]" loading="eager" />}
       <div className="absolute inset-0 bg-gradient-to-r from-dark/90 via-dark/70 to-dark/45" />
-      <Blob tone="pink" opacity={0.4} size={460} shape={1} className="hidden sm:block" style={{ top: -150, left: -110 }} />
-      <Blob tone="purple" opacity={0.4} size={420} shape={0} className="hidden sm:block" style={{ bottom: -150, right: -110 }} />
       <div className="relative mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-16">
         {p.label && <span className="section-label-pink inline-flex">{t(p.label)}</span>}
         <h1 className="mt-3 font-head text-fluid-4xl font-black leading-[1.08] tracking-tight">

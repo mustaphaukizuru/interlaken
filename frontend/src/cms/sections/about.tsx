@@ -109,7 +109,7 @@ function AboutMissionView(p: MissionProps) {
           </div>
           {/* Floating mini-stat card */}
           {p.badgeValue && (
-            <div className="absolute -bottom-5 -left-2.5 flex items-center gap-3 rounded-md bg-white px-4 py-3.5 shadow-purple sm:-left-2.5">
+            <div className="absolute -bottom-5 left-3 flex items-center gap-3 rounded-md bg-white px-4 py-3.5 shadow-purple sm:-left-2.5">
               <div className="flex h-[42px] w-[42px] items-center justify-center rounded-md bg-pink/10">
                 <Award size={20} color="var(--pink)" />
               </div>

@@ -45,7 +45,7 @@ function GaleriaHeroView(p: { label?: string; title?: string; subtitle?: string;
   const t = useTokens();
   return (
     <section className="relative overflow-hidden bg-dark text-white">
-      {p.image && <img src={imageSrc(p.image)} srcSet={imageSrcSet(p.image, { full: true })} sizes="100vw" alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" loading="eager" />}
+      {p.image && <img src={imageSrc(p.image)} srcSet={imageSrcSet(p.image, { full: true })} sizes="100vw" alt="" className="absolute inset-0 h-full w-full object-cover opacity-[0.35]" loading="eager" />}
       <div className="absolute inset-0 bg-gradient-to-r from-dark/90 via-dark/70 to-dark/45" />
       <div className="relative mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-16">
         {p.label && <span className="section-label-pink inline-flex">{t(p.label)}</span>}
@@ -260,7 +260,7 @@ function GaleriaGridView(p: GridProps) {
                   <span className={photo.caption ? 'hidden lg:inline' : undefined}>{copy.zoomLabel}</span>
                 </span>
                 {photo.caption && (
-                  <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/70 to-transparent px-3 pb-2.5 pt-8 text-left text-[12.5px] font-semibold text-white opacity-90 transition-opacity lg:group-hover:opacity-0">
+                  <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/85 via-ink/50 to-transparent px-3 pb-2.5 pt-10 text-left text-[12.5px] font-semibold text-white [text-shadow:0_1px_2px_rgba(8,5,22,0.6)] transition-opacity lg:group-hover:opacity-0">
                     {photo.caption}
                   </span>
                 )}

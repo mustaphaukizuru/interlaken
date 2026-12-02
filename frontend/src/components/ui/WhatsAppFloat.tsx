@@ -41,7 +41,7 @@ export const FLOAT_DEFAULTS = {
 const TEXT_ENTRY = 'input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([type=range]):not([type=file]),select,textarea,[contenteditable="true"]';
 
 /** True while the floating column should step aside (see above). */
-export function useTucked(): boolean {
+function useTucked(): boolean {
   const [tucked, setTucked] = useState(false);
   useEffect(() => {
     let last = scrollTop();

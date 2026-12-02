@@ -25,7 +25,6 @@ import { Testimonials } from '@/components/public/Testimonials';
 import { testimonialsQuery } from '@/components/public/testimonialsQuery';
 import { Section } from '@/components/ui/Section';
 import { Reveal } from '@/components/ui/Reveal';
-import { Blob } from '@/components/ui/Blob';
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { ESTIMATOR_COPY, type EstimatorCopy } from '@/components/admissions/estimatorCopy';
 import { trackEvent, ConversionEvent } from '@/services/analytics';
@@ -54,10 +53,8 @@ function AdmHeroView(p: HeroProps) {
   const t = useTokens();
   return (
     <section className="relative overflow-hidden bg-dark text-white">
-      {p.image && <img src={imageSrc(p.image)} srcSet={imageSrcSet(p.image, { full: true })} sizes="100vw" alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" loading="eager" />}
+      {p.image && <img src={imageSrc(p.image)} srcSet={imageSrcSet(p.image, { full: true })} sizes="100vw" alt="" className="absolute inset-0 h-full w-full object-cover opacity-[0.35]" loading="eager" />}
       <div className="absolute inset-0 bg-gradient-to-r from-dark/90 via-dark/70 to-dark/45" />
-      <Blob tone="green" opacity={0.42} size={480} shape={2} className="hidden sm:block" style={{ top: -160, left: -120 }} />
-      <Blob tone="pink" opacity={0.16} size={400} shape={1} className="hidden sm:block" style={{ bottom: -150, right: -110 }} />
       <div className="relative mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-[72px]">
         {p.label && <span className="section-label-pink inline-flex">{t(p.label)}</span>}
         <h1 className="mt-3 font-head text-fluid-4xl font-black leading-[1.08] tracking-tight">

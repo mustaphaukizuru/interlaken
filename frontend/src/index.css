@@ -211,6 +211,9 @@
      («Interlaken en / video», «a su / familia»; live check 12-02, E17). Browsers
      without these values keep the normal wrap. */
   h1, h2, h3 { text-wrap: balance; }
+  /* Display headings are set tight (negative tracking), which also squeezed the spaces
+     between words (E20): give the spaces back. */
+  h1, h2 { word-spacing: 0.06em; }
   p { text-wrap: pretty; }
 }
 

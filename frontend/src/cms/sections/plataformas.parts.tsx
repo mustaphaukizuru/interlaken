@@ -46,7 +46,7 @@ export function PlatformsHeroView(p: HeroProps) {
       )}
       <div className="absolute inset-0 bg-gradient-to-r from-dark/92 via-dark/75 to-dark/45" />
       <div className="relative mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-16 lg:py-[72px]">
-        {p.label && <span className="section-label-purple inline-flex">{t(p.label)}</span>}
+        {p.label && <span className="section-label-pink inline-flex">{t(p.label)}</span>}
         <h1 className="mt-3 font-head text-fluid-4xl font-black tracking-[-0.03em]">
           <Lines text={t(p.title)} />
         </h1>
@@ -174,7 +174,7 @@ function PlatformTile({ it, accent, shape }: { it: PlatformItem; accent: string;
       )}
       <div className={`flex flex-1 flex-col p-6 ${s.body}`}>
         <h3 className="font-head text-lg font-bold text-ink sm:text-xl">{name}</h3>
-        <p className={`mt-2 text-base leading-relaxed text-muted ${shape === 'stack' ? 'flex-1' : ''}`}>{t(it.text)}</p>
+        <p className="mt-2 flex-1 text-base leading-relaxed text-muted">{t(it.text)}</p>
         {href && (href.startsWith('/') ? (
           <Link to={href} className={CTA}>
             {t(it.cta)} <ArrowRight size={15} aria-hidden="true" />
