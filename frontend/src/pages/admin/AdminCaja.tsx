@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { AlertTriangle, Ban, CheckCircle2, Clock, Printer, ScanLine, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Ban, ChartColumn, CheckCircle2, Clock, Printer, ScanLine, ShieldCheck } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -12,11 +12,14 @@ import { apiErrorMessage, apiErrorStatus } from '@/lib/apiErrors';
 import { formatMXN } from '@/lib/format';
 import { plural } from '@/lib/plural';
 import { useAuthStore } from '@/store/authStore';
+import { canOpen } from '@/lib/areas';
 import { CorteCaja } from '@/components/admin/CorteCaja';
+import { IngresosReport } from '@/components/admin/IngresosReport';
 import {
   cajaApi, newIdempotencyKey,
   type CajaAccount, type CajaOutcome, type CajaTopUp, type DeskMethod,
 } from '@/services/caja';
+import { ingresosApi } from '@/services/ingresos';
 
 /** The portal's own maximum ($1,000, `CAFETERIA_TOPUP_MAX`): the server refuses more. */
 const MAX = 1000;
@@ -25,6 +28,8 @@ const METHODS: { value: DeskMethod; label: string; reference?: string }[] = [
   { value: 'cash', label: 'Efectivo' },
   { value: 'card', label: 'Tarjeta en recepción', reference: 'Número de autorización de la terminal' },
   { value: 'link', label: 'Liga de pago', reference: 'Folio de la liga de pago' },
+  // Owner 2026-12-01 (Q15): a bank transfer (SPEI) the family made.
+  { value: 'transfer', label: 'Transferencia', reference: 'Folio o clave de rastreo' },
 ];
 const TODAY_KEY = ['caja', 'today'];
 const time = (iso: string) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
@@ -34,22 +39,35 @@ function accountLine(a: Pick<CajaAccount, 'tipo' | 'grade' | 'group' | 'puesto_l
   return [where, a.code].filter(Boolean).join(' · ');
 }
 
+/** Letters typed (not a scanned or typed code): a name search needs 3. */
+const looksLikeName = (text: string) => /\p{L}/u.test(text);
+
 /**
  * /admin/caja: money received at the front desk (owner 2026-11-27). Scan the
- * credential or type the matrícula, confirm the child, record amount and
- * method. The server writes Loyverse FIRST and credits the wallet only when
- * Loyverse shows the new balance, so the desk never touches the POS.
+ * credential, type the matrícula or (owner 2026-12-01) a name, confirm the
+ * child, record amount and method. Only a single exact code match is chosen
+ * by itself; a name always lists the accounts and the desk picks one. The
+ * server writes Loyverse FIRST and credits the wallet only when Loyverse shows
+ * the new balance, so the desk never touches the POS.
  */
 export default function AdminCaja() {
   const queryClient = useQueryClient();
-  const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
-  const meId = useAuthStore((s) => s.user?.id);
-  // «Registrar recarga» or «Corte de caja» (Part 2), kept in the address.
+  const user = useAuthStore((s) => s.user);
+  const isAdmin = user?.role === 'admin';
+  const meId = user?.id;
+  // The full «Ingresos de cafetería» is for administrators and «Cafetería»;
+  // «Caja» alone gets its own desk-only report (owner 2026-12-01, Q13).
+  const fullReport = canOpen(user, '/admin/ingresos');
+  // «Registrar recarga», «Corte de caja» (Part 2) or the desk report, kept in the address.
   const [params, setParams] = useSearchParams();
-  const view = params.get('vista') === 'corte' ? 'corte' : 'registrar';
+  const vista = params.get('vista');
+  const view = vista === 'corte' ? 'corte' : vista === 'reporte' && !fullReport ? 'reporte' : 'registrar';
+  const tabs: [string, string][] = [['registrar', 'Registrar recarga'], ['corte', 'Corte de caja']];
+  if (!fullReport) tabs.push(['reporte', 'Reporte de ingresos']);
   const scanRef = useRef<HTMLInputElement>(null);
   const [code, setCode] = useState('');
   const [matches, setMatches] = useState<CajaAccount[] | null>(null);
+  const [more, setMore] = useState(false);
   const [account, setAccount] = useState<CajaAccount | null>(null);
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<DeskMethod>('cash');
@@ -60,7 +78,7 @@ export default function AdminCaja() {
   const [done, setDone] = useState<{ topup: CajaTopUp; outcome: CajaOutcome } | null>(null);
 
   const reset = () => {
-    setCode(''); setMatches(null); setAccount(null); setAmount(''); setMethod('cash');
+    setCode(''); setMatches(null); setMore(false); setAccount(null); setAmount(''); setMethod('cash');
     setReference(''); setNote(''); setKey(newIdempotencyKey()); setDone(null);
     setTimeout(() => scanRef.current?.focus(), 0);
   };
@@ -70,10 +88,12 @@ export default function AdminCaja() {
   useEffect(() => { scanRef.current?.focus(); }, []);
 
   const lookup = useMutation({
-    mutationFn: async (c: string) => (await cajaApi.lookup(c)).data.results,
-    onSuccess: (rows) => {
-      setMatches(rows);
-      setAccount(rows.length === 1 ? rows[0] : null);
+    mutationFn: async (c: string) => (await cajaApi.lookup(c)).data,
+    onSuccess: ({ results, more: over }) => {
+      setMatches(results);
+      setMore(!!over);
+      // Only one exact code match is chosen by itself: two children can share a name.
+      setAccount(results.length === 1 && results[0].found_by === 'code' ? results[0] : null);
     },
     onError: (e) => toast.error(apiErrorMessage(e, 'No se pudo buscar la cuenta.')),
   });
@@ -87,6 +107,7 @@ export default function AdminCaja() {
     mutationFn: async (confirmDuplicate: boolean) => (await cajaApi.create({
       student: account!.id, amount, desk_method: method, reference: reference.trim(),
       note: note.trim(), idempotency_key: key, confirm_duplicate: confirmDuplicate,
+      found_by: account!.found_by,
     })).data,
     onSuccess: (data) => {
       setDuplicate(null);
@@ -110,13 +131,16 @@ export default function AdminCaja() {
   const canSubmit = !!account?.linked && amount !== '' && !amountError
     && (!methodDef.reference || reference.trim() !== '') && !create.isPending;
 
+  const typed = code.trim();
+  const shortName = looksLikeName(typed) && typed.length > 0 && typed.length < 3;
   const onScan = (e: FormEvent) => {
     e.preventDefault();
-    const c = code.trim();
-    if (c.length < 2) return;
+    if (typed.length < 2) return;
     setDone(null);
-    lookup.mutate(c);
+    setAccount(null);
+    lookup.mutate(typed);
   };
+  const byName = !!matches?.length && matches.every((m) => m.found_by === 'name');
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (canSubmit) create.mutate(false);
@@ -124,66 +148,84 @@ export default function AdminCaja() {
 
   return (
     <>
-      <PageHeader
-        title="Caja"
-        subtitle="Registre aquí el dinero que recibe en recepción. La app lo carga primero en Loyverse y luego en el saldo: no lo cargue también en el POS."
-      />
-      <div role="tablist" aria-label="Caja" className="mb-4 inline-flex gap-1 rounded-md bg-cream-2 p-1" data-print="hide">
-        {([['registrar', 'Registrar recarga'], ['corte', 'Corte de caja']] as const).map(([value, label]) => (
+      <div data-print="hide">
+        <PageHeader
+          title="Caja"
+          subtitle="Registre aquí el dinero que recibe en recepción. La app lo carga primero en Loyverse y luego en el saldo: no lo cargue también en el POS."
+          actions={fullReport ? (
+            <Link to="/admin/ingresos" className="btn-outline min-h-[44px]">
+              <ChartColumn size={16} aria-hidden="true" /> Reporte de ingresos
+            </Link>
+          ) : undefined}
+        />
+      </div>
+      <div role="tablist" aria-label="Caja" className="mb-4 inline-flex flex-wrap gap-1 rounded-md bg-cream-2 p-1" data-print="hide">
+        {tabs.map(([value, label]) => (
           <button
             key={value}
             type="button"
             role="tab"
             aria-selected={view === value}
-            onClick={() => setParams(value === 'corte' ? { vista: 'corte' } : {}, { replace: true })}
+            onClick={() => setParams(value === 'registrar' ? {} : { vista: value }, { replace: true })}
             className={`min-h-[44px] rounded-sm px-4 text-sm font-semibold ${view === value ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'}`}
           >
             {label}
           </button>
         ))}
       </div>
-      {view === 'corte' ? <CorteCaja isAdmin={isAdmin} meId={meId} /> : (
+      {view === 'corte' ? <CorteCaja isAdmin={isAdmin} meId={meId} /> : view === 'reporte' ? (
+        <IngresosReport
+          title="Ingresos en recepción"
+          who={user?.full_name}
+          queryKey={['caja', 'ingresos', meId]}
+          load={async (period) => (await ingresosApi.deskReport(period)).data}
+          initialPreset="hoy"
+          tableLabel="Ingresos en recepción por día"
+        />
+      ) : (
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Card title="Registrar recarga">
           {done ? (
             <Outcome done={done} onNew={reset} />
           ) : (
             <div className="space-y-5">
-              <form onSubmit={onScan} className="flex flex-col gap-2 sm:flex-row sm:items-end" role="search">
-                <label className="flex-1 text-sm font-medium text-ink">
-                  Credencial o matrícula
-                  <input
-                    ref={scanRef}
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    placeholder="Escanee la credencial o escriba la matrícula"
-                    className="input-field mt-1 w-full"
-                    autoComplete="off"
-                    inputMode="text"
-                  />
-                </label>
-                <Button type="submit" variant="secondary" loading={lookup.isPending} className="min-h-[44px]">
-                  <ScanLine size={16} aria-hidden="true" /> Buscar
-                </Button>
+              <form onSubmit={onScan} role="search">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                  <label className="flex-1 text-sm font-medium text-ink">
+                    Credencial, matrícula o nombre
+                    <input
+                      ref={scanRef}
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                      placeholder="Escanee la credencial, escriba la matrícula o el nombre"
+                      className="input-field mt-1 w-full"
+                      autoComplete="off"
+                      inputMode="text"
+                      aria-describedby="caja-search-help"
+                    />
+                  </label>
+                  <Button type="submit" variant="secondary" loading={lookup.isPending} className="min-h-[44px]">
+                    <ScanLine size={16} aria-hidden="true" /> Buscar
+                  </Button>
+                </div>
+                <p id="caja-search-help" className={`mt-1 text-xs ${shortName ? 'text-ink' : 'text-subtle'}`}>
+                  Para buscar por nombre escriba al menos 3 letras.
+                </p>
               </form>
 
               {matches && matches.length === 0 && (
                 <p className="rounded-md bg-cream-2 p-3 text-sm text-muted" role="status">
-                  No encontramos ninguna cuenta activa con ese código. Revise la matrícula o escanee de nuevo.
+                  No encontramos ninguna cuenta activa con ese código o nombre. Revise lo que escribió o escanee de nuevo.
                 </p>
               )}
-              {matches && matches.length > 1 && !account && (
+              {matches && matches.length > 0 && !account && (byName || matches.length > 1) && (
                 <div role="group" aria-label="Elija la cuenta">
-                  <p className="mb-2 text-sm text-muted">{plural(matches.length, 'cuenta coincide', 'cuentas coinciden')}: elija la correcta.</p>
+                  <p className="mb-2 text-sm text-muted" role="status">
+                    {plural(matches.length, 'cuenta coincide', 'cuentas coinciden')}: elija la correcta.
+                    {more && ' Hay más: escriba también el apellido.'}
+                  </p>
                   <ul className="space-y-2">
-                    {matches.map((m) => (
-                      <li key={m.id}>
-                        <button type="button" onClick={() => setAccount(m)} className="flex min-h-[44px] w-full items-center justify-between rounded-md border border-line px-3 py-2 text-left hover:bg-cream">
-                          <span className="font-medium text-ink">{m.name}</span>
-                          <span className="text-xs text-muted">{accountLine(m)}</span>
-                        </button>
-                      </li>
-                    ))}
+                    {matches.map((m) => <AccountChoice key={m.id} account={m} onChoose={() => setAccount(m)} />)}
                   </ul>
                 </div>
               )}
@@ -199,7 +241,13 @@ export default function AdminCaja() {
                       <p className="text-xs text-muted">{accountLine(account)}</p>
                       <p className="text-sm text-ink">Saldo actual: <span className="font-semibold">{account.balance === null ? '—' : formatMXN(account.balance)}</span></p>
                     </div>
-                    <button type="button" className="text-sm font-semibold text-purple hover:underline" onClick={reset}>Cambiar</button>
+                    <button
+                      type="button"
+                      className="min-h-[44px] text-sm font-semibold text-purple hover:underline"
+                      onClick={() => (matches && (matches.length > 1 || byName) ? setAccount(null) : reset())}
+                    >
+                      Cambiar
+                    </button>
                   </div>
                   {!account.linked && (
                     <p className="flex items-start gap-2 rounded-md bg-danger-bg p-3 text-sm text-danger" role="alert">
@@ -230,7 +278,7 @@ export default function AdminCaja() {
 
                   <fieldset>
                     <legend className="text-sm font-medium text-ink">Forma de pago</legend>
-                    <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
                       {METHODS.map((m) => (
                         <label key={m.value} className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-md border px-3 text-sm ${method === m.value ? 'border-purple bg-purple-light text-ink' : 'border-line text-muted'}`}>
                           <input type="radio" name="desk-method" value={m.value} checked={method === m.value} onChange={() => setMethod(m.value)} />
@@ -274,6 +322,38 @@ export default function AdminCaja() {
         onClose={() => setDuplicate(null)}
       />
     </>
+  );
+}
+
+/** One account in the list a name (or a shared code) finds: what the desk needs to pick the right child. */
+function AccountChoice({ account: m, onChoose }: { account: CajaAccount; onChoose: () => void }) {
+  const where = m.tipo === 'personal' ? (m.puesto_label || 'Personal') : `${m.grade}${m.group ? ` ${m.group}` : ''}`;
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onChoose}
+        className="flex min-h-[56px] w-full items-center gap-3 rounded-md border border-line px-3 py-2 text-left hover:bg-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40"
+        aria-label={`Elegir a ${m.name}, ${where}, matrícula ${m.student_id || 'sin matrícula'}`}
+      >
+        {m.photo
+          ? <img src={m.photo} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
+          : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-purple-light font-head font-bold text-purple" aria-hidden="true">{m.name.slice(0, 1)}</span>}
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="truncate font-medium text-ink">{m.name}</span>
+            {m.tipo === 'personal' && <Badge variant="info">Personal</Badge>}
+          </span>
+          <span className="block text-xs text-muted">
+            {[where, m.student_id ? `Matrícula ${m.student_id}` : '', m.code && m.code !== m.student_id ? m.code : ''].filter(Boolean).join(' · ')}
+          </span>
+        </span>
+        <span className="shrink-0 text-right text-sm">
+          <span className="block text-xs text-muted">Saldo</span>
+          <span className="font-semibold text-ink">{m.balance === null ? '—' : formatMXN(m.balance)}</span>
+        </span>
+      </button>
+    </li>
   );
 }
 
@@ -333,13 +413,13 @@ function TodayList({ rows, loading, isAdmin }: { rows?: CajaTopUp[]; loading: bo
   });
   const verifyM = useMutation({
     mutationFn: async (id: number) => (await cajaApi.verify(id)).data,
-    onSuccess: () => { toast.success('Marcada como verificada en MultiCobros.'); void refresh(); },
+    onSuccess: () => { toast.success('Marcada como verificada.'); void refresh(); },
     onError: (e) => toast.error(apiErrorMessage(e, 'No se pudo marcar como verificada.')),
   });
 
   // What the desk received today and still counts (the base of the corte de caja).
   const totals = useMemo(() => {
-    const t: Record<DeskMethod, number> = { cash: 0, card: 0, link: 0 };
+    const t: Record<DeskMethod, number> = { cash: 0, card: 0, link: 0, transfer: 0 };
     for (const r of rows ?? []) if (r.state !== 'voided') t[r.desk_method] += Number(r.amount);
     return t;
   }, [rows]);
@@ -347,7 +427,7 @@ function TodayList({ rows, loading, isAdmin }: { rows?: CajaTopUp[]; loading: bo
   return (
     <Card title={isAdmin ? 'Recargas de hoy en recepción' : 'Mis recargas de hoy'}>
       <p className="mb-3 text-sm text-muted" aria-live="polite">
-        Efectivo {formatMXN(totals.cash)} · Tarjeta {formatMXN(totals.card)} · Liga de pago {formatMXN(totals.link)}
+        Efectivo {formatMXN(totals.cash)} · Tarjeta {formatMXN(totals.card)} · Liga de pago {formatMXN(totals.link)} · Transferencia {formatMXN(totals.transfer)}
       </p>
       {loading ? <p className="text-sm text-muted">Cargando…</p> : !rows?.length ? (
         <p className="text-sm text-muted">Aún no hay recargas registradas hoy.</p>
@@ -369,7 +449,7 @@ function TodayList({ rows, loading, isAdmin }: { rows?: CajaTopUp[]; loading: bo
                   {r.needs_verification && <Badge variant="warning">Por verificar</Badge>}
                   <Link to={`/admin/caja/recibo/${r.id}`} className="text-sm font-semibold text-purple hover:underline" aria-label={`Recibo ${r.folio}`}>Recibo</Link>
                   {r.needs_verification && (
-                    <Button size="sm" variant="secondary" loading={verifyM.isPending && verifyM.variables === r.id} onClick={() => verifyM.mutate(r.id)} aria-label={`Verificar en MultiCobros la recarga ${r.folio}`}>
+                    <Button size="sm" variant="secondary" loading={verifyM.isPending && verifyM.variables === r.id} onClick={() => verifyM.mutate(r.id)} aria-label={`Verificar ${r.desk_method === 'transfer' ? 'en el banco' : 'en MultiCobros'} la recarga ${r.folio}`}>
                       <ShieldCheck size={14} aria-hidden="true" /> Verificar
                     </Button>
                   )}

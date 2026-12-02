@@ -6,7 +6,7 @@ Owner 2026-11-27, Part 2 of «Caja». Whoever took money at the front desk
 (America/Mexico_City) and closes the day:
 
 - **Expected** is every desk top-up that person recorded that day and did not
-  void, by method (cash / card / link). It includes top-ups still waiting for
+  void, by method (cash / card / link / transfer). It includes top-ups still waiting for
   Loyverse (``status=pending``): the money is already in the drawer even if the
   balance is not on the card yet, so leaving it out would invent a shortage.
   Those are listed apart so the desk sees they still have to load.
@@ -34,7 +34,7 @@ from apps.core.listing import MEXICO_CITY, day_end_exclusive, day_start
 from .caja import DUPLICATE_WINDOW, CajaError, cents, desk_topups, method_label
 from .models import DeskCashClose, TopUpRequest
 
-METHODS = ("cash", "card", "link")
+METHODS = ("cash", "card", "link", "transfer")
 ZERO = Decimal("0.00")
 
 
@@ -61,7 +61,7 @@ def day_rows(user_id, day: date):
 
 
 def expected_totals(rows) -> tuple[dict, int]:
-    """``({cash, card, link}, count)`` of the top-ups that still count."""
+    """``({cash, card, link, transfer}, count)`` of the top-ups that still count."""
     totals = {m: ZERO for m in METHODS}
     count = 0
     for t in rows:
@@ -212,7 +212,15 @@ def parse_amount(value, *, field: str, required: bool) -> Decimal | None:
 
 
 def close_day(
-    *, user, day: date, counted_cash, counted_card=None, counted_link=None, note="", actor
+    *,
+    user,
+    day: date,
+    counted_cash,
+    counted_card=None,
+    counted_link=None,
+    counted_transfer=None,
+    note="",
+    actor,
 ) -> DeskCashClose:
     """Close ``user``'s corte for ``day``: snapshot the expected totals with the
     counted amounts. Refuses a future day and a day already closed."""
@@ -223,6 +231,7 @@ def close_day(
     cash = parse_amount(counted_cash, field="counted_cash", required=True)
     card = parse_amount(counted_card, field="counted_card", required=False)
     link = parse_amount(counted_link, field="counted_link", required=False)
+    transfer = parse_amount(counted_transfer, field="counted_transfer", required=False)
     note = str(note or "").strip()[:1000]
     with transaction.atomic():
         # The day's rows are locked so a void cannot slip in between the
@@ -242,7 +251,9 @@ def close_day(
         close.expected_cash = totals["cash"]
         close.expected_card = totals["card"]
         close.expected_link = totals["link"]
+        close.expected_transfer = totals["transfer"]
         close.counted_cash, close.counted_card, close.counted_link = cash, card, link
+        close.counted_transfer = transfer
         close.topups_count = count
         close.note = note
         close.closed_at = timezone.now()

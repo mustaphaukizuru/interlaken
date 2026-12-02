@@ -1,13 +1,13 @@
 """
 cafeteria/caja_views.py: the «Caja» console endpoints (front-desk top-ups).
 
-GET  /cafeteria/admin/caja/lookup/?code=     the account a scanned credential or
-                                              a typed matrícula / code names
+GET  /cafeteria/admin/caja/lookup/?code=     the accounts a scanned credential, a
+                                              typed matrícula / code or a name finds
 GET  /cafeteria/admin/caja/topups/            today's desk top-ups (own; admins: all)
 POST /cafeteria/admin/caja/topups/            record money received and load it
 GET  /cafeteria/admin/caja/topups/<pk>/       one top-up (the printable receipt)
 POST /cafeteria/admin/caja/topups/<pk>/void/  «Anular» with a reason
-POST /cafeteria/admin/caja/topups/<pk>/verify/  card/link matched in MultiCobros
+POST /cafeteria/admin/caja/topups/<pk>/verify/  card/link/transfer checked
 
 Area «caja» (owner 2026-11-27: Veronica records them); administrators always.
 The money rules live in ``cafeteria.caja``.
@@ -104,10 +104,12 @@ class CajaLookupView(APIView):
         code = str(request.query_params.get("code") or "").strip()
         if len(code) < 2:
             return Response(
-                {"code": ["Escanee la credencial o escriba la matrícula."]},
+                {"code": ["Escanee la credencial, escriba la matrícula o el nombre."]},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        return Response({"results": [account_row(s) for s in caja.lookup(code)]})
+        found = caja.search(code)
+        rows = [{**account_row(s), "found_by": how} for s, how in found["results"]]
+        return Response({"results": rows, "more": found["more"]})
 
 
 @method_decorator(ratelimit("caja-topup", "60/m", key="user", method="POST"), name="post")
@@ -135,6 +137,7 @@ class CajaTopUpListCreateView(APIView):
                 note=data.get("note") or "",
                 idempotency_key=data.get("idempotency_key") or "",
                 confirm_duplicate=confirm,
+                found_by=str(data.get("found_by") or ""),
                 actor=request.user,
             )
         except caja.CajaError as exc:
@@ -183,7 +186,7 @@ class CajaVoidView(APIView):
 
 
 class CajaVerifyView(APIView):
-    """Card and link desk top-ups matched in MultiCobros (cafetería staff too)."""
+    """Card, link and transfer desk top-ups checked (MultiCobros, the bank; cafetería too)."""
 
     admin_area = (AREA, "cafeteria")
     permission_classes = [IsAdmin]

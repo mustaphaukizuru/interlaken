@@ -8,9 +8,12 @@ POST /cafeteria/admin/caja/corte/close/           close a day {day, counted_cash
 POST /cafeteria/admin/caja/corte/<pk>/reopen/     reopen a closed day {reason} (admins)
 GET  /cafeteria/admin/ingresos/?month=YYYY-MM | ?from=&to=   income by channel and day
 GET  /cafeteria/admin/ingresos/export/?fmt=csv|xlsx|pdf&…    the same, as a file (audited)
+GET  /cafeteria/admin/caja/ingresos/?from=&to=&user=  desk-only report: what one person
+                                                  received at the front desk (own; admins any)
 
 The corte belongs to the «Caja» area (each person sees their own, admins see
-everyone's and reopen); the income report to «Cafetería y pagos». The rules
+everyone's and reopen); the income report to «Cafetería y pagos», with a
+desk-only version for «Caja» (owner 2026-12-01, Q13). The rules
 live in ``cafeteria.corte`` and ``cafeteria.ingresos``.
 """
 
@@ -116,6 +119,7 @@ class CorteCloseView(APIView):
                 counted_cash=data.get("counted_cash"),
                 counted_card=data.get("counted_card"),
                 counted_link=data.get("counted_link"),
+                counted_transfer=data.get("counted_transfer"),
                 note=data.get("note") or "",
                 actor=request.user,
             )
@@ -170,6 +174,28 @@ class IngresosView(APIView):
         except CajaError as exc:
             return _error(exc)
         return Response(ingresos.serialize(ingresos.report(start, end)))
+
+
+class CajaIngresosView(APIView):
+    """The desk-only income report: one person's «Recepción» totals by range.
+
+    Owner 2026-12-01 (Q13): Caja staff print what they received over a day,
+    a week or any dates; the full report (portal, POS) stays with «Cafetería
+    y pagos» and administrators.
+    """
+
+    admin_area = "caja"
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        try:
+            start, end, _filters = _range(request)
+            user = _target_user(request)
+        except CajaError as exc:
+            return _error(exc)
+        body = ingresos.serialize(ingresos.report(start, end, received_by=user))
+        body["user"] = {"id": user.pk, "name": user.full_name}
+        return Response(body)
 
 
 def _money_col(key, header):

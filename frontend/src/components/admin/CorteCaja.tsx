@@ -18,6 +18,7 @@ const METHODS: { key: DeskMethod; label: string; countedLabel: string }[] = [
   { key: 'cash', label: 'Efectivo', countedLabel: 'Efectivo contado' },
   { key: 'card', label: 'Tarjeta', countedLabel: 'Tarjeta según la terminal (opcional)' },
   { key: 'link', label: 'Liga de pago', countedLabel: 'Ligas según el reporte (opcional)' },
+  { key: 'transfer', label: 'Transferencia', countedLabel: 'Transferencias según el banco (opcional)' },
 ];
 
 
@@ -34,7 +35,7 @@ export function CorteCaja({ isAdmin, meId }: { isAdmin: boolean; meId?: number }
   const today = schoolToday();
   const [day, setDay] = useState(today);
   const [userId, setUserId] = useState<number | undefined>(undefined);
-  const [counted, setCounted] = useState<Record<DeskMethod, string>>({ cash: '', card: '', link: '' });
+  const [counted, setCounted] = useState<Record<DeskMethod, string>>({ cash: '', card: '', link: '', transfer: '' });
   const [note, setNote] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [reopening, setReopening] = useState(false);
@@ -52,7 +53,8 @@ export function CorteCaja({ isAdmin, meId }: { isAdmin: boolean; meId?: number }
   const close = useMutation({
     mutationFn: async () => (await corteApi.close({
       day, user: userId, counted_cash: counted.cash,
-      counted_card: counted.card || undefined, counted_link: counted.link || undefined, note,
+      counted_card: counted.card || undefined, counted_link: counted.link || undefined,
+      counted_transfer: counted.transfer || undefined, note,
     })).data,
     onSuccess: (data) => {
       queryClient.setQueryData(key, data);
@@ -176,7 +178,7 @@ function CorteBody({
         subtitle={`${plural(s.count, 'recarga', 'recargas')} · esperado ${formatMXN(s.expected_total)}`}
         action={closed ? <Badge variant="success"><Lock size={12} aria-hidden="true" /> Cerrado</Badge> : <Badge variant="warning">Abierto</Badge>}
       >
-        <dl className="grid gap-3 sm:grid-cols-3">
+        <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {METHODS.map((m) => (
             <div key={m.key} className="rounded-md bg-cream-2 p-3">
               <dt className="text-xs font-semibold uppercase tracking-wide text-muted">{m.label}</dt>
@@ -239,12 +241,12 @@ function CorteBody({
           {c.note && <p className="mt-3 text-sm text-muted">Nota: {c.note}</p>}
         </Card>
       ) : (
-        <Card title="Cerrar el corte" subtitle="Cuente el efectivo de su caja. La tarjeta y las ligas son opcionales: anótelas si tiene el reporte de la terminal o de las ligas." data-print="hide">
+        <Card title="Cerrar el corte" subtitle="Cuente el efectivo de su caja. La tarjeta, las ligas y las transferencias son opcionales: anótelas si tiene el reporte de la terminal, de las ligas o del banco." data-print="hide">
           {c?.reopened_at && (
             <p className="mb-3 text-sm text-muted">Reabierto por {c.reopened_by}: {c.reopen_reason}</p>
           )}
           <form
-            className="grid gap-4 sm:grid-cols-3"
+            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
             onSubmit={(e) => { e.preventDefault(); if (counted.cash !== '') onClose(); }}
           >
             {METHODS.map((m) => (
@@ -260,16 +262,16 @@ function CorteBody({
                 />
               </label>
             ))}
-            <p id="corte-cash-diff" className="text-sm sm:col-span-3" aria-live="polite">
+            <p id="corte-cash-diff" className="text-sm sm:col-span-2 xl:col-span-4" aria-live="polite">
               {cashDiff === null ? `Efectivo esperado: ${formatMXN(s.expected.cash)}.` : cashDiff === 0
                 ? 'El efectivo cuadra.'
                 : `Diferencia en efectivo: ${formatMXN(cashDiff)} (${cashDiff > 0 ? 'sobra' : 'falta'}).`}
             </p>
-            <label className="text-sm font-medium text-ink sm:col-span-3">
+            <label className="text-sm font-medium text-ink sm:col-span-2 xl:col-span-4">
               Nota (opcional)
               <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} className="input-field mt-1 w-full" />
             </label>
-            <div className="sm:col-span-3">
+            <div className="sm:col-span-2 xl:col-span-4">
               <Button type="submit" disabled={counted.cash === ''} className="min-h-[48px] w-full sm:w-auto">
                 <Lock size={16} aria-hidden="true" /> Cerrar corte
               </Button>

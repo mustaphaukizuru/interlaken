@@ -7,7 +7,11 @@ import { api } from '@/services/api';
 
 const BASE = '/cafeteria/admin/caja';
 
-export type DeskMethod = 'cash' | 'card' | 'link';
+export type DeskMethod = 'cash' | 'card' | 'link' | 'transfer';
+
+/** How the desk found the account: an exact code (selected by itself when it
+ *  is the only result) or a name (always chosen by hand). Owner 2026-12-01. */
+export type FoundBy = 'code' | 'name';
 
 export interface CajaAccount {
   id: number;
@@ -21,6 +25,7 @@ export interface CajaAccount {
   photo: string;
   balance: string | null;
   linked: boolean;
+  found_by: FoundBy;
 }
 
 /** `pushed`: in Loyverse and in the wallet; `waiting`: the app retries;
@@ -59,10 +64,12 @@ export interface CajaCreateBody {
   note?: string;
   idempotency_key: string;
   confirm_duplicate?: boolean;
+  found_by?: FoundBy;
 }
 
 export const cajaApi = {
-  lookup: (code: string) => api.get<{ results: CajaAccount[] }>(`${BASE}/lookup/`, { params: { code } }),
+  /** A scanned or typed code, or a name (3+ letters); `more`: over 20 names matched. */
+  lookup: (code: string) => api.get<{ results: CajaAccount[]; more?: boolean }>(`${BASE}/lookup/`, { params: { code } }),
   today: (mine?: boolean) => api.get<{ results: CajaTopUp[] }>(`${BASE}/topups/`, { params: mine ? { mine: 1 } : {} }),
   create: (body: CajaCreateBody) =>
     api.post<{ topup: CajaTopUp; outcome: CajaOutcome; created: boolean }>(`${BASE}/topups/`, body),
@@ -129,6 +136,7 @@ export interface CorteCloseBody {
   counted_cash: string;
   counted_card?: string;
   counted_link?: string;
+  counted_transfer?: string;
   note?: string;
 }
 

@@ -7,6 +7,9 @@ vi.mock('@/services/ingresos', () => ({ ingresosApi: { report: vi.fn(), export: 
 import AdminIngresos from './AdminIngresos';
 import { ingresosApi } from '@/services/ingresos';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { useAuthStore } from '@/store/authStore';
+import { presetPeriod } from '@/lib/reportPeriod';
+import { schoolToday } from '@/lib/schoolDay';
 
 const api = vi.mocked(ingresosApi);
 const CHANNELS = [
@@ -14,12 +17,14 @@ const CHANNELS = [
   { key: 'desk_cash', label: 'Recepción · efectivo' },
   { key: 'desk_card', label: 'Recepción · tarjeta' },
   { key: 'desk_link', label: 'Recepción · liga de pago' },
+  { key: 'desk_transfer', label: 'Recepción · transferencia' },
   { key: 'pos', label: 'Caja de cafetería (POS)' },
 ];
-const zero = { portal: '0.00', desk_cash: '0.00', desk_card: '0.00', desk_link: '0.00', pos: '0.00', total: '0.00', count: 0, pending_load: '0.00', to_verify: '0.00' };
+const zero = { portal: '0.00', desk_cash: '0.00', desk_card: '0.00', desk_link: '0.00', desk_transfer: '0.00', pos: '0.00', total: '0.00', count: 0, pending_load: '0.00', to_verify: '0.00' };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  useAuthStore.setState({ user: { id: 1, email: 'dir@x.mx', role: 'admin', full_name: 'Dirección Prueba' } as never });
   api.report.mockResolvedValue({ data: {
     start: '2026-11-01', end: '2026-11-30', channels: CHANNELS,
     rows: [
@@ -38,16 +43,41 @@ describe('AdminIngresos', () => {
     const totals = screen.getByLabelText('Totales del periodo');
     expect(within(totals).getByText('Caja de cafetería (POS)')).toBeInTheDocument();
     expect(within(totals).getByText('4 recargas')).toBeInTheDocument();
-    expect(screen.getByText(/aún no se carga en Loyverse/)).toBeInTheDocument();
-    expect(screen.getByText(/por verificar en MultiCobros/)).toBeInTheDocument();
-    expect(api.report).toHaveBeenCalledWith({ month: expect.stringMatching(/^\d{4}-\d{2}$/) });
+    expect(within(totals).getByText('Recepción · transferencia')).toBeInTheDocument();
+    expect(screen.getByText(/pendiente de cargar en Loyverse/)).toBeInTheDocument();
+    expect(screen.getByText(/por verificar \(MultiCobros o el banco\)/)).toBeInTheDocument();
+    // «Esta semana» first: Monday to today.
+    expect(screen.getByRole('tab', { name: 'Esta semana' })).toHaveAttribute('aria-selected', 'true');
+    expect(api.report).toHaveBeenCalledWith(presetPeriod('semana', schoolToday()));
   });
 
-  it('switches to a date range', async () => {
+  it('offers «Hoy», «Esta semana», «Este mes», «Mes anterior» and a date range', async () => {
+    const user = userEvent.setup();
+    const today = schoolToday();
+    renderWithProviders(<AdminIngresos />, { route: '/admin/ingresos' });
+    await screen.findByRole('table', { name: 'Ingresos por día y canal' });
+    const tabs = within(screen.getByRole('tablist', { name: 'Periodo' })).getAllByRole('tab').map((t) => t.textContent);
+    expect(tabs).toEqual(['Hoy', 'Esta semana', 'Este mes', 'Mes anterior', 'Rango de fechas']);
+    await user.click(screen.getByRole('tab', { name: 'Hoy' }));
+    await waitFor(() => expect(api.report).toHaveBeenLastCalledWith({ from: today, to: today }));
+    await user.click(screen.getByRole('tab', { name: 'Mes anterior' }));
+    await waitFor(() => expect(api.report).toHaveBeenLastCalledWith(presetPeriod('mes_anterior', today)));
+    await user.click(screen.getByRole('tab', { name: 'Rango de fechas' }));
+    expect(screen.getByLabelText('Desde')).toHaveValue(presetPeriod('mes_anterior', today).from);
+  });
+
+  it('prints with the school header, the period and who printed it', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
     const user = userEvent.setup();
     renderWithProviders(<AdminIngresos />, { route: '/admin/ingresos' });
     await screen.findByRole('table', { name: 'Ingresos por día y canal' });
-    await user.click(screen.getByRole('tab', { name: 'Rango de fechas' }));
-    await waitFor(() => expect(api.report).toHaveBeenLastCalledWith({ from: expect.any(String), to: expect.any(String) }));
+    await user.click(screen.getByRole('button', { name: /Imprimir/ }));
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    const sheet = screen.getByText(/^Periodo: /).closest('header')!;
+    expect(sheet).toHaveTextContent('Colegio Interlaken · Cafetería');
+    expect(within(sheet).getByRole('heading', { level: 1, hidden: true })).toHaveTextContent('Ingresos de cafetería');
+    expect(sheet).toHaveTextContent(/Impreso por Dirección Prueba el/);
+    expect([...document.querySelectorAll('style')].some((el) => el.textContent?.includes('size: letter'))).toBe(true);
+    print.mockRestore();
   });
 });

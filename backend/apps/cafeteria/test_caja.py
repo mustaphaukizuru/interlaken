@@ -1,7 +1,8 @@
 """«Caja»: money taken at the front desk (owner 2026-11-27).
 
 Pins ``cafeteria/caja.py``: the desk finds the account by the credential's
-code or the matrícula (never by name), records the method, and the app writes
+code, the matrícula or (owner 2026-12-01) a name, which only lists accounts and
+never selects one by itself; it records the method, and the app writes
 Loyverse FIRST and credits the wallet only when Loyverse shows the new
 balance (the fake Loyverse of ``test_loyverse_push`` answers like the real
 API). Voids go back the same way; nothing is deleted. Every name is invented.
@@ -32,7 +33,7 @@ from apps.portal.models import Notification
 pytestmark = pytest.mark.django_db
 
 BASE = "/api/v1/cafeteria/admin/caja"
-CASH, CARD, LINK = "cash", "card", "link"
+CASH, CARD, LINK, TRANSFER = "cash", "card", "link", "transfer"
 
 
 @pytest.fixture
@@ -105,12 +106,89 @@ class TestLookup:
             assert [r["id"] for r in rows] == [pupil.pk], code
         assert c.get(f"{BASE}/lookup/", {"code": "rlince"}).json()["results"][0]["id"] == staff.pk
 
-    def test_never_searches_by_name_and_skips_inactive(self, pupil, desk):
+    def test_a_code_is_found_by_code_and_inactive_accounts_never(self, pupil, desk):
         c = client_for(desk)
-        assert c.get(f"{BASE}/lookup/", {"code": pupil.user.last_name}).json()["results"] == []
+        rows = c.get(f"{BASE}/lookup/", {"code": "ci09999"}).json()["results"]
+        assert [(r["id"], r["found_by"]) for r in rows] == [(pupil.pk, "code")]
         pupil.is_active = False
         pupil.save(update_fields=["is_active"])
         assert c.get(f"{BASE}/lookup/", {"code": "ci09999"}).json()["results"] == []
+        assert c.get(f"{BASE}/lookup/", {"code": pupil.user.last_name}).json()["results"] == []
+
+
+def named(first, last, **extra):
+    return StudentProfileFactory(user__first_name=first, user__last_name=last, **extra)
+
+
+class TestNameSearch:
+    """Owner 2026-12-01 (D1): «Olivia» lists every Olivia; nothing is chosen for the desk."""
+
+    def find(self, desk, text):
+        r = client_for(desk).get(f"{BASE}/lookup/", {"code": text})
+        assert r.status_code == 200, r.content
+        return r.json()
+
+    def test_lists_every_match_with_what_the_desk_needs_to_choose(self, desk):
+        a = named("Olivia", "Ramírez Soto", grade="2° Primaria", group="B")
+        b = named("Olivia", "Núñez", grade="5° Primaria", group="A")
+        named("Oliver", "Peña")
+        body = self.find(desk, "olivia")
+        assert [r["id"] for r in body["results"]] == [b.pk, a.pk]  # by last name
+        assert {r["found_by"] for r in body["results"]} == {"name"} and body["more"] is False
+        row = body["results"][1]
+        assert (row["name"], row["grade"], row["group"]) == (
+            "Olivia Ramírez Soto",
+            "2° Primaria",
+            "B",
+        )
+        assert {"photo", "student_id", "balance", "tipo"} <= set(row)
+
+    def test_ignores_accents_and_capitals_and_matches_first_and_last_names(self, desk):
+        a = named("Olívia", "Núñez")
+        named("Olivia", "Ramírez")
+        assert [r["id"] for r in self.find(desk, "NUNEZ")["results"]] == [a.pk]
+        assert [r["id"] for r in self.find(desk, "olivia nuñ")["results"]] == [a.pk]
+        assert [r["id"] for r in self.find(desk, "núñez OLIVIA")["results"]] == [a.pk]
+
+    def test_matches_the_start_of_a_word_only(self, desk):
+        ana = named("Ana", "Torres")
+        named("Mariana", "Ruiz")
+        assert [r["id"] for r in self.find(desk, "ana")["results"]] == [ana.pk]
+        assert self.find(desk, "livia")["results"] == []
+
+    def test_staff_wallets_appear_marked_personal(self, desk):
+        staff = named("Rosa", "Lince", tipo="personal", puesto="docente", grade="", group="")
+        [row] = self.find(desk, "lince")["results"]
+        assert row["id"] == staff.pk and row["tipo"] == "personal" and row["puesto_label"]
+
+    def test_needs_three_letters_and_skips_inactive_accounts(self, desk):
+        named("Olivia", "Ramírez")
+        gone = named("Olivia", "Baja")
+        gone.is_active = False
+        gone.save(update_fields=["is_active"])
+        assert self.find(desk, "ol")["results"] == []
+        assert len(self.find(desk, "oli")["results"]) == 1
+        r = client_for(desk).get(f"{BASE}/lookup/", {"code": "o"})
+        assert r.status_code == 400
+
+    def test_at_most_twenty_and_says_there_are_more(self, desk):
+        for i in range(22):
+            named("Zoé", f"Apellido{i:02d}")
+        body = self.find(desk, "zoe")
+        assert len(body["results"]) == caja.NAME_MAX_RESULTS == 20 and body["more"] is True
+
+    def test_a_code_match_comes_first_and_stays_marked_by_code(self, pupil, desk):
+        namesake = named("Ci09999", "Homónimo")  # absurd, but a name may equal a code
+        rows = self.find(desk, "ci09999")["results"]
+        assert [(r["id"], r["found_by"]) for r in rows] == [
+            (pupil.pk, "code"),
+            (namesake.pk, "name"),
+        ]
+
+    def test_a_number_is_never_a_name(self, pupil, desk):
+        named("Olivia", "04512")
+        rows = self.find(desk, "04512")["results"]
+        assert [(r["id"], r["found_by"]) for r in rows] == [(pupil.pk, "code")]
 
 
 class TestCreate:
@@ -144,6 +222,56 @@ class TestCreate:
         topup = TopUpRequest.objects.get()
         r = c.post(f"{BASE}/topups/{topup.pk}/verify/", {}, format="json")
         assert r.status_code == 200 and r.json()["topup"]["needs_verification"] is False
+
+    def test_transfer_needs_its_folio_and_waits_to_be_checked_like_card_and_link(
+        self, loyverse, pupil, desk, django_capture_on_commit_callbacks
+    ):
+        c = client_for(desk)
+        r = post(c, pupil, "250", TRANSFER)
+        assert r.status_code == 400 and r.json()["code"] == "reference"
+        assert "clave de rastreo" in r.json()["detail"]
+        with django_capture_on_commit_callbacks(execute=True):
+            r = post(c, pupil, "250", TRANSFER, reference="BNET01001234")
+        assert r.status_code == 201, r.content
+        row = r.json()["topup"]
+        assert row["desk_method_label"] == "Transferencia" and row["needs_verification"]
+        assert loyverse.points == Decimal("350") and wallet(pupil) == Decimal("350")
+        topup = TopUpRequest.objects.get()
+        tx = CafeteriaTransaction.objects.get(loyverse_receipt_id=f"topup-desk-{topup.pk}")
+        assert (
+            tx.description == f"Recarga en recepción, transferencia · Folio {topup.receipt_folio}"
+        )
+        notices = Notification.objects.filter(title="Recibimos su recarga")
+        assert notices and all("(transferencia)" in n.message for n in notices)
+        details = dict(c.get(f"{BASE}/topups/{topup.pk}/").json()["details"])
+        assert (
+            details["Forma de pago"] == "Transferencia" and details["Referencia"] == "BNET01001234"
+        )
+        r = c.post(f"{BASE}/topups/{topup.pk}/verify/", {}, format="json")
+        assert r.status_code == 200 and r.json()["topup"]["needs_verification"] is False
+
+    def test_a_transfer_is_voided_from_loyverse_first(self, loyverse, pupil, desk):
+        c = client_for(desk)
+        post(c, pupil, "250", TRANSFER, reference="BNET01001234")
+        topup = TopUpRequest.objects.get()
+        r = c.post(f"{BASE}/topups/{topup.pk}/void/", {"reason": "Otra cuenta"}, format="json")
+        assert r.status_code == 200, r.content
+        assert loyverse.points == Decimal("100") and wallet(pupil) == Decimal("100")
+        topup.refresh_from_db()
+        assert topup.voided_at and not topup.desk_needs_verification
+
+    def test_the_audit_says_how_the_account_was_found(self, loyverse, pupil, desk):
+        c = client_for(desk)
+        post(c, pupil, "100", key="a1", found_by="name")
+        post(c, pupil, "120", key="a2", found_by="code")
+        post(c, pupil, "130", key="a3", found_by="<script>")
+        found = [
+            AuditLog.objects.get(
+                context="cafeteria.caja", action="create", object_id=str(t.pk)
+            ).changes["found_by"]
+            for t in TopUpRequest.objects.order_by("pk")
+        ]
+        assert found == ["name", "code", ""]
 
     def test_the_maximum_is_the_portal_maximum(self, loyverse, pupil, desk, settings):
         settings.CAFETERIA_TOPUP_MAX = "1000"

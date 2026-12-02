@@ -9,7 +9,7 @@ of truth (each top-up is counted ONCE, from the record that owns it):
   status ``completed``, real money only (a refunded payment or a Payworks
   simulation is left out), dated when the payment was confirmed
   (``processed_at``, else ``applied_at``, else ``created_at``).
-- ``desk_cash`` / ``desk_card`` / ``desk_link`` «Recepción»: desk top-ups
+- ``desk_cash`` / ``desk_card`` / ``desk_link`` / ``desk_transfer`` «Recepción»: desk top-ups
   (``caja.desk_topups``) not voided, dated when the money was received
   (``created_at``). A top-up still waiting for Loyverse counts (the money is in
   the drawer) and is reported apart as «pendiente de cargar». The old office
@@ -27,8 +27,12 @@ of truth (each top-up is counted ONCE, from the record that owns it):
   2026-11-27: 177 ``pos-topup`` rows ($26,731) and 22 ``topup-payment`` rows
   ($2,414); no other reference on top-up movements.
 
-Card and link desk top-ups not yet matched in MultiCobros are counted and
-reported as «por verificar».
+Card, link and transfer desk top-ups not yet checked (MultiCobros, the bank)
+are counted and reported as «por verificar».
+
+``report(..., received_by=user)`` is the desk-only version (owner 2026-12-01,
+Q13): only the «Recepción» channels, only what that person received. Staff
+with the «Caja» area print it; the full report stays with «Cafetería y pagos».
 """
 
 from __future__ import annotations
@@ -49,16 +53,18 @@ CHANNELS = [
     ("desk_cash", "Recepción · efectivo"),
     ("desk_card", "Recepción · tarjeta"),
     ("desk_link", "Recepción · liga de pago"),
+    ("desk_transfer", "Recepción · transferencia"),
     ("pos", "Caja de cafetería (POS)"),
 ]
 CHANNEL_KEYS = [k for k, _ in CHANNELS]
+DESK_CHANNELS = [(k, label) for k, label in CHANNELS if k.startswith("desk_")]
 POS_PREFIX = "pos-topup-"
 MAX_DAYS = 366
 ZERO = Decimal("0.00")
 
 
-def _empty_day(d: date) -> dict:
-    row = {"day": d, **{k: ZERO for k in CHANNEL_KEYS}}
+def _empty_day(d: date, keys=CHANNEL_KEYS) -> dict:
+    row = {"day": d, **{k: ZERO for k in keys}}
     row.update({"total": ZERO, "count": 0, "pending_load": ZERO, "to_verify": ZERO})
     return row
 
@@ -105,15 +111,20 @@ def pos_rows(lo, hi):
     ).exclude(pk__in=reversed_ids)
 
 
-def report(start: date, end: date) -> dict:
-    """Per-day rows (every day of the range, zeros included) and the totals."""
+def report(start: date, end: date, *, received_by=None) -> dict:
+    """Per-day rows (every day of the range, zeros included) and the totals.
+
+    ``received_by``: only that person's desk top-ups (the desk-only report).
+    """
+    channels = CHANNELS if received_by is None else DESK_CHANNELS
+    keys = [k for k, _ in channels]
     if end < start:
         start, end = end, start
     if (end - start).days + 1 > MAX_DAYS:
         end = start + timedelta(days=MAX_DAYS - 1)
     lo, hi = day_start(start), day_end_exclusive(end)
     days = {
-        start + timedelta(days=i): _empty_day(start + timedelta(days=i))
+        start + timedelta(days=i): _empty_day(start + timedelta(days=i), keys)
         for i in range((end - start).days + 1)
     }
 
@@ -127,30 +138,37 @@ def report(start: date, end: date) -> dict:
         row["count"] += 1
         return row
 
-    for paid_at, amount in portal_topups(lo, hi).values_list("paid_at", "amount"):
-        add(paid_at, "portal", amount)
-    for t in desk_rows(lo, hi).only(
+    desk = desk_rows(lo, hi)
+    if received_by is not None:
+        desk = desk.filter(received_by=received_by)
+    else:
+        for paid_at, amount in portal_topups(lo, hi).values_list("paid_at", "amount"):
+            add(paid_at, "portal", amount)
+    for t in desk.only(
         "created_at", "amount", "desk_method", "status", "desk_verified_at", "voided_at"
     ):
-        row = add(t.created_at, f"desk_{t.desk_method}", t.amount)
+        channel = f"desk_{t.desk_method}"
+        if channel not in keys:  # a method this report does not know yet
+            continue
+        row = add(t.created_at, channel, t.amount)
         if row is None:
             continue
         if t.status != TopUpRequest.Status.COMPLETED:
             row["pending_load"] += cents(t.amount)
         if t.desk_needs_verification:
             row["to_verify"] += cents(t.amount)
-    for paid_at, amount in legacy_office_rows(lo, hi).values_list("paid_at", "amount"):
-        add(paid_at, "desk_cash", amount)
-    for when, amount in pos_rows(lo, hi).values_list("date", "amount"):
-        add(when, "pos", amount)
+    if received_by is None:
+        for paid_at, amount in legacy_office_rows(lo, hi).values_list("paid_at", "amount"):
+            add(paid_at, "desk_cash", amount)
+        for when, amount in pos_rows(lo, hi).values_list("date", "amount"):
+            add(when, "pos", amount)
 
     rows = [days[d] for d in sorted(days)]
     totals = {
-        k: sum((r[k] for r in rows), ZERO)
-        for k in (*CHANNEL_KEYS, "total", "pending_load", "to_verify")
+        k: sum((r[k] for r in rows), ZERO) for k in (*keys, "total", "pending_load", "to_verify")
     }
     totals["count"] = sum(r["count"] for r in rows)
-    return {"start": start, "end": end, "rows": rows, "totals": totals}
+    return {"start": start, "end": end, "rows": rows, "totals": totals, "channels": channels}
 
 
 def serialize(rep: dict) -> dict:
@@ -160,7 +178,7 @@ def serialize(rep: dict) -> dict:
     return {
         "start": rep["start"].isoformat(),
         "end": rep["end"].isoformat(),
-        "channels": [{"key": k, "label": label} for k, label in CHANNELS],
+        "channels": [{"key": k, "label": label} for k, label in rep.get("channels", CHANNELS)],
         "rows": [{**money(r), "day": r["day"].isoformat()} for r in rep["rows"]],
         "totals": money(rep["totals"]),
     }

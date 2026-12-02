@@ -53,7 +53,12 @@ CENT = Decimal("0.01")
 # payment typed twice. The desk confirms it before a second one is recorded.
 DUPLICATE_WINDOW = timedelta(minutes=10)
 DESK = TopUpRequest.DeskMethod
-NEEDS_REFERENCE = (DESK.CARD, DESK.LINK)
+NEEDS_REFERENCE = (DESK.CARD, DESK.LINK, DESK.TRANSFER)
+# Name search (owner 2026-12-01, D1): at least this many letters, at most
+# this many accounts listed. A name never selects an account by itself.
+NAME_MIN_LENGTH = 3
+NAME_MAX_RESULTS = 20
+FOUND_BY = ("code", "name")
 
 
 class CajaError(Exception):
@@ -80,9 +85,12 @@ def method_label(desk_method: str) -> str:
 
 def movement_description(topup) -> str:
     """What the family reads in its history: «Recarga en recepción, efectivo · Folio R-000123»."""
-    how = {DESK.CASH: "efectivo", DESK.CARD: "tarjeta", DESK.LINK: "liga de pago"}.get(
-        topup.desk_method, ""
-    )
+    how = {
+        DESK.CASH: "efectivo",
+        DESK.CARD: "tarjeta",
+        DESK.LINK: "liga de pago",
+        DESK.TRANSFER: "transferencia",
+    }.get(topup.desk_method, "")
     base = f"Recarga en recepción, {how}" if how else "Recarga en recepción"
     return f"{base} · Folio {topup.receipt_folio}" if topup.receipt_folio else base
 
@@ -99,12 +107,12 @@ def desk_topups():
 
 
 def lookup(code: str):
-    """Active cafetería accounts matching what the desk scanned or typed.
+    """Active cafetería accounts whose code is exactly what the desk scanned or typed.
 
     The credential's barcode carries the Loyverse customer code (``ci09932``,
     ``jperez``) or, unlinked, the matrícula; the desk may also type the
-    matrícula (``09932``). Never a name search: two children can share a
-    name, and the wrong card would get the money.
+    matrícula (``09932``). A single exact code match is the only result the
+    console selects by itself (see ``search``).
     """
     from apps.accounts.people import ALUMNO, normalize_code
 
@@ -116,11 +124,68 @@ def lookup(code: str):
     if pupil_key and pupil_key.lower() != raw.lower():
         q |= Q(tipo=ALUMNO, student_id__iexact=pupil_key)
     return (
-        StudentProfile.objects.filter(q, is_active=True)
-        .select_related("user", "loyverse_profile", "cafeteria_balance")
-        .order_by("user__last_name", "user__first_name", "pk")
-        .distinct()[:10]
+        _accounts().filter(q).order_by("user__last_name", "user__first_name", "pk").distinct()[:10]
     )
+
+
+def _accounts():
+    return StudentProfile.objects.filter(is_active=True).select_related(
+        "user", "loyverse_profile", "cafeteria_balance"
+    )
+
+
+def _fold(text) -> str:
+    from apps.core.listing import strip_accents
+
+    return strip_accents(str(text or "")).lower()
+
+
+def lookup_by_name(text: str) -> tuple[list, bool]:
+    """Active accounts (pupils and staff) whose first or last names start with
+    every word typed, ignoring accents and capitals: «olivia», «lopez oli».
+
+    Returns ``(accounts, more)``; ``more`` is True when more than
+    ``NAME_MAX_RESULTS`` match (the desk types more of the name). Owner
+    2026-12-01 (D1): two children can share a name, so the console lists
+    these and the desk chooses one; a name never selects an account by itself.
+    """
+    from apps.core.listing import search_q, split_terms
+
+    raw = str(text or "").strip()
+    terms = [_fold(t) for t in split_terms(raw)]
+    if len(raw) < NAME_MIN_LENGTH or not any(ch.isalpha() for ch in raw) or not terms:
+        return [], False
+    q = search_q(["user__first_name", "user__last_name"], raw)
+    if q is None:
+        return [], False
+    # SQL narrows by «contains»; Python keeps word starts only, so «ana»
+    # finds «Ana» and «Mariana» does not crowd the list.
+    candidates = (
+        _accounts()
+        .filter(q)
+        .order_by("user__last_name", "user__first_name", "pk")[: NAME_MAX_RESULTS * 10]
+    )
+    found = []
+    for student in candidates:
+        words = _fold(f"{student.user.first_name} {student.user.last_name}").replace("-", " ")
+        words = words.split()
+        if all(any(w.startswith(term) for w in words) for term in terms):
+            found.append(student)
+    return found[:NAME_MAX_RESULTS], len(found) > NAME_MAX_RESULTS
+
+
+def search(text: str) -> dict:
+    """What the Caja search box finds: exact code matches first, then names.
+
+    ``found_by`` per account is ``code`` or ``name``; the console selects an
+    account by itself only when the one result is an exact code match.
+    """
+    by_code = list(lookup(text))
+    seen = {s.pk for s in by_code}
+    by_name, more = lookup_by_name(text)
+    rows = [(s, "code") for s in by_code]
+    rows += [(s, "name") for s in by_name if s.pk not in seen]
+    return {"results": rows, "more": more}
 
 
 # ── create ───────────────────────────────────────────────────────────────────
@@ -140,7 +205,8 @@ def _validate(student, amount, desk_method, reference):
         )
     if desk_method not in DESK.values:
         raise CajaError(
-            "Elija la forma de pago: efectivo, tarjeta o liga de pago.", code="desk_method"
+            "Elija la forma de pago: efectivo, tarjeta, liga de pago o transferencia.",
+            code="desk_method",
         )
     if amount is None or amount < TOPUP_MIN_AMOUNT:
         raise CajaError(f"El monto mínimo es {format_amount(TOPUP_MIN_AMOUNT)}.", code="amount")
@@ -150,11 +216,11 @@ def _validate(student, amount, desk_method, reference):
             f"El máximo por recarga es {format_amount(maximum)} por alumno.", code="amount_max"
         )
     if desk_method in NEEDS_REFERENCE and not reference:
-        what = (
-            "el número de autorización de la terminal"
-            if desk_method == DESK.CARD
-            else "el folio de la liga de pago"
-        )
+        what = {
+            DESK.CARD: "el número de autorización de la terminal",
+            DESK.LINK: "el folio de la liga de pago",
+            DESK.TRANSFER: "el folio o la clave de rastreo de la transferencia",
+        }[desk_method]
         raise CajaError(f"Escriba {what}.", code="reference")
 
 
@@ -167,9 +233,13 @@ def create_desk_topup(
     note="",
     idempotency_key="",
     confirm_duplicate=False,
+    found_by="",
     actor,
 ):
     """Record money received at the desk and load it (Loyverse first).
+
+    ``found_by`` (``code`` or ``name``) is how the desk found the account; it
+    goes to the audit only.
 
     Returns ``(topup, outcome, created)``; ``outcome`` is the push result
     (``pushed`` / ``waiting`` / ``failed`` / ``skipped``). A repeated
@@ -242,6 +312,7 @@ def create_desk_topup(
                     "desk_method": desk_method,
                     "reference": reference,
                     "folio": topup.receipt_folio,
+                    "found_by": found_by if found_by in FOUND_BY else "",
                 },
             )
     except IntegrityError:
@@ -263,7 +334,7 @@ def outcome_of(topup) -> dict:
         if topup.applied_via == TopUpRequest.AppliedVia.AUTO_POS:
             state = "pushed"
         elif topup.applied_via == TopUpRequest.AppliedVia.POS_SYNC:
-            state = "found"     # someone loaded it into the POS (cafeteria.hand_loads)
+            state = "found"  # someone loaded it into the POS (cafeteria.hand_loads)
         else:
             state = "applied"
     elif topup.loyverse_push_state == S.WAITING:
@@ -495,9 +566,11 @@ def void_desk_topup(topup_id, *, reason, actor) -> dict:
         if topup.status != TopUpRequest.Status.COMPLETED:
             raise CajaError("Esta recarga no se puede anular.", code="not_voidable", status=409)
         if topup.applied_via != TopUpRequest.AppliedVia.AUTO_POS:
-            how = ("se encontró en Loyverse (alguien la cargó a mano en el POS)"
-                   if topup.applied_via == TopUpRequest.AppliedVia.POS_SYNC
-                   else "se aplicó a mano en Depósitos")
+            how = (
+                "se encontró en Loyverse (alguien la cargó a mano en el POS)"
+                if topup.applied_via == TopUpRequest.AppliedVia.POS_SYNC
+                else "se aplicó a mano en Depósitos"
+            )
             raise CajaError(
                 f"Esta recarga {how}: corríjala con un ajuste en Cafetería y quítela "
                 "también del POS.",
@@ -589,7 +662,7 @@ def _mark_voided(topup, actor, reason, now):
     topup.save(update_fields=["voided_at", "voided_by", "void_reason"])
 
 
-# ── MultiCobros (card and link only) ─────────────────────────────────────────
+# ── MultiCobros / bank (card, link and transfer) ─────────────────────────────
 
 
 def verify_desk_topup(topup_id, *, actor) -> TopUpRequest:

@@ -240,10 +240,14 @@ class TopUpRequest(models.Model):
         CASH = 'cash', 'Efectivo'
         CARD = 'card', 'Tarjeta en recepción'
         LINK = 'link', 'Liga de pago'
+        # Owner 2026-12-01 (Q15): a bank transfer (SPEI) the family made and
+        # the front desk records with its folio or clave de rastreo.
+        TRANSFER = 'transfer', 'Transferencia'
 
     desk_method = models.CharField('Forma de pago en recepción', max_length=10,
                                    choices=DeskMethod.choices, blank=True, default='')
-    # Terminal authorisation number or payment-link folio (card and link only).
+    # Terminal authorisation number, payment-link folio or the transfer's
+    # folio / clave de rastreo (card, link and transfer only).
     reference = models.CharField('Referencia', max_length=80, blank=True, default='')
     received_by = models.ForeignKey(
         User, on_delete=models.PROTECT, null=True, blank=True,
@@ -261,8 +265,8 @@ class TopUpRequest(models.Model):
     )
     void_reason = models.CharField('Motivo de la anulación', max_length=255, blank=True,
                                    default='')
-    # Card and link payments are matched later in MultiCobros, like the
-    # portal's card payments; cash never is.
+    # Card, link and transfer payments are checked later (MultiCobros, the
+    # bank statement), like the portal's card payments; cash never is.
     desk_verified_at = models.DateTimeField('Verificada el', null=True, blank=True)
     desk_verified_by = models.ForeignKey(
         User, on_delete=models.SET_NULL, null=True, blank=True,
@@ -275,7 +279,8 @@ class TopUpRequest(models.Model):
 
     @property
     def desk_needs_verification(self) -> bool:
-        return (self.desk_method in (self.DeskMethod.CARD, self.DeskMethod.LINK)
+        return (self.desk_method in (self.DeskMethod.CARD, self.DeskMethod.LINK,
+                                     self.DeskMethod.TRANSFER)
                 and self.voided_at is None and self.desk_verified_at is None
                 and self.status == self.Status.COMPLETED)
 
@@ -538,8 +543,9 @@ class DeskCashClose(models.Model):
     Owner 2026-11-27 (Part 2 of «Caja»): at the end of the day whoever took
     money at the front desk counts it and closes the day. ``expected_*`` is the
     snapshot of that person's desk top-ups of the day that still count (not
-    voided) at closing time; ``counted_*`` is what they counted (card and link
-    are optional: the terminal or link report may not be at hand). While a day
+    voided) at closing time; ``counted_*`` is what they counted (card, link and
+    transfer are optional: the terminal, link or bank report may not be at
+    hand). While a day
     is closed its top-ups cannot be voided from Caja and no new one is recorded
     for that person that day; an administrator reopens it with a reason. One
     row per (person, day): a reopen clears ``closed_at`` and a new close fills
@@ -555,12 +561,16 @@ class DeskCashClose(models.Model):
                                         default=0)
     expected_link = models.DecimalField('Liga de pago esperada', max_digits=10, decimal_places=2,
                                         default=0)
+    expected_transfer = models.DecimalField('Transferencias esperadas', max_digits=10,
+                                            decimal_places=2, default=0)
     counted_cash = models.DecimalField('Efectivo contado', max_digits=10, decimal_places=2,
                                        null=True, blank=True)
     counted_card = models.DecimalField('Tarjeta según terminal', max_digits=10, decimal_places=2,
                                        null=True, blank=True)
     counted_link = models.DecimalField('Ligas según reporte', max_digits=10, decimal_places=2,
                                        null=True, blank=True)
+    counted_transfer = models.DecimalField('Transferencias según el banco', max_digits=10,
+                                           decimal_places=2, null=True, blank=True)
     topups_count = models.PositiveIntegerField('Recargas', default=0)
     note = models.TextField('Nota', blank=True, default='')
     closed_at = models.DateTimeField('Cerrado el', null=True, blank=True)
