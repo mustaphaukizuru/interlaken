@@ -174,12 +174,17 @@ class TestRefusals:
         resp = api_client.post(ADD, {'student': '10073'}, format='json')
         assert resp.status_code == 400 and 'ya aparece' in resp.data['detail']
 
-    def test_inactive_child(self, api_client, kids):
+    def test_inactive_child_gets_the_same_answer_as_an_unknown_one(self, api_client, kids):
+        # One neutral answer (security review 2026-11-24): a family typing
+        # matrículas must not learn which ones belong to a pupil who left.
         olivia, alejandro = kids
-        StudentProfile.objects.filter(pk=alejandro.pk).update(status=StudentProfile.Status.WITHDRAWN, is_active=False)
         api_client.force_authenticate(olivia.user)
-        resp = api_client.post(ADD, {'student': '09628'}, format='json')
-        assert resp.status_code == 400 and 'no está activo' in resp.data['detail']
+        unknown = api_client.post(ADD, {'student': '99999'}, format='json')
+        StudentProfile.objects.filter(pk=alejandro.pk).update(status=StudentProfile.Status.WITHDRAWN, is_active=False)
+        inactive = api_client.post(ADD, {'student': '09628'}, format='json')
+        assert inactive.status_code == unknown.status_code == 400
+        assert inactive.data == unknown.data
+        assert 'No encontramos' in inactive.data['detail'] and inactive.data['code'] == 'not_found'
 
     def test_child_without_a_real_mailbox(self, api_client, kids):
         olivia, _ = kids
