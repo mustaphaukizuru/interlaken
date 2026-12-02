@@ -62,6 +62,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.files.uploadhandler import MemoryFileUploadHandler
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.core.exceptions import PayloadTooLarge, cap_message
@@ -575,6 +576,20 @@ def _who(outcome: Outcome, checkout: BanorteCheckout) -> Outcome:
     if student is not None:
         outcome.student_name = student.user.full_name
         outcome.student_code = student.student_id or ""
+    elif payment.related_topup_id is None:
+        # One card payment for several children (D3): every child, one row.
+        from apps.cafeteria.models import TopUpRequest
+
+        children = list(
+            TopUpRequest.objects.filter(group_payment_id=payment.pk)
+            .select_related("student__user")
+            .order_by("pk")
+        )
+        if children:
+            outcome.student_name = "Varios: " + ", ".join(
+                t.student.user.full_name for t in children
+            )
+            outcome.student_code = ", ".join(t.student.student_id or "" for t in children)
     return outcome
 
 
@@ -945,10 +960,29 @@ def commit(report: Report, actor) -> Report:
     _close(report, actor, seen)
 
     def topup_status(payment):
-        return (
-            TopUpRequest.objects.filter(pk=payment.related_topup_id)
-            .values_list("status", flat=True)
-            .first()
+        # One child: its top-up. Several (D3): PAID while any child still is,
+        # else the children's shared status.
+        statuses = list(
+            TopUpRequest.objects.filter(
+                Q(pk=payment.related_topup_id)
+                if payment.related_topup_id is not None
+                else Q(group_payment_id=payment.pk)
+            ).values_list("status", flat=True)
+        )
+        if not statuses:
+            return None
+        if TopUpRequest.Status.PAID in statuses:
+            return TopUpRequest.Status.PAID
+        return statuses[0]
+
+    def loads_itself(payment) -> bool:
+        if payment.related_topup_id is not None:
+            return will_load(payment.related_topup_id)
+        return any(
+            will_load(pk)
+            for pk in TopUpRequest.objects.filter(
+                group_payment_id=payment.pk, status=TopUpRequest.Status.PAID
+            ).values_list("pk", flat=True)
         )
 
     # Applied only after every verification committed: two top-ups of one
@@ -960,6 +994,8 @@ def commit(report: Report, actor) -> Report:
     from apps.cafeteria.loyverse_push import will_load
 
     def balance_suffix(payment) -> str:
+        if payment.related_topup_id is None:
+            return ""  # several children: each wallet shows its own
         balance = (
             CafeteriaBalance.objects.filter(student__topup_requests__pk=payment.related_topup_id)
             .values_list("balance", flat=True)
@@ -977,7 +1013,7 @@ def commit(report: Report, actor) -> Report:
             state = "pending_sync"  # the 5-minute POS mirror applies it
         else:
             state = apply_verified(payment, quick_read=True)["apply_state"]
-        if state == "pending_sync" and will_load(payment.related_topup_id):
+        if state == "pending_sync" and loads_itself(payment):
             state = "auto_waiting"  # the 5-minute pass writes it into Loyverse
         out.apply_state = state
         if state == "applied":
@@ -1002,7 +1038,7 @@ def commit(report: Report, actor) -> Report:
         else:
             state = apply_verified(payment, quick_read=True)["apply_state"]
         if state in ("pending_sync", "not_applicable") and status == TopUpRequest.Status.PAID:
-            state = "auto_waiting" if will_load(payment.related_topup_id) else "pending_sync"
+            state = "auto_waiting" if loads_itself(payment) else "pending_sync"
         out.apply_state = state
         if state == "applied":
             out.message = f"Acreditada: MultiCobros la muestra aprobada{balance_suffix(payment)}."

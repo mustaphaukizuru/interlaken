@@ -397,8 +397,10 @@ def pos_mirror_map(rows) -> dict:
     waiting = []
     for t in rows:
         if t.method == TopUpRequest.Method.ONLINE and t.status == TopUpRequest.Status.PAID:
-            payments = list(t.payments.all())
-            amount = payments[0].amount if payments else t.amount
+            from apps.cafeteria.services import topup_amount, topup_card_payment
+
+            payment = topup_card_payment(t)
+            amount = topup_amount(payment, t) if payment is not None else t.amount
         elif is_hand_load(t):
             amount = t.amount
         else:

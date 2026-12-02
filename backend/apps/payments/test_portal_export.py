@@ -156,7 +156,8 @@ class TestPaymentsExport:
 
 
 # family student-id resolve + count + rows (topup/student/user joined) + audit insert.
-EXPORT_BUDGET = 4
+# +1 (D3): the children of a payment for several children, one prefetch per file.
+EXPORT_BUDGET = 5
 
 
 @pytest.mark.parametrize("n_payments", [2, 6])

@@ -380,6 +380,21 @@ export interface CafeteriaStudentDetail {
   loyverse: LoyverseProfile | null;
 }
 
+/** One child's part of a card payment for several children (owner points 2026-12-01, D3). */
+export interface PaymentChild {
+  id: number;
+  student_id: number;
+  student_name: string;
+  amount: string;
+  status: 'pending' | 'paid' | 'completed' | 'failed' | 'refunded';
+  apply_due_at: string | null;
+  applied_at: string | null;
+  /** 'auto_pos': the app already wrote it into Loyverse (spendable now). */
+  applied_via?: string;
+  /** 'failed': the app could not write it into Loyverse; the school loads it. */
+  loyverse_push_state?: string;
+}
+
 export interface Payment {
   id: number;
   // Only cafetería top-ups are sold through the app; 'other' is a legacy bucket.
@@ -410,6 +425,8 @@ export interface Payment {
     /** 'auto_pos': the app already wrote it into Loyverse (spendable now). */
     applied_via?: string;
   } | null;
+  /** One card payment for several children (D3): each child's part. `[]` for one child. */
+  children?: PaymentChild[];
   created_at: string;
   updated_at: string;
   /** Admin ledger only. */

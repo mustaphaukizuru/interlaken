@@ -702,6 +702,13 @@ export const cafeteriaApi = {
     api.post<{ id: number; payment_id?: number; checkout?: CheckoutStart; redirect_url?: string }>(
       '/cafeteria/topup/', { student: studentId, amount, method, ...extra }),
 
+  /** «Recargar a varios hijos en un solo pago» (D3): one card payment, one top-up per child. */
+  requestTopUpMulti: (children: { student: number; amount: number }[],
+    extra: { billing?: Record<string, string>; remember_billing?: boolean } = {}) =>
+    api.post<{ payment_id: number; amount: string; checkout?: CheckoutStart; redirect_url?: string;
+      children: { topup_id: number; student: number; amount: string }[] }>(
+      '/cafeteria/topup/multi/', { children, ...extra }),
+
   /** On-demand Loyverse purchase poll (parents/staff). Rate-limited server-side. */
   refreshFromLoyverse: () =>
     api.post<{

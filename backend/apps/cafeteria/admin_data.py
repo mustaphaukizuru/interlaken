@@ -349,7 +349,7 @@ class TopUpFilter(PersonFilterSet):
                 status=TopUpRequest.Status.COMPLETED,
                 pos_loaded_at__isnull=True,
             )
-            .exclude(payments__status=Payment.Status.REFUNDED)
+            .exclude(services.topup_payment_q(status=Payment.Status.REFUNDED))
             .exclude(pk__in=simulated_topup_ids())
             .distinct()
         )
@@ -362,8 +362,9 @@ class TopUpFilter(PersonFilterSet):
         from apps.payments.models import Payment
         from apps.payments.multicobros import needs_review_q
 
+        review = Payment.objects.filter(needs_review_q())
         return qs.filter(
-            pk__in=Payment.objects.filter(needs_review_q()).values("related_topup_id")
+            Q(pk__in=review.values("related_topup_id")) | Q(group_payment__in=review)
         )
 
     def filter_needs_unload(self, qs, name, value):
@@ -501,7 +502,7 @@ def _loyverse_code(topup) -> str:
 
 def _first_payment(topup):
     if not hasattr(topup, "_cached_payment"):
-        topup._cached_payment = next(iter(topup.payments.all()), None)
+        topup._cached_payment = services.topup_card_payment(topup)
     return topup._cached_payment
 
 
@@ -1108,7 +1109,9 @@ class AdminTopUpLogView(DateRangeMixin, CodeSearchMixin, AdminListMixin, generic
         if not digits.isdigit() or digits.startswith("0") or len(digits) > 9:
             return None
         # Subquery, not a join: a top-up with two attempts would list twice.
-        return Q(pk__in=Payment.objects.filter(pk=int(digits)).values("related_topup_id"))
+        return Q(pk__in=Payment.objects.filter(pk=int(digits)).values("related_topup_id")) | Q(
+            group_payment_id=int(digits)
+        )
 
     def get_serializer(self, *args, **kwargs):
         # The page's possible POS duplicates in one query (cafeteria.hand_loads),
@@ -1128,6 +1131,8 @@ class AdminTopUpLogView(DateRangeMixin, CodeSearchMixin, AdminListMixin, generic
         return TopUpRequest.objects.select_related(
             "student__user", "student__loyverse_profile", "student__cafeteria_balance",
             "pos_loaded_by", "pos_unloaded_by", "applied_by",
+            # Several children, one card payment (D3): the shared payment.
+            "group_payment__banorte__verified_by", "group_payment__user",
         ).prefetch_related(
             # Explicit ordered Prefetch: the serializer takes the FIRST row as
             # "the" payment; a plain .order_by() would drop the cache (N+1).
@@ -1211,7 +1216,7 @@ def _pos_loaded_plan(topup, payload):
         raise BulkSkip("está pagada y pendiente de aplicar: use «Aplicar (ya cargadas en POS)»")
     if topup.status != TopUpRequest.Status.COMPLETED:
         raise BulkSkip("aún no está acreditada en el saldo local")
-    payment = next(iter(topup.payments.all()), None)
+    payment = services.topup_card_payment(topup)
     if payment is not None and payment.status == Payment.Status.REFUNDED:
         raise BulkSkip("fue reembolsada; no se carga en el POS")
     if topup.pos_loaded_at is not None:
@@ -1235,12 +1240,12 @@ def _pos_loaded_handler(topup, payload, actor):
 def _apply_paid_plan(topup, payload):
     if topup.method != TopUpRequest.Method.ONLINE or topup.status != TopUpRequest.Status.PAID:
         raise BulkSkip("no es una recarga en línea pagada pendiente de aplicar")
-    payment = next(iter(topup.payments.all()), None)
+    payment = services.topup_card_payment(topup)
     if payment is None or payment.status != "success":
         raise BulkSkip("su pago no está aprobado (o fue devuelto)")
     if payment.needs_bank_verification():
         raise BulkSkip("falta verificar la operación en MultiCobros")
-    _bulk_duplicate_skip(topup, amount=payment.amount)
+    _bulk_duplicate_skip(topup, amount=services.topup_amount(payment, topup))
 
 
 def _apply_paid_handler(topup, payload, actor):

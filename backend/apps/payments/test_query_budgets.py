@@ -16,7 +16,8 @@ from apps.payments.models import Payment
 pytestmark = pytest.mark.django_db
 
 # family student-id resolve + pagination count + page rows.
-HISTORY_BUDGET = 3
+# +1 (D3): the children of a payment for several children, one prefetch per page.
+HISTORY_BUDGET = 4
 
 
 class TestPaymentHistoryBudget:
@@ -60,7 +61,8 @@ class TestPaymentHistoryBudget:
 # Data Ops Phase 10: admin ledger export. count + rows (payer, top-up, student
 # and student user joined) + audit insert; the body is consumed inside the
 # assert block so the streamed rows are counted.
-ADMIN_EXPORT_BUDGET = 3
+# +1 (D3): the children of a payment for several children, one prefetch per file.
+ADMIN_EXPORT_BUDGET = 4
 
 
 class TestAdminPaymentsExportBudget:

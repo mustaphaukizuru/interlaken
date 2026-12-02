@@ -55,7 +55,12 @@ def build_feed(user, since) -> list[dict]:
             # had selected (QA 2026-11-24).
             items.append({'type': 'cafeteria', 'title': f'{label} de {t.student.user.first_name}: ${t.amount}', 'text': t.description or '',
                           'link': family_cafeteria_path(t.student), 'at': t.date.isoformat(), 'unread': True})
-        for p in (Payment.objects.filter(Q(user=user) | Q(related_topup__student__in=students), updated_at__gte=since)
+        from apps.cafeteria.models import TopUpRequest
+
+        # Also a card payment for several of these children (D3), by subquery.
+        group_ids = TopUpRequest.objects.filter(student__in=students, group_payment__isnull=False).values('group_payment_id')
+        for p in (Payment.objects.filter(Q(user=user) | Q(related_topup__student__in=students) | Q(pk__in=group_ids),
+                                         updated_at__gte=since)
                   .select_related('related_topup__student').distinct().order_by('-updated_at')[:5]):
             topup = p.related_topup
             link = family_cafeteria_path(topup.student) if topup is not None else '/portal/cafeteria'

@@ -529,8 +529,11 @@ class TopUpLogSerializer(serializers.ModelSerializer):
         # ``payments`` is the reverse accessor of Payment.related_topup. Read
         # via .all() so the view's ordered Prefetch is honoured (an .order_by()
         # here would discard the prefetch cache and re-query per row).
+        # Several children, one card payment (D3): the shared ``group_payment``.
         if not hasattr(obj, '_cached_payment'):
-            obj._cached_payment = next(iter(obj.payments.all()), None)
+            from apps.cafeteria.services import topup_card_payment
+
+            obj._cached_payment = topup_card_payment(obj)
         return obj._cached_payment
 
     def get_gateway(self, obj):

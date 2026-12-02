@@ -15,7 +15,7 @@ class PaymentSerializer(serializers.ModelSerializer):
     ``select_related('banorte')``.
     """
     student_id = serializers.IntegerField(source='related_topup.student_id', read_only=True, default=None)
-    student_name = serializers.CharField(source='related_topup.student.user.full_name', read_only=True, default='')
+    student_name = serializers.SerializerMethodField()
     gateway_label = serializers.CharField(source='get_gateway_display', read_only=True)
     failure_reason = serializers.CharField(read_only=True)
     failure_label = serializers.CharField(read_only=True)
@@ -24,6 +24,10 @@ class PaymentSerializer(serializers.ModelSerializer):
     # The cafetería top-up this payment pays for: ``status`` ``paid`` means
     # received and waiting for its POS load, due at ``apply_due_at``.
     topup = serializers.SerializerMethodField()
+    # One card payment for several children (owner points 2026-12-01, D3):
+    # each child's own part and top-up. ``[]`` for a single-child payment
+    # (``student_*`` and ``topup`` describe that child, as always).
+    children = serializers.SerializerMethodField()
 
     class Meta:
         model = Payment
@@ -32,14 +36,12 @@ class PaymentSerializer(serializers.ModelSerializer):
             'status', 'failure_reason', 'failure_label',
             'gateway', 'gateway_label', 'gateway_tx_id', 'gateway_ref',
             'bank_reference', 'auth_code',
-            'student_id', 'student_name', 'topup', 'created_at', 'updated_at',
+            'student_id', 'student_name', 'topup', 'children', 'created_at', 'updated_at',
         ]
         read_only_fields = fields
 
-    def get_topup(self, obj):
-        topup = obj.related_topup
-        if topup is None:
-            return None
+    @staticmethod
+    def _topup_dict(topup):
         return {
             'id': topup.pk,
             'status': topup.status,
@@ -48,6 +50,41 @@ class PaymentSerializer(serializers.ModelSerializer):
             # ``auto_pos``: the app already wrote it into Loyverse (spendable).
             'applied_via': topup.applied_via,
         }
+
+    def _group(self, obj):
+        # Only a payment without ``related_topup`` can be one for several
+        # children: single-child rows never pay a query for this.
+        if obj.related_topup_id is not None or obj.payment_type != Payment.Type.CAFETERIA:
+            return []
+        if not hasattr(obj, '_group_cache'):
+            obj._group_cache = sorted(obj.group_topups.all(), key=lambda t: t.pk)
+        return obj._group_cache
+
+    def get_topup(self, obj):
+        topup = obj.related_topup
+        if topup is None:
+            return None
+        return self._topup_dict(topup)
+
+    def get_student_name(self, obj):
+        if obj.related_topup_id is not None:
+            topup = obj.related_topup
+            return topup.student.user.full_name if topup is not None else ''
+        return ', '.join(t.student.user.full_name for t in self._group(obj))
+
+    def get_children(self, obj):
+        return [
+            {
+                'student_id': t.student_id,
+                'student_name': t.student.user.full_name,
+                'amount': f'{t.amount:.2f}',
+                # ``failed``: the app could not write it into Loyverse; the
+                # school loads it by hand («Por aplicar»).
+                'loyverse_push_state': t.loyverse_push_state,
+                **self._topup_dict(t),
+            }
+            for t in self._group(obj)
+        ]
 
     def get_bank_reference(self, obj):
         checkout = obj.banorte_checkout()

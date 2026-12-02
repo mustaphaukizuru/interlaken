@@ -71,10 +71,19 @@ class Command(BaseCommand):
             self.stdout.write('topups: nothing to apply')
             return
 
+        from django.db.models import Q
+
         payments = {}
-        for p in (Payment.objects.filter(related_topup__in=topups, status=Payment.Status.SUCCESS)
+        group_ids = {t.group_payment_id for t in topups if t.group_payment_id}
+        for p in (Payment.objects.filter(Q(related_topup__in=topups) | Q(pk__in=group_ids),
+                                         status=Payment.Status.SUCCESS)
                   .select_related('banorte').order_by('created_at', 'pk')):
-            payments[p.related_topup_id] = p      # newest wins
+            if p.related_topup_id is not None:
+                payments[p.related_topup_id] = p      # newest wins
+            else:                                     # several children, one payment
+                for t in topups:
+                    if t.group_payment_id == p.pk:
+                        payments[t.pk] = p
         # ``rows``: the detailed log line (stdout, unchanged); ``lines``: the
         # compact one the staff read in the notice and the email.
         rows, lines, overdue_ids, unverified_ids = [], [], [], []

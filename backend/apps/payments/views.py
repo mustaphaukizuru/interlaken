@@ -388,7 +388,7 @@ class PaymentDetailView(generics.RetrieveAPIView):
     def get_queryset(self):
         from .services import payments_visible_to
         return payments_visible_to(self.request.user).select_related(
-            'related_topup__student__user', 'banorte')
+            'related_topup__student__user', 'banorte').prefetch_related('group_topups__student__user')
 
 
 # Columns the pagos tables can sort by (public key → ORM field).
@@ -405,15 +405,22 @@ def _filtered_history(request):
 
     ?status=  ?student=<profile id>  ?from=YYYY-MM-DD  ?to=YYYY-MM-DD
     """
+    from django.db.models import Q
+
+    from apps.cafeteria.models import TopUpRequest
+
     from .services import payments_visible_to
 
     qs = payments_visible_to(request.user).select_related(
-        'related_topup__student__user', 'banorte')
+        'related_topup__student__user', 'banorte').prefetch_related('group_topups__student__user')
     p = request.query_params
     if p.get('status') in Payment.Status.values:
         qs = qs.filter(status=p['status'])
     if p.get('student', '').isdigit():
-        qs = qs.filter(related_topup__student_id=int(p['student']))
+        # Also a card payment for several children that includes this child (D3).
+        student = int(p['student'])
+        qs = qs.filter(Q(related_topup__student_id=student) | Q(pk__in=TopUpRequest.objects.filter(
+            student_id=student, group_payment__isnull=False).values('group_payment_id')))
     # Aware bounds (invalid dates ignored) so the created_at index is usable.
     qs = apply_date_range(qs, 'created_at', p.get('from'), p.get('to'))
     return apply_ordering(qs, request, PAYMENT_ORDERING, '-created_at')
@@ -443,19 +450,41 @@ class PaymentSummaryView(APIView):
         now = timezone.localtime()
         month = qs.filter(status=Payment.Status.SUCCESS, created_at__year=now.year, created_at__month=now.month)
         last = qs.filter(status=Payment.Status.SUCCESS).order_by('-created_at').first()
+        from apps.cafeteria.models import TopUpRequest
+
         per_child = (qs.filter(status=Payment.Status.SUCCESS, related_topup__isnull=False)
                      .values('related_topup__student_id', 'related_topup__student__user__first_name',
                              'related_topup__student__user__last_name')
                      .annotate(total=Sum('amount'), count=Count('id')).order_by('-total'))
+        children: dict = {}
+        for r in per_child:
+            children[r['related_topup__student_id']] = {
+                'student_id': r['related_topup__student_id'],
+                'name': f"{r['related_topup__student__user__first_name']} {r['related_topup__student__user__last_name']}".strip(),
+                'total': r['total'], 'count': r['count']}
+        # A card payment for several children (D3): each child's own part.
+        group_parts = (TopUpRequest.objects
+                       .filter(group_payment__in=qs.filter(status=Payment.Status.SUCCESS,
+                                                           related_topup__isnull=True))
+                       .values('student_id', 'student__user__first_name', 'student__user__last_name')
+                       .annotate(total=Sum('amount'), count=Count('id')))
+        for r in group_parts:
+            row = children.setdefault(r['student_id'], {
+                'student_id': r['student_id'],
+                'name': f"{r['student__user__first_name']} {r['student__user__last_name']}".strip(),
+                'total': 0, 'count': 0})
+            row['total'] += r['total']
+            row['count'] += r['count']
+        last = (qs.filter(pk=last.pk).select_related('related_topup__student__user', 'banorte')
+                .prefetch_related('group_topups__student__user').first() if last else None)
         return Response({
             'month_total': str(month.aggregate(t=Sum('amount'))['t'] or 0),
             'month_count': month.count(),
             'pending_count': qs.filter(status__in=[Payment.Status.PENDING, Payment.Status.PROCESSING]).count(),
             'last_success': PaymentSerializer(last).data if last else None,
             'per_child': [
-                {'student_id': r['related_topup__student_id'],
-                 'name': f"{r['related_topup__student__user__first_name']} {r['related_topup__student__user__last_name']}".strip(),
-                 'total': str(r['total']), 'count': r['count']} for r in per_child],
+                {**row, 'total': f"{row['total']:.2f}"}
+                for row in sorted(children.values(), key=lambda row: -row['total'])],
         })
 
 
@@ -504,7 +533,8 @@ class AdminPaymentsView(AdminListMixin, generics.ListAPIView):
 
     def get_queryset(self):
         return Payment.objects.select_related(
-            'user', 'related_topup__student__user', 'banorte__verified_by')
+            'user', 'related_topup__student__user', 'banorte__verified_by'
+        ).prefetch_related('group_topups__student__user')
 
 
 class AdminPaymentsExportView(AdminExportMixin, AdminPaymentsView):
@@ -583,6 +613,11 @@ class PaymentReceiptView(APIView):
             return Response({'detail': 'Solo los pagos completados tienen comprobante.'}, status=409)
         topup = p.related_topup
         student = topup.student.user.full_name if topup else ''
+        # One card payment for several children (D3): one line per child.
+        from apps.cafeteria.models import TopUpRequest as _TopUp
+
+        children = (list(_TopUp.objects.filter(group_payment=p).select_related('student__user')
+                         .order_by('pk')) if topup is None else [])
         checkout = p.banorte_checkout()
         if checkout is not None and (checkout.referencia or checkout.codigo_aut):
             reference_lines = [
@@ -603,6 +638,21 @@ class PaymentReceiptView(APIView):
                 apply_lines = [f'Saldo: por aplicar ({format_apply_at(topup.apply_due_at)})']
             elif topup.applied_at:
                 apply_lines = [f'Saldo: aplicado el {short_datetime(topup.applied_at)}']
+        # One «Etiqueta: valor» pair per child (receipt_pdf's info block):
+        # «Alumno 1: Ana López · $100.00 · aplicado el …».
+        child_lines = []
+        for n, child in enumerate(children, start=1):
+            state = ''
+            if p.status == Payment.Status.SUCCESS:
+                from apps.cafeteria.schedule import format_apply_at
+
+                if child.applied_at:
+                    state = f' · aplicado el {short_datetime(child.applied_at)}'
+                elif child.status == _TopUp.Status.PAID and child.apply_due_at:
+                    state = f' · por aplicar ({format_apply_at(child.apply_due_at)})'
+            child_lines.append(f'Alumno {n}: {child.student.user.full_name} · ${child.amount}{state}')
+        if children:
+            student = ', '.join(child.student.user.full_name for child in children)
         lines = [
             f'Folio: {p.id}',
             # «18 nov 2026, 13:47», Mexico City time (not «2026-11-18 13:47»).
@@ -612,6 +662,7 @@ class PaymentReceiptView(APIView):
             '',
             f'Concepto: {p.description or p.get_payment_type_display()}',
             f'Alumno: {student or "-"}',
+            *child_lines,
             f'Pagó: {p.user.full_name if p.user else "-"} ({p.user.email if p.user else "-"})',
             '',
             f'Monto: ${p.amount} {p.currency}',

@@ -151,7 +151,9 @@ class TestList:
         for _ in range(n):
             _pay(StudentProfileFactory(), "10.00", Payment.Status.SUCCESS)
         api_client.force_authenticate(AdminFactory())
-        with django_assert_num_queries(2):  # count + page (payer, topup, student, user joined)
+        # count + page (payer, topup, student, user joined) + the children of a payment
+        # for several children (D3, one prefetch whatever the page size).
+        with django_assert_num_queries(3):
             resp = api_client.get(LIST, {"q": "a", "ordering": "-student", "page_size": 50})
         assert resp.status_code == 200
 

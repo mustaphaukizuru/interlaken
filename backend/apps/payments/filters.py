@@ -48,20 +48,49 @@ class AdminPaymentFilterSet(django_filters.FilterSet):
     status = ChoiceParamFilter(field_name="status", choices=Payment.Status.choices)
     gateway = ChoiceParamFilter(field_name="gateway", choices=Payment.Gateway.choices)
     type = ChoiceParamFilter(field_name="payment_type", choices=Payment.Type.choices)
-    student = IdParamFilter(field_name="related_topup__student_id")
+    student = IdParamFilter(field_name="related_topup__student_id", method="filter_student")
 
     class Meta:
         model = Payment
         fields: list[str] = []
 
+    def filter_student(self, qs, name, value):
+        """The child's own payments, and any card payment for several children
+        that includes the child (D3; a subquery, never a row-multiplying join)."""
+        text = str(value or "").strip()
+        if not text.isdigit():  # as IdParamFilter: non-digits are ignored
+            return qs
+        value = int(text)
+        from django.db.models import Q
+
+        from apps.cafeteria.models import TopUpRequest
+
+        return qs.filter(
+            Q(related_topup__student_id=value)
+            | Q(
+                pk__in=TopUpRequest.objects.filter(
+                    student_id=value, group_payment__isnull=False
+                ).values("group_payment_id")
+            )
+        )
+
+
+def _group(p):
+    # One card payment for several children (D3): every child, prefetched.
+    return list(p.group_topups.all()) if p.related_topup_id is None else []
+
 
 def _student(p):
     topup = p.related_topup
+    if topup is None and p.related_topup_id is None:
+        return ", ".join(t.student.user.full_name for t in _group(p))
     return topup.student.user.full_name if topup and topup.student_id else ""
 
 
 def _matricula(p):
     topup = p.related_topup
+    if topup is None and p.related_topup_id is None:
+        return ", ".join(t.student.student_id or "" for t in _group(p))
     return topup.student.student_id if topup and topup.student_id else ""
 
 

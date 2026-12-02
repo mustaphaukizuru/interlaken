@@ -147,11 +147,13 @@ def ineligible_reason(payment, topup) -> str:
     if payment.needs_bank_verification():
         if mode != "instant":
             return "needs_verification"
+        # The whole card charge is what an unverified approval puts at risk,
+        # also when it pays for several children.
         if _cents(payment.amount) > unverified_max():
             return "over_unverified_max"
     if topup.loyverse_push_state in _final_states():
         return "already_written"
-    if _cents(payment.amount) <= 0:
+    if _cents(services.topup_amount(payment, topup)) <= 0:
         return "no_amount"
     return ""
 
@@ -215,8 +217,12 @@ def _save_push(topup, state, note, now, *, attempted=True):
     topup.save(update_fields=fields)
 
 
-def push_topup(payment, *, actor=None, at_payment: bool = False) -> dict:
+def push_topup(payment, *, topup=None, actor=None, at_payment: bool = False) -> dict:
     """Write one paid card top-up into Loyverse and credit the wallet.
+
+    ``topup``: which child of a payment for several children (D3); a
+    single-child payment needs none (its ``related_topup``). Each child is
+    written and credited on its own, with its own part.
 
     Returns ``{'state', 'reason', 'balance'}`` where ``state`` is ``pushed``
     (credited; ``balance`` is the new wallet figure), ``waiting`` (retried by
@@ -241,7 +247,10 @@ def push_topup(payment, *, actor=None, at_payment: bool = False) -> dict:
         .filter(pk=getattr(payment, "pk", None))
         .first()
     )
-    topup = payment.related_topup if payment is not None else None
+    if topup is None:
+        topup = payment.related_topup if payment is not None else None
+    elif payment is not None and topup not in services.payment_topups(payment):
+        return _result("skipped", reason="not_a_topup")
     reason = ineligible_reason(payment, topup)
     if reason:
         return _result("skipped", reason=reason)
@@ -271,7 +280,9 @@ def push_topup(payment, *, actor=None, at_payment: bool = False) -> dict:
             outcome = _result("failed", reason="not_linked")
         else:
             cb = CafeteriaBalance.objects.select_for_update().filter(student=student).first()
-            written = write_points_locked(student, cb, _cents(payment.amount), started=started)
+            written = write_points_locked(
+                student, cb, _cents(services.topup_amount(payment, topup)), started=started
+            )
             if written["status"] == "wait":
                 outcome = _record_wait(topup, payment, written["note"], now, after_commit)
             elif written["status"] == "failed":
@@ -385,7 +396,7 @@ def _credit_after_write(topup, payment, cb, written, now, actor, after_commit, r
 
     S = TopUpRequest.PushState
     student = topup.student
-    amount = _cents(payment.amount)
+    amount = _cents(services.topup_amount(payment, topup))
     before, target, read_at = written["before"], written["target"], written["read_at"]
 
     tx = services._credit_topup_locked(
@@ -551,7 +562,9 @@ def push_due_topups(*, limit: int = 200, budget_seconds: int = 90) -> dict:
             break
         payment = services._paid_payment(topup)
         try:
-            outcome = push_topup(payment) if payment is not None else _result("skipped")
+            outcome = (
+                push_topup(payment, topup=topup) if payment is not None else _result("skipped")
+            )
         except Exception:  # noqa: BLE001 (one bad row never stops the pass)
             logger.exception("Loyverse push of top-up #%s crashed", topup.pk)
             outcome = _result("failed")
@@ -570,10 +583,17 @@ def push_after_payment(payment_id) -> None:
     payment = Payment.objects.filter(pk=payment_id).first()
     if payment is None:
         return
-    try:
-        push_topup(payment, at_payment=True)
-    except Exception:  # noqa: BLE001
-        logger.exception("Loyverse push after payment #%s crashed; the cron retries.", payment_id)
+    # Several children: each child's top-up on its own, oldest first. One
+    # child that cannot be written now (busy card, Loyverse down) never stops
+    # the others; it waits for the cron or the staff («Por aplicar»).
+    for topup in services.payment_topups(payment):
+        try:
+            push_topup(payment, topup=topup, at_payment=True)
+        except Exception:  # noqa: BLE001
+            logger.exception(
+                "Loyverse push after payment #%s (top-up #%s) crashed; the cron retries.",
+                payment_id, topup.pk,
+            )
 
 
 # ── Notices ──────────────────────────────────────────────────────────────────
@@ -593,7 +613,9 @@ def notify_paid_and_loaded(topup, balance) -> int:
         payment = services._paid_payment(topup)
         student = topup.student
         name = student.user.full_name
-        amount = format_amount(payment.amount if payment is not None else topup.amount)
+        amount = format_amount(
+            services.topup_amount(payment, topup) if payment is not None else topup.amount
+        )
         title = "Recarga de cafetería lista"
         folio = f" Folio: {payment.pk}." if payment is not None else ""
         message = (
@@ -640,7 +662,9 @@ def notify_staff(kind, topup, payment) -> int:
 
     try:
         name = topup.student.user.full_name
-        amount = format_amount(payment.amount if payment is not None else topup.amount)
+        amount = format_amount(
+            services.topup_amount(payment, topup) if payment is not None else topup.amount
+        )
         # A front-desk top-up («Caja») waits in Depósitos as an office top-up,
         # not in the card queue «Por aplicar».
         desk = bool(getattr(topup, "desk_method", ""))

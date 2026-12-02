@@ -17,6 +17,9 @@ FAMILY_EXPORT_FORMATS = ("csv", "xlsx")
 
 def _student(p):
     topup = p.related_topup
+    if topup is None and p.related_topup_id is None:
+        # One card payment for several children (D3).
+        return ", ".join(t.student.user.full_name for t in p.group_topups.all())
     return topup.student.user.full_name if topup and topup.student_id else ""
 
 

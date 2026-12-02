@@ -183,11 +183,33 @@ def online_payments_status(user) -> dict:
     }
 
 
+CONTROL_NUMBER_MAX = 30
+
+
+def _control_tag(payment) -> str:
+    """The matrícula part of the control number: the child's matrícula
+    (uppercase letters and digits only), or ``MULTI`` for a payment that pays
+    for several children (owner points 2026-12-01, D3)."""
+    topup = getattr(payment, "related_topup", None)
+    if topup is None:
+        return "MULTI"
+    raw = str(getattr(topup.student, "student_id", "") or "").upper()
+    return "".join(c for c in raw if c in string.ascii_uppercase + string.digits)[:12] or "SINMAT"
+
+
 def new_control_number(payment) -> str:
-    """Single-use Payworks ``controlNumber``: ``IK`` + payment id + 10 random
-    uppercase alphanumerics (≤ 30 chars, none of Banorte's forbidden characters)."""
+    """Single-use Payworks ``controlNumber``, as Banorte advised (matrícula
+    first, never reused): ``IK{payment}-{MATRICULA or MULTI}-{random}``. At most
+    30 characters, only letters, digits and hyphens (none of Banorte's forbidden
+    characters); unique in the database (``BanorteCheckout.control_number``)."""
     alphabet = string.ascii_uppercase + string.digits
-    return f'IK{payment.pk}{"".join(secrets.choice(alphabet) for _ in range(10))}'[:30]
+    head = f"IK{payment.pk}-"
+    tag = _control_tag(payment)
+    random_len = 6
+    room = CONTROL_NUMBER_MAX - len(head) - 1 - random_len
+    tag = tag[: max(room, 0)]
+    tail = "".join(secrets.choice(alphabet) for _ in range(random_len))
+    return (f"{head}{tag}-{tail}" if tag else f"{head}{tail}")[:CONTROL_NUMBER_MAX]
 
 
 class BanorteGateway(BaseGateway):
@@ -267,6 +289,9 @@ class BanorteGateway(BaseGateway):
         matricula = ""
         if topup is not None:
             matricula = getattr(topup.student, "student_id", "") or ""
+        elif payment.pk is not None and payment.group_topups.exists():
+            # One card payment for several children (D3).
+            matricula = "VARIOS"
         return {
             "merchantId": config.merchant_id,
             "name": config.user,

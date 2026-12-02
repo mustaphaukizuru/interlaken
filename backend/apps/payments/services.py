@@ -88,6 +88,9 @@ def reuse_or_clear_cafeteria_checkout(
         .select_related('related_topup')
         .order_by('-created_at')
     )
+    # An open payment for several children that includes this student (D3) is
+    # never reused for one child: a new attempt supersedes it.
+    supersede_group_checkouts([student])
     if not open_payments:
         return None
 
@@ -119,12 +122,30 @@ def reuse_or_clear_cafeteria_checkout(
     return reusable
 
 
-def _cascade_fail_linked_topup(payment: Payment) -> None:
-    """Mark a linked cafeteria TopUpRequest failed when its Payment soft-fails."""
-    if payment.related_topup_id is None:
-        return
-    from apps.cafeteria.services import fail_online_topup
+def supersede_group_checkouts(students) -> int:
+    """Soft-fail every open payment for several children (``group_topups``)
+    that includes one of ``students``: Banorte checkouts are single-use, so a
+    new attempt for any of those children replaces it. Returns how many."""
+    pks = list(
+        _open_pending_qs()
+        .filter(payment_type=Payment.Type.CAFETERIA, related_topup__isnull=True,
+                group_topups__student__in=list(students))
+        .values_list('pk', flat=True).distinct())
+    count = 0
+    for pk in pks:
+        if fail_checkout_if_still_open(
+                pk, reason='checkout superseded — new single-use attempt', stage='supersede'):
+            count += 1
+    return count
 
+
+def _cascade_fail_linked_topup(payment: Payment) -> None:
+    """Mark the linked cafeteria top-up(s) failed when their Payment soft-fails
+    (one child's ``related_topup``, or every child of a several-children payment)."""
+    from apps.cafeteria.services import fail_online_topup, payment_topups
+
+    if not payment_topups(payment):
+        return
     fail_online_topup(payment)
 
 
@@ -176,7 +197,13 @@ def payments_visible_to(user):
     # own profile and its Family's siblings (accounts.family.family_students).
     student_ids = list(family_students(user).values_list('pk', flat=True))
 
-    q = Q(user=user) | Q(related_topup__student_id__in=student_ids)
+    # A payment for several children (D3) belongs to the family of each child
+    # it pays for (subquery: no join that multiplies rows).
+    from apps.cafeteria.models import TopUpRequest
+
+    group_ids = (TopUpRequest.objects.filter(student_id__in=student_ids, group_payment__isnull=False)
+                 .values('group_payment_id'))
+    q = Q(user=user) | Q(related_topup__student_id__in=student_ids) | Q(pk__in=group_ids)
 
     # related_topup is a forward FK, so the join never multiplies rows;
     # DISTINCT kept so the money-path query result shape stays provably stable.
