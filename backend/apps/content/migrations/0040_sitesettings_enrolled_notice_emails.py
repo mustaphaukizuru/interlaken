@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("content", "0038_facturacion_atendido"),
+        ("content", "0039_ficha_after_visit"),
     ]
 
     operations = [
