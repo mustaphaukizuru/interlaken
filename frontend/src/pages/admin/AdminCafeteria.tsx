@@ -780,7 +780,7 @@ const REVIEW_OPTIONS = [
 
 const REVIEW_NOTES: Record<string, string> = {
   verificar: 'Recargas con tarjeta aprobadas que falta confirmar en MultiCobros. Las que dicen «Completado» ya están en el saldo y en Loyverse: no las cargue en el POS. Confírmelas una por una con «Verificar en MultiCobros» o todas a la vez con «Subir reporte de MultiCobros».',
-  multicobros: 'Intentos de pago con tarjeta sin respuesta clara del banco (expirados, reemplazados o sin respuesta). Búsquelos en MultiCobros con «Conciliar con MultiCobros» para saber si hubo cargo.',
+  multicobros: 'Intentos de pago con tarjeta sin respuesta clara del banco (expirados, reemplazados o sin respuesta). «Subir reporte de MultiCobros» con al menos los últimos 7 días los resuelve solo: acredita los aprobados y cierra como no cobrados los que no aparecen. Los demás, con «Conciliar con MultiCobros».',
 };
 
 function DepositsTab() {
