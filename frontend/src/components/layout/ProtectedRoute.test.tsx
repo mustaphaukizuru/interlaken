@@ -60,7 +60,7 @@ describe('ProtectedRoute', () => {
   });
 
   it('renders children when the role is allowed', () => {
-    useAuthStore.setState({ user: adminUser, isAuthenticated: true });
+    useAuthStore.setState({ user: adminUser, accessToken: 't', isAuthenticated: true });
     renderAt('/admin', ['admin']);
     expect(screen.getByText('ADMIN CONTENT')).toBeInTheDocument();
   });
@@ -68,6 +68,7 @@ describe('ProtectedRoute', () => {
   it('redirects to the role home when the role is not allowed', () => {
     useAuthStore.setState({
       user: { ...adminUser, role: 'parent' },
+      accessToken: 't',
       isAuthenticated: true,
     });
     renderAt('/admin', ['admin']);
@@ -77,7 +78,7 @@ describe('ProtectedRoute', () => {
   });
 
   it('renders children when no roles are required and the user is authenticated', () => {
-    useAuthStore.setState({ user: adminUser, isAuthenticated: true });
+    useAuthStore.setState({ user: adminUser, accessToken: 't', isAuthenticated: true });
     renderAt('/admin');
     expect(screen.getByText('ADMIN CONTENT')).toBeInTheDocument();
   });
@@ -86,6 +87,7 @@ describe('ProtectedRoute', () => {
   it('lets staff into /staff', () => {
     useAuthStore.setState({
       user: { ...adminUser, role: 'staff' },
+      accessToken: 't',
       isAuthenticated: true,
     });
     renderAt('/staff');
@@ -93,7 +95,7 @@ describe('ProtectedRoute', () => {
   });
 
   it('lets admin into /staff', () => {
-    useAuthStore.setState({ user: adminUser, isAuthenticated: true });
+    useAuthStore.setState({ user: adminUser, accessToken: 't', isAuthenticated: true });
     renderAt('/staff');
     expect(screen.getByText('STAFF DASHBOARD')).toBeInTheDocument();
   });
@@ -101,6 +103,7 @@ describe('ProtectedRoute', () => {
   it('redirects a parent away from /staff to their portal', () => {
     useAuthStore.setState({
       user: { ...adminUser, role: 'parent' },
+      accessToken: 't',
       isAuthenticated: true,
     });
     renderAt('/staff');
@@ -116,7 +119,7 @@ describe('ProtectedRoute', () => {
 
   // A temporary password from the school (2026-11-24): «Cree su contraseña» first.
   it('shows «Cree su contraseña» instead of the page while a temporary password is in use', () => {
-    useAuthStore.setState({ user: { ...adminUser, password_change_required: true }, isAuthenticated: true });
+    useAuthStore.setState({ user: { ...adminUser, password_change_required: true }, accessToken: 't', isAuthenticated: true });
     render(
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter initialEntries={['/admin']}>

@@ -83,3 +83,32 @@ def csrf_ok(request) -> bool:
     cookie = request.COOKIES.get(settings.AUTH_CSRF_COOKIE)
     header = request.headers.get('X-CSRF-Token')
     return bool(cookie) and bool(header) and secrets.compare_digest(cookie, header)
+
+
+def refresh_session_key(group, request) -> str:
+    """Rate-limit identity for the cookie refresh: the signed-in account, else the IP.
+
+    The whole school reaches the site from one public IP, so a per-IP limit on
+    the silent refresh (every page load and every 15 minutes) was shared by
+    every staff member, pupil and parent on the school network (live check
+    2026-12-02, A5). The refresh cookie's ``user_id`` is read only after its
+    signature and expiry check out, so a forged cookie cannot spend someone
+    else's allowance: anything that does not verify falls back to the IP.
+    No database query: the blacklist is still checked by the view itself.
+    """
+    # The same IP reading (and IPv6 /64 masking) as every key='ip' limit.
+    from django_ratelimit.core import _get_ip
+    from rest_framework_simplejwt.exceptions import TokenBackendError
+    from rest_framework_simplejwt.settings import api_settings
+    from rest_framework_simplejwt.state import token_backend
+
+    raw = request.COOKIES.get(settings.AUTH_REFRESH_COOKIE)
+    if raw:
+        try:
+            claims = token_backend.decode(raw, verify=True)
+        except TokenBackendError:
+            claims = None
+        user_id = (claims or {}).get(api_settings.USER_ID_CLAIM)
+        if user_id is not None and (claims or {}).get(api_settings.TOKEN_TYPE_CLAIM) == 'refresh':
+            return f'user:{user_id}'
+    return f'ip:{_get_ip(request)}'
