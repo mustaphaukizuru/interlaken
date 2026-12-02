@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { MoreHorizontal, SearchX } from 'lucide-react';
 import { SortableTh, type SortState } from '@/components/ui/SortableTh';
@@ -14,6 +14,7 @@ import { useTablePrefs } from '@/hooks/useTablePrefs';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useReturnHighlight } from '@/hooks/useReturnHighlight';
 import type { DataTableSelection, RowKey } from '@/hooks/useRowSelection';
+import { TableToolbarSlot, type TableToolbarSlotValue } from './tableToolbarSlot';
 
 export type { DataTableSelection, RowKey } from '@/hooks/useRowSelection';
 
@@ -41,8 +42,9 @@ export interface Column<Row> {
   minWidth?: number;
   /** Cut a text cell to this many px with an ellipsis; the full text shows as a tooltip. */
   truncate?: number;
-  /** `low`: left out of the stacked phone rows (below md); the table shows it.
-   *  Default: shown everywhere. */
+  /** `low`: left out of the phone cards (below md), and the first to go when
+   *  the table does not fit its box at wider sizes (A6); «Columnas» lists it
+   *  as «sin espacio» and brings it back on request. Default: always shown. */
   priority?: 'high' | 'low';
 }
 
@@ -148,11 +150,30 @@ export function DataTable<Row>({
   const defaultHidden = useMemo(() => cols.filter((c) => c.defaultHidden).map((c) => c.id), [cols]);
   const prefs = useTablePrefs(tableId, { defaultHidden });
   const isMd = useMediaQuery('(min-width: 768px)');
-  // Low-priority columns stay out of the stacked phone rows (below md).
-  const visible = useMemo(
-    () => cols.filter((c) => (!c.hideable || !prefs.isHidden(c.id)) && (isMd || c.priority !== 'low')),
-    [cols, prefs, isMd],
+  // ── fit to the box (A6, live check 2026-12-02) ──
+  // Low-priority columns stay out of the phone cards, and leave the table
+  // first when it is wider than its box (1,359 px of Alumnos in a 904 px
+  // column at 1280). `squeezed` remembers the width they needed, so they come
+  // back as soon as there is room again. «Columnas» can bring one back anyway
+  // (`forced`, for this visit only); the table then scrolls, with a cue.
+  const [squeezed, setSqueezed] = useState(false);
+  const neededRef = useRef(0);
+  const [forced, setForced] = useState<ReadonlySet<string>>(() => new Set());
+  const force = useCallback((id: string, shown: boolean) => setForced((prev) => {
+    const next = new Set(prev);
+    if (shown) next.add(id); else next.delete(id);
+    return next;
+  }), []);
+  const autoHidden = useMemo(
+    () => new Set(cols.filter((c) => c.priority === 'low' && (!isMd || squeezed) && !forced.has(c.id)).map((c) => c.id)),
+    [cols, isMd, squeezed, forced],
   );
+  const visible = useMemo(
+    () => cols.filter((c) => (!c.hideable || !prefs.isHidden(c.id)) && !autoHidden.has(c.id)),
+    [cols, prefs, autoHidden],
+  );
+  // A low column that is on screen and could still make room.
+  const canSqueeze = cols.some((c) => c.priority === 'low' && !forced.has(c.id) && !(c.hideable && prefs.isHidden(c.id)));
   const isLg = useMediaQuery('(min-width: 1024px)');
   const canResize = resizable && isMd;
 
@@ -215,6 +236,16 @@ export function DataTable<Row>({
     else next.add(key);
     selection.onChange(next);
   };
+  // Phones (B12): no checkbox row on every card; «Seleccionar varios» (in the
+  // table options) turns selection on, and stays on while anything is picked.
+  const [selectMode, setSelectMode] = useState(false);
+  const selecting = !isMd && !!selection && (selectMode || selection.allMatching || selection.selected.size > 0);
+  const toggleSelectMode = useCallback(() => {
+    setSelectMode((on) => {
+      if (on && selection?.selected.size) selection.onChange(new Set());
+      return !on;
+    });
+  }, [selection]);
   const matching = selection?.allMatchingCount ?? count;
   const showSelectAllMatching =
     !!selection?.onSelectAllMatching && allOnPage && !selection.allMatching && matching > selection.selected.size;
@@ -241,10 +272,14 @@ export function DataTable<Row>({
 
   // ── row click ──
   const rowClick = (row: Row) => (e: MouseEvent<HTMLTableRowElement>) => {
-    if (!onRowClick) return;
     // Interactive children keep their own behaviour (links, buttons, inputs, labels).
     if ((e.target as HTMLElement).closest('a,button,input,select,textarea,label,[role="menu"]')) return;
-    onRowClick(row);
+    // Choosing cards on a phone: a tap on the card picks it.
+    if (selecting) {
+      toggleRow(rowKey(row));
+      return;
+    }
+    onRowClick?.(row);
   };
   const rowKeyDown = (row: Row) => (e: KeyboardEvent<HTMLTableRowElement>) => {
     if (!onRowClick || e.target !== e.currentTarget) return;
@@ -257,7 +292,84 @@ export function DataTable<Row>({
 
   const labelOf = (row: Row) => rowLabel?.(row) ?? `fila ${String(rowKey(row))}`;
   const pinLeft = selection ? 44 : 0;
-  const hasToolbar = Boolean(toolbar) || columnControls;
+
+  // ── fit + scroll cues ──
+  // Measured after every render that can change the widths; the cue lives in
+  // data attributes on the frame (no re-render while scrolling).
+  const frameRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const hasBody = !isError && !!rows && rows.length > 0;
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    const wrap = wrapRef.current;
+    const table = tableRef.current;
+    if (!frame || !wrap || !table) return;
+    const edges = () => {
+      const max = wrap.scrollWidth - wrap.clientWidth;
+      frame.toggleAttribute('data-more-left', isMd && wrap.scrollLeft > 1);
+      frame.toggleAttribute('data-more-right', isMd && wrap.scrollLeft < max - 1);
+    };
+    const measure = () => {
+      const avail = wrap.clientWidth;
+      const width = table.offsetWidth;
+      if (isMd && avail > 0) {
+        if (!squeezed && canSqueeze && width > avail + 1) {
+          neededRef.current = width;
+          setSqueezed(true);
+          return;
+        }
+        if (squeezed && avail >= neededRef.current) {
+          setSqueezed(false);
+          return;
+        }
+      }
+      // A table that fits stops being a scroll box (B2): the page scrolls it
+      // and the sticky header holds on to the page, not to a 68vh box.
+      wrap.toggleAttribute('data-fits', width <= avail + 1 && getComputedStyle(wrap).maxHeight === 'none');
+      edges();
+    };
+    measure();
+    wrap.addEventListener('scroll', edges, { passive: true });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(wrap);
+    ro?.observe(table);
+    return () => {
+      wrap.removeEventListener('scroll', edges);
+      ro?.disconnect();
+    };
+  }, [isMd, squeezed, canSqueeze, visible, rows, hasBody]);
+
+  // ── table options (columns, density, «Seleccionar varios») ──
+  // On phones a FilterBar takes them into its first row (tableToolbarSlot).
+  const [claims, setClaims] = useState(0);
+  const claim = useCallback(() => {
+    setClaims((n) => n + 1);
+    return () => setClaims((n) => n - 1);
+  }, []);
+  const colOptions = useMemo(
+    () => cols.map((c) => ({ id: c.id, label: c.label ?? c.header, hideable: c.hideable || c.priority === 'low' })),
+    [cols],
+  );
+  const hasSelection = !!selection;
+  const phoneOptions = useMemo(() => (!isMd && (columnControls || hasSelection) ? (
+    <ColumnControls
+      compact
+      prefs={prefs}
+      columns={colOptions}
+      columnsList={columnControls}
+      autoHidden={autoHidden}
+      forced={forced}
+      onForce={force}
+      selectMode={hasSelection ? { on: selecting, toggle: toggleSelectMode } : undefined}
+    />
+  ) : null), [isMd, columnControls, hasSelection, prefs, colOptions, autoHidden, forced, force, selecting, toggleSelectMode]);
+  const slot = useMemo<TableToolbarSlotValue>(() => ({ node: phoneOptions, claim }), [phoneOptions, claim]);
+  const ownOptions = isMd
+    ? columnControls && (
+      <ColumnControls className="ml-auto" prefs={prefs} columns={colOptions} autoHidden={autoHidden} forced={forced} onForce={force} />
+    )
+    : claims === 0 && phoneOptions && <div className="ml-auto">{phoneOptions}</div>;
+  const hasToolbar = Boolean(toolbar) || Boolean(ownOptions);
 
   let body: ReactNode;
   if (isError) body = <ErrorState onRetry={onRetry} />;
@@ -278,9 +390,12 @@ export function DataTable<Row>({
   } else {
     const sortable = sort && onSort;
     body = (
+      <div ref={frameRef} className="admin-table-frame" data-pin-actions={pinActions && rowActions ? '' : undefined}>
       <div
+        ref={wrapRef}
         className={`admin-table-wrap ${wrapClassName}`.trim()}
         data-layout={isMd ? 'table' : 'cards'}
+        data-selecting={selecting || undefined}
         aria-busy={isLoading || undefined}
       >
         <table
@@ -303,14 +418,17 @@ export function DataTable<Row>({
             <tr>
               {selection && (
                 <th scope="col" className="admin-table__select" style={{ width: 44 }}>
-                  <input
-                    ref={headRef}
-                    type="checkbox"
-                    className="h-4 w-4 rounded-sm border-line text-purple focus:ring-purple/40"
-                    aria-label={allOnPage ? 'Quitar la selección de esta página' : 'Seleccionar todas las filas de esta página'}
-                    checked={allOnPage}
-                    onChange={togglePage}
-                  />
+                  {/* The label is the tap target: 32 px around a 16 px box (B5). */}
+                  <label className="inline-flex h-8 w-8 cursor-pointer items-center justify-center align-middle">
+                    <input
+                      ref={headRef}
+                      type="checkbox"
+                      className="h-4 w-4 rounded-sm border-line text-purple focus:ring-purple/40"
+                      aria-label={allOnPage ? 'Quitar la selección de esta página' : 'Seleccionar todas las filas de esta página'}
+                      checked={allOnPage}
+                      onChange={togglePage}
+                    />
+                  </label>
                 </th>
               )}
               {visible.map((c, i) => {
@@ -373,19 +491,21 @@ export function DataTable<Row>({
                   data-last-opened={flash?.['data-last-opened']}
                   aria-selected={selection ? isSelected : undefined}
                   onClickCapture={noteRowOpen(key)}
-                  onClick={onRowClick ? rowClick(row) : undefined}
+                  onClick={onRowClick || selecting ? rowClick(row) : undefined}
                   onKeyDown={onRowClick ? rowKeyDown(row) : undefined}
                   tabIndex={onRowClick ? 0 : undefined}
                 >
                   {selection && (
                     <td className="admin-table__select" data-label="Seleccionar">
-                      <input
-                        type="checkbox"
-                        className="h-4 w-4 rounded-sm border-line text-purple focus:ring-purple/40"
-                        aria-label={`Seleccionar ${labelOf(row)}`}
-                        checked={isSelected}
-                        onChange={() => toggleRow(key)}
-                      />
+                      <label className="inline-flex h-8 w-8 cursor-pointer items-center justify-center align-middle">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 rounded-sm border-line text-purple focus:ring-purple/40"
+                          aria-label={`Seleccionar ${labelOf(row)}`}
+                          checked={isSelected}
+                          onChange={() => toggleRow(key)}
+                        />
+                      </label>
                     </td>
                   )}
                   {visible.map((c, i) => {
@@ -397,6 +517,8 @@ export function DataTable<Row>({
                         className={[
                           c.align === 'right' ? 'num' : '',
                           pinFirstColumn && i === 0 ? 'admin-table__pin' : '',
+                          // The card's title on phones (B12).
+                          i === 0 ? 'admin-table__lead' : '',
                           blank ? 'admin-table__blank' : '',
                           c.className ?? '',
                         ].filter(Boolean).join(' ') || undefined}
@@ -436,21 +558,32 @@ export function DataTable<Row>({
           </tbody>
         </table>
       </div>
+      </div>
     );
   }
 
   return (
     <>
       {hasToolbar && (
-        <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1 basis-full md:basis-0">{toolbar}</div>
-          {columnControls && (
-            <ColumnControls
-              className="ml-auto"
-              prefs={prefs}
-              columns={cols.map((c) => ({ id: c.id, label: c.label ?? c.header, hideable: c.hideable }))}
-            />
-          )}
+        <TableToolbarSlot.Provider value={slot}>
+          <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+            {toolbar && <div className="min-w-0 flex-1 basis-full md:basis-0">{toolbar}</div>}
+            {ownOptions}
+          </div>
+        </TableToolbarSlot.Provider>
+      )}
+      {selecting && (
+        <div className="mb-2 flex items-center justify-between gap-3 rounded-sm bg-brand-50 px-3 text-sm text-brand-700" role="status">
+          <span>
+            {selection?.allMatching
+              ? `${matching.toLocaleString('es-MX')} seleccionadas`
+              : selection?.selected.size
+                ? `${selection.selected.size} seleccionadas: toque una tarjeta para quitarla o agregarla`
+                : 'Toque las tarjetas que quiera seleccionar'}
+          </span>
+          <button type="button" onClick={toggleSelectMode} className="min-h-[44px] shrink-0 font-semibold underline underline-offset-2 hover:text-ink">
+            Terminar
+          </button>
         </div>
       )}
       {bulkBar}

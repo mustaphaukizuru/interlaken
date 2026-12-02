@@ -141,7 +141,7 @@ function PortalShell({ role }: Props) {
           slide the whole console up, leaving an empty band underneath. */}
       {/* Print: the frame grows with its content (one page otherwise) and the
           chrome hides itself (print:hidden on the header, bars and drawer). */}
-      <div className="frame-clip relative flex h-[100dvh] flex-col bg-cream print:block print:h-auto print:overflow-visible print:bg-white">
+      <div className="app-shell frame-clip relative flex h-[100dvh] flex-col bg-cream print:block print:h-auto print:overflow-visible print:bg-white">
         <OfflineBanner />
         <div className="flex min-h-0 flex-1 print:block">
         <a href="#contenido" className="skip-link">Saltar al contenido</a>

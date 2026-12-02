@@ -29,7 +29,7 @@ describe('FilterBar', () => {
     expect(screen.getByRole('button', { name: 'Quitar filtro: Búsqueda: “ana”' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Quitar filtro: Estado: Completado' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Quitar filtro: Pasarela: Banorte' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Quitar filtro: Fechas: 2026-09-01 a 2026-09-24' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Quitar filtro: Fechas: 01/09/2026 a 24/09/2026' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Quitar filtro: Alumno: 12' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Pasarela' })).toHaveValue('banorte');
     expect(screen.getByRole('tab', { name: 'Completado' })).toHaveAttribute('aria-selected', 'true');
