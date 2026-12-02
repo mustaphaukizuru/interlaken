@@ -40,8 +40,8 @@ function LoginView({ c, p, s, a }: { c: Copy; p: LoginProps; s: ViewState; a: Vi
   const problems = asLink(p.problemsLink);
   const signup = asLink(p.signupLink);
   const t = useTokens();
-  // «none» hides it; content saved before the field existed shows the padlock.
-  const art = p.illustration === 'none' ? undefined : isIllustration(p.illustration) ? p.illustration : 'acceso';
+  // No illustration unless the school picks one (12-02: the padlock with key was removed).
+  const art = isIllustration(p.illustration) ? p.illustration : undefined;
   return (
     <div className="flex min-h-screen flex-col">
       <div className="accent-bar" />
@@ -387,7 +387,7 @@ export const sections = [
         f.text('titleAccent', 'Título (segunda línea, en degradado)'),
         f.textarea('text', 'Texto'),
         f.image('image', 'Foto de fondo'),
-        f.illustration('illustration', 'Ilustración', { hint: 'Sobre el título del panel. Sin elegir, el candado con llave.' }),
+        f.illustration('illustration', 'Ilustración', { hint: 'Sobre el título del panel. Sin elegir, no se muestra ninguna.' }),
         f.items('stats', 'Cifras', [f.text('value', 'Cifra'), f.text('label', 'Texto')]),
       ]),
       ...grouped('Tarjeta de acceso', [
@@ -423,7 +423,7 @@ export const sections = [
     defaults: {
       label: 'Portal Escolar', title: 'Formando Líderes', titleAccent: 'con Excelencia',
       text: 'Acceda al portal de Colegio Interlaken para consultar cafetería y pagos en línea.',
-      image: '/assets/facade.webp', illustration: 'acceso',
+      image: '/assets/facade.webp', illustration: 'none',
       stats: [{ value: '{{anios}}', label: 'Años' }, { value: '1,200+', label: 'Alumnos' }, { value: '95%', label: 'Aprovechamiento' }],
       heading: 'Iniciar Sesión', subheading: 'Acceso para familias y personal del colegio',
       googleButton: 'Continuar con Google', googleBusy: 'Completando acceso con Google…', divider: 'O CON CORREO',

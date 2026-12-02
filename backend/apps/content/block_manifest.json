@@ -479,7 +479,7 @@
         "titleAccent": "con Excelencia",
         "text": "Acceda al portal de Colegio Interlaken para consultar cafetería y pagos en línea.",
         "image": "/assets/facade.webp",
-        "illustration": "acceso",
+        "illustration": "none",
         "stats": [
           {
             "value": "{{anios}}",
