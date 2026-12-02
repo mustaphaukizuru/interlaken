@@ -162,6 +162,8 @@ class TestNewBooking:
                     "parent_name": "Marta Ruiz",
                     "parent_email": "marta@escuela.test",
                     "parent_phone": "5511112222",
+                    "child_name": "Pedro",
+                    "child_grade": "3° Primaria",
                     "num_attendees": 3,
                 },
                 format="json",

@@ -99,7 +99,7 @@ def find_standing_booking(*, email='', phone='', visit_type=''):
 
 
 def create_booking(*, slot_id, parent_name, parent_email='', parent_phone='',
-                   child_name='', child_grade='', num_attendees=1,
+                   child_name='', child_grade='', child_dob=None, num_attendees=1,
                    source=Booking.Source.WEB, notes='', notify_email=True, pre_registration=None,
                    allow_duplicate=False):
     """Create a confirmed booking for ``slot_id`` under a row lock.
@@ -141,6 +141,7 @@ def create_booking(*, slot_id, parent_name, parent_email='', parent_phone='',
             parent_phone=parent_phone,
             child_name=child_name,
             child_grade=child_grade,
+            child_dob=child_dob,
             num_attendees=num_attendees,
             status=Booking.Status.CONFIRMED,
             source=source,

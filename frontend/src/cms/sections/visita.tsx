@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { AlertTriangle, CalendarCheck, CalendarDays, Clock, MapPin, CheckCircle, MessageCircle, Phone } from 'lucide-react';
@@ -31,6 +31,9 @@ import { Illustration, wash } from '@/components/ui/Illustration';
 import { FunnelHero } from '@/components/admissions/FunnelHero';
 import { isIllustration, type IllustrationName } from '@/lib/illustrations';
 import { phoneProblem } from '@/lib/validators';
+import { GRADES } from '@/lib/grades';
+import { eligibilityGap, requiredAge } from '@/lib/eligibility';
+import { announcedCycleStart } from '@/lib/siteMeta';
 import { apiErrorCode, apiFieldErrors } from '@/lib/apiErrors';
 import type { AvailabilitySlot } from '@/types';
 import { imageSrc, imageSrcSet, useCmsImage, useMediaAlt, useTokens, type CmsLink } from '../runtime';
@@ -64,10 +67,11 @@ function VisitHeroView(p: HeroProps) {
 }
 
 /* ── Cómo funciona ──────────────────────────────────────────────────────── */
-// Cómo funciona: fecha → confirmación → examen de valoración (the ficha comes after admission)
+// Cómo funciona: fecha → confirmación → la ficha de inscripción, which comes right after
+// the visit in the school's six steps (owner points 2026-12-01); the exam comes later.
 interface VisitStep { text?: string; illustration?: string }
-/** Each step's illustration when none is chosen, by its place: calendar, confirmation e-mail, exam. */
-const VISIT_STEP_ART: IllustrationName[] = ['agenda', 'mensaje', 'examen'];
+/** Each step's illustration when none is chosen, by its place: calendar, confirmation e-mail, the ficha. */
+const VISIT_STEP_ART: IllustrationName[] = ['agenda', 'mensaje', 'inscripcion'];
 const VISIT_STEP_TINT = ['var(--green)', 'var(--purple)', 'var(--pink)'];
 
 /** Three small illustrated cards: short, so the calendar stays near the top. */
@@ -114,13 +118,37 @@ const VISIT_PHOTOS: VisitPhoto[] = [
 // An empty e-mail or phone asks for it (errEmailEmpty, errPhoneEmpty); only a
 // typed one can be wrong. Phones follow the site's rule (lib/validators): digits
 // plus +, spaces, dashes and parentheses, 10 to 15 digits; the server checks it too.
+// The child's name and grade are required, and Maternal / Preescolar also ask
+// the birth date (owner points A1/A2, 2026-12-01); the server checks the same.
+// The minimum-age note under the date is information only: it never blocks.
+const needsBirthDate = (grade: string) => requiredAge(grade) !== null;
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 const schema = z.object({
   parent_name:  z.string().min(3, 'errName'),
   parent_email: z.string().trim().min(1, 'errEmailEmpty').pipe(z.email('errEmail')),
   parent_phone: z.string().trim().min(1, 'errPhoneEmpty').refine((v) => !phoneProblem(v), 'errPhone'),
-  child_name:   z.string().optional(),
-  child_grade:  z.string().optional(),
+  child_name:   z.string().trim().min(1, 'errChildName'),
+  child_grade:  z.string().refine((v) => GRADES.includes(v), 'errGrade'),
+  child_dob:    z.string().optional(),
+}).superRefine((v, ctx) => {
+  if (!needsBirthDate(v.child_grade)) return;
+  if (!v.child_dob) ctx.addIssue({ code: 'custom', path: ['child_dob'], message: 'errDob' });
+  else if (v.child_dob > todayIso()) ctx.addIssue({ code: 'custom', path: ['child_dob'], message: 'errDobFuture' });
 });
+
+/** The 13 grades under their level, as the native list a phone reads best. */
+const GRADE_GROUPS: [string, string[]][] = [
+  ['Preescolar', GRADES.filter((g) => g === 'Maternal' || g.endsWith('Preescolar'))],
+  ['Primaria', GRADES.filter((g) => g.endsWith('Primaria'))],
+  ['Secundaria', GRADES.filter((g) => g.endsWith('Secundaria'))],
+];
+
+/** «{grado}», «{edad}», «{anio}», «{tiene}» in the editable age notes. */
+const fillAge = (text: string, v: Record<string, string | number>) =>
+  text.replace(/\{(grado|edad|anio|tiene)\}/g, (_, k: string) => String(v[k] ?? ''));
 
 type FormData = z.infer<typeof schema>;
 
@@ -145,7 +173,7 @@ function VisitBookingView(p: BookingProps) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<AvailabilitySlot | null>(null);
   const [confirmed, setConfirmed] = useState<AvailabilitySlot | null>(null);
-  const { whatsapp_number, phone_display, phone_e164 } = useSiteSettings();
+  const { whatsapp_number, phone_display, phone_e164, admissions_next_from_month } = useSiteSettings();
   // `?lead=` is the signed visit link the office sends from the Expediente:
   // the booking attaches itself to that case. It stays in the address (a
   // reload keeps it) and is never shown; a bad or old one is ignored by the API.
@@ -195,8 +223,22 @@ function VisitBookingView(p: BookingProps) {
     register,
     handleSubmit,
     reset,
+    control,
+    setError,
     formState: { errors, isSubmitting },
-  } = useForm<FormData>({ resolver: zodResolver(schema) });
+  } = useForm<FormData>({ resolver: zodResolver(schema), defaultValues: { child_grade: '', child_dob: '' } });
+  const grade = useWatch({ control, name: 'child_grade' }) ?? '';
+  const dob = useWatch({ control, name: 'child_dob' }) ?? '';
+  const askDob = needsBirthDate(grade);
+  // The cycle families apply for (the {{ciclo}} of the page): its first year's 31 December counts.
+  const cycleYear = announcedCycleStart(new Date(), admissions_next_from_month ?? 1);
+  const minAge = requiredAge(grade);
+  const gap = askDob && dob ? eligibilityGap(dob, grade, cycleYear) : null;
+  const ageNote = !askDob || minAge === null
+    ? ''
+    : gap
+      ? fillAge(c('ageNoteYoung'), gap)
+      : fillAge(c('ageNote'), { grado: grade, edad: minAge, anio: cycleYear });
 
   // The outcome shows on the page: the confirmation replaces the form, a
   // failure sits above the button (react-hook-form focuses the first invalid field).
@@ -218,8 +260,9 @@ function VisitBookingView(p: BookingProps) {
         parent_name: values.parent_name,
         parent_email: values.parent_email,
         parent_phone: values.parent_phone,
-        child_name: values.child_name,
+        child_name: values.child_name.trim(),
         child_grade: values.child_grade,
+        ...(needsBirthDate(values.child_grade) && values.child_dob ? { child_dob: values.child_dob } : {}),
         num_attendees: 1,
         ...(leadToken ? { lead_token: leadToken } : {}),
       });
@@ -238,8 +281,13 @@ function VisitBookingView(p: BookingProps) {
         setAlreadyBooked(fields.detail);
         return;
       }
+      // A refused child field shows under that field, like the page's own checks.
+      (['child_name', 'child_grade', 'child_dob'] as const).forEach((k) => {
+        if (fields[k]) setError(k, { message: fields[k] });
+      });
       setBookingError(
         fields.detail ?? fields.parent_phone ?? fields.parent_email ?? fields.parent_name ??
+          fields.child_name ?? fields.child_grade ?? fields.child_dob ??
           (c('bookingError') || 'No fue posible completar la reserva. Intente de nuevo.'),
       );
     }
@@ -393,8 +441,46 @@ function VisitBookingView(p: BookingProps) {
                   <Input id="visit-name" label={c('nameLabel')} autoComplete="name" aria-required="true" error={err(errors.parent_name)} className={inputClass} {...register('parent_name')} />
                   <Input id="visit-email" label={c('emailLabel')} type="email" inputMode="email" autoComplete="email" aria-required="true" error={err(errors.parent_email)} className={inputClass} {...register('parent_email')} />
                   <Input id="visit-phone" label={c('phoneLabel')} type="tel" inputMode="tel" autoComplete="tel" aria-required="true" error={err(errors.parent_phone)} className={inputClass} {...register('parent_phone')} />
-                  <Input id="visit-child" label={c('childLabel')} autoComplete="off" className={inputClass} {...register('child_name')} />
-                  <Input id="visit-grade" label={c('gradeLabel')} autoComplete="off" className={inputClass} {...register('child_grade')} />
+                  <Input id="visit-child" label={c('childLabel')} autoComplete="off" aria-required="true" error={err(errors.child_name)} className={inputClass} {...register('child_name')} />
+                  <div className="w-full">
+                    <label htmlFor="visit-grade" className="label">{c('gradeLabel')}</label>
+                    <select
+                      id="visit-grade"
+                      aria-required="true"
+                      aria-invalid={errors.child_grade ? true : undefined}
+                      aria-describedby={errors.child_grade ? 'visit-grade-error' : undefined}
+                      className={`input-field ${inputClass} ${errors.child_grade ? 'border-coral-400 focus:border-coral-400 focus:ring-coral-400/20' : ''}`}
+                      {...register('child_grade')}
+                    >
+                      <option value="">{c('gradePlaceholder') || 'Elija el grado'}</option>
+                      {GRADE_GROUPS.map(([level, list]) => (
+                        <optgroup key={level} label={level}>
+                          {list.map((g) => <option key={g} value={g}>{g}</option>)}
+                        </optgroup>
+                      ))}
+                    </select>
+                    {errors.child_grade && <p id="visit-grade-error" className="mt-1.5 text-sm font-medium text-danger">{err(errors.child_grade)}</p>}
+                  </div>
+                  {askDob && (
+                    <div>
+                      <Input
+                        id="visit-dob"
+                        type="date"
+                        label={c('dobLabel')}
+                        autoComplete="off"
+                        aria-required="true"
+                        max={todayIso()}
+                        error={err(errors.child_dob)}
+                        className={inputClass}
+                        {...register('child_dob')}
+                      />
+                      {ageNote && (
+                        <p role="note" className={`mt-2 rounded-sm px-3 py-2 text-sm ${gap ? 'bg-warning-bg text-ink' : 'bg-brand-50 text-brand-700'}`}>
+                          {ageNote}
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   <PrivacyNote />
                   {alreadyBooked ? (
@@ -518,7 +604,7 @@ export const sections = [
       items: [
         { text: 'Elija fecha y horario disponibles aquí mismo', illustration: 'agenda' },
         { text: 'Reciba la confirmación de su visita por correo', illustration: 'mensaje' },
-        { text: 'Después de la visita agendamos el examen de valoración de su hijo/a', illustration: 'examen' },
+        { text: 'Después de la visita le enviamos su ficha de inscripción personal', illustration: 'inscripcion' },
       ],
       link: { label: 'Conozca el proceso de admisión →', href: '/admisiones' },
     },
@@ -542,11 +628,17 @@ export const sections = [
         f.illustration('hintIllustration', 'Ilustración del aviso', { hint: ART_HINT }),
         f.text('nameLabel', 'Nombre: etiqueta'), f.text('emailLabel', 'Correo: etiqueta'), f.text('phoneLabel', 'Teléfono: etiqueta'),
         f.text('childLabel', 'Alumno: etiqueta'), f.text('gradeLabel', 'Grado: etiqueta'),
+        f.text('gradePlaceholder', 'Grado: texto antes de elegir'),
+        f.text('dobLabel', 'Fecha de nacimiento: etiqueta', { hint: 'Solo aparece para Maternal y Preescolar.' }),
+        f.textarea('ageNote', 'Aviso de edad mínima', { hint: 'Información, nunca bloquea. Puede usar {grado}, {edad} y {anio}.' }),
+        f.textarea('ageNoteYoung', 'Aviso si aún no tiene la edad', { hint: 'Información, nunca bloquea. Puede usar {grado}, {edad}, {anio} y {tiene}.' }),
         f.text('submitLabel', 'Texto del botón de envío'),
       ]),
       ...grouped('Mensajes', [
         f.text('errName', 'Falta el nombre'), f.text('errEmailEmpty', 'Falta el correo'), f.text('errEmail', 'Correo no válido'),
         f.text('errPhoneEmpty', 'Falta el teléfono'), f.text('errPhone', 'Teléfono no válido'),
+        f.text('errChildName', 'Falta el nombre del alumno'), f.text('errGrade', 'Falta el grado'),
+        f.text('errDob', 'Falta la fecha de nacimiento'), f.text('errDobFuture', 'Fecha de nacimiento futura'),
         f.text('bookingError', 'Si la reserva no se pudo completar'),
       ]),
       ...grouped('Confirmación', [
@@ -578,9 +670,14 @@ export const sections = [
       contactLabel: 'Contactar al colegio',
       weekdays: 'Lun, Mar, Mié, Jue, Vie, Sáb, Dom',
       nameLabel: 'Nombre completo', emailLabel: 'Correo electrónico', phoneLabel: 'Teléfono / WhatsApp',
-      childLabel: 'Nombre del alumno (opcional)', gradeLabel: 'Grado de interés (opcional)',
+      childLabel: 'Nombre del alumno', gradeLabel: 'Grado de interés', gradePlaceholder: 'Elija el grado',
+      dobLabel: 'Fecha de nacimiento del alumno',
+      ageNote: 'Para {grado}, el alumno debe tener al menos {edad} años cumplidos al 31 de diciembre de {anio}.',
+      ageNoteYoung: 'Para {grado}, el alumno debe tener al menos {edad} años cumplidos al 31 de diciembre de {anio} (tendrá {tiene}). Puede agendar su visita: en ella le orientamos sobre el grado.',
       errName: 'Nombre requerido', errEmailEmpty: 'Escriba su correo.', errEmail: 'Revise el correo: debe ser como nombre@ejemplo.com.',
       errPhoneEmpty: 'Escriba su teléfono.', errPhone: 'Revise el teléfono: solo números, de 10 a 15 dígitos (puede usar espacios, guiones, paréntesis y +).',
+      errChildName: 'Escriba el nombre del alumno.', errGrade: 'Elija el grado de interés.',
+      errDob: 'Escriba la fecha de nacimiento del alumno.', errDobFuture: 'La fecha de nacimiento no puede ser futura.',
       bookingError: 'No fue posible completar la reserva. Intente de nuevo.',
       hintIllustration: 'visita', whatsappIllustration: 'informes',
       photosTitle: '',

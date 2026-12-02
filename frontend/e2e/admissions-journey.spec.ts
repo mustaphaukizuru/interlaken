@@ -107,7 +107,7 @@ test('the office takes a prospect from the first call to «Inscrito»', async ({
 
     // ── 2 · Visita: the family booked by phone; link it, mark it ───────────
     const booking = await request.post('/api/v1/bookings/', {
-      data: { slot: slot.id, parent_name: 'Marta Prueba Gil', parent_email: email, parent_phone: phone, child_name: 'Valeria', num_attendees: 1 },
+      data: { slot: slot.id, parent_name: 'Marta Prueba Gil', parent_email: email, parent_phone: phone, child_name: 'Valeria', child_grade: '1° Primaria', num_attendees: 1 },
     });
     expect(booking.status(), await booking.text()).toBe(201);
     const visita = await openCard(page, 'visita', '2.');

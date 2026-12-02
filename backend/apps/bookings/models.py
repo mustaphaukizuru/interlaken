@@ -114,6 +114,9 @@ class Booking(models.Model):
     parent_phone  = models.CharField(max_length=20, verbose_name='Teléfono / WhatsApp')
     child_name    = models.CharField(max_length=200, blank=True, verbose_name='Nombre del alumno')
     child_grade   = models.CharField(max_length=50, blank=True, verbose_name='Grado de interés')
+    # Asked only for Maternal and Preescolar (owner points A2, 2026-12-01);
+    # «Pasar a Admisiones» copies it into the Expediente.
+    child_dob     = models.DateField(null=True, blank=True, verbose_name='Fecha de nacimiento del alumno')
     num_attendees = models.PositiveIntegerField(default=1, verbose_name='Número de asistentes')
 
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.CONFIRMED)

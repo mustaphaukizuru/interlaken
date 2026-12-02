@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ClipboardList, Clock, FileUp, FolderOpenDot, GraduationCap, KanbanSquare, UserPlus } from 'lucide-react';
+import { BadgePercent, ClipboardList, Clock, FileUp, FolderOpenDot, GraduationCap, KanbanSquare, UserPlus } from 'lucide-react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Card } from '@/components/ui/Card';
@@ -18,6 +18,7 @@ import { RegistrationReviewModal } from '@/components/admin/RegistrationReviewMo
 import { FichaRowMenu, FichasZipMenu } from '@/components/admin/FichaDownloads';
 import { StageChip } from '@/components/admin/admissions/StageChip';
 import { NewProspectDialog } from '@/components/admin/admissions/NewProspectDialog';
+import { BecasExportDialog } from '@/components/admin/admissions/BecasExportDialog';
 import { fichaExportExtras } from '@/hooks/queries/fichaExports';
 import { useUrlFilters, useUrlPage } from '@/hooks/useUrlFilters';
 import { useRowSelection } from '@/hooks/useRowSelection';
@@ -52,6 +53,7 @@ export default function AdminAdmissions() {
   const { get, set } = useUrlFilters();
   const view: View = get('vista') === 'inscripciones' ? 'inscripciones' : 'pre';
   const [reviewId, setReviewId] = useState<number | null>(null);
+  const [becasOpen, setBecasOpen] = useState(false);
 
   // ?inscripcion=<id> deep link (pipeline card → review modal); consumed once.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -111,11 +113,17 @@ export default function AdminAdmissions() {
         title="Admisiones"
         subtitle="Cada prospecto, de la primera llamada a la inscripción, y las fichas que envían las familias."
         actions={(
-          <Link to="/admin/admisiones/pipeline" className="btn-secondary inline-flex min-h-[44px] items-center gap-2">
-            <KanbanSquare size={16} aria-hidden="true" /> Pipeline
-          </Link>
+          <>
+            <button type="button" onClick={() => setBecasOpen(true)} className="btn-outline inline-flex min-h-[44px] items-center gap-2">
+              <BadgePercent size={16} aria-hidden="true" /> Exportar becas y descuentos
+            </button>
+            <Link to="/admin/admisiones/pipeline" className="btn-secondary inline-flex min-h-[44px] items-center gap-2">
+              <KanbanSquare size={16} aria-hidden="true" /> Pipeline
+            </Link>
+          </>
         )}
       />
+      <BecasExportDialog open={becasOpen} onClose={() => setBecasOpen(false)} />
 
       <div role="tablist" aria-label="Sección de admisiones" className="flex flex-wrap gap-2">
         {tab('pre', 'Expedientes', FolderOpenDot)}

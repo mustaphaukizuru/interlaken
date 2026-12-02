@@ -128,20 +128,106 @@ def choice_label(key: str, value: str) -> str:
     return value or ""
 
 
+# What families type for a grade (owner points A3, 2026-12-01). Real booking
+# texts: «4 PRIM», «1 sec», «KINDER2», «4to de primaria», «2 SECUNDARIA».
+_ORDINALS = {
+    "primero": 1,
+    "primer": 1,
+    "primera": 1,
+    "uno": 1,
+    "segundo": 2,
+    "segunda": 2,
+    "dos": 2,
+    "tercero": 3,
+    "tercer": 3,
+    "tercera": 3,
+    "tres": 3,
+    "cuarto": 4,
+    "cuarta": 4,
+    "cuatro": 4,
+    "quinto": 5,
+    "quinta": 5,
+    "cinco": 5,
+    "sexto": 6,
+    "sexta": 6,
+    "seis": 6,
+}
+_LEVEL_WORDS = {
+    "maternal": "maternal",
+    "mat": "maternal",
+    "pre": "preescolar",
+    "prees": "preescolar",
+    "preesc": "preescolar",
+    "presc": "preescolar",
+    "kinder": "preescolar",
+    "kinde": "preescolar",
+    "kin": "preescolar",
+    "k": "preescolar",
+    "pri": "primaria",
+    "prim": "primaria",
+    "prima": "primaria",
+    "primary": "primaria",
+    "sec": "secundaria",
+    "secu": "secundaria",
+}
+_LEVEL_PREFIXES = (
+    ("matern", "maternal"),
+    ("prees", "preescolar"),
+    ("presc", "preescolar"),
+    ("kinder", "preescolar"),
+    ("primari", "primaria"),
+    ("secund", "secundaria"),
+)
+
+
+def _grade_level_word(token: str) -> str | None:
+    if token in _ORDINALS:  # «primero», «segundo»: a number, never «primaria»/«secundaria»
+        return None
+    if token in _LEVEL_WORDS:
+        return _LEVEL_WORDS[token]
+    for prefix, level in _LEVEL_PREFIXES:
+        if token.startswith(prefix):
+            return level
+    return None
+
+
 def normalize_grade(text: str) -> str | None:
-    """'Primaria 1°', '1° primaria', '1 Primaria' → '1° Primaria'; 'maternal' → 'Maternal'."""
-    folded = fold_text(text)
+    """The canonical grade («4° Primaria», «Maternal») of what a family typed, or None.
+
+    Understands the canonical spellings («Primaria 1°», «1° primaria»), the
+    abbreviations families use («4 PRIM», «1 sec», «KINDER2», «k3», «pre 1»),
+    ordinal words («cuarto de primaria», «4to de primaria», «primer grado de
+    secundaria») and «2 de kinder». A level with no number («Preescolar»), two
+    different levels, or a number outside the level («4 sec») gives None, so
+    the office picks the grade itself. «Prepa» is never Preescolar.
+    """
+    folded = fold_text(text).replace("°", " ").replace("º", " ")
     if not folded:
         return None
-    if "maternal" in folded:
+    # «kinder2» → «kinder 2», «4to» → «4 to», «k3» → «k 3».
+    folded = re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", " ", folded)
+    tokens = [t for t in re.split(r"[^a-z0-9]+", folded) if t]
+    levels: list[tuple[int, str]] = []
+    numbers: list[tuple[int, int]] = []
+    for i, token in enumerate(tokens):
+        level = _grade_level_word(token)
+        if level:
+            levels.append((i, level))
+        elif token.isdigit() and len(token) == 1 and token != "0":
+            numbers.append((i, int(token)))
+        elif token in _ORDINALS:
+            numbers.append((i, _ORDINALS[token]))
+    found = {level for _i, level in levels}
+    if found == {"maternal"}:
         return "Maternal"
-    number = re.search(r"([1-6])", folded)
-    for level in ("preescolar", "primaria", "secundaria"):
-        if level in folded and number:
-            candidate = f"{number.group(1)}° {level.capitalize()}"
-            if candidate in GRADE_LEVEL:
-                return candidate
-    return None
+    if len(found) != 1 or not numbers:
+        return None
+    level = found.pop()
+    # The number written next to the level («1° Primaria, cumple 7» → 1).
+    at = levels[0][0]
+    number = min(numbers, key=lambda n: (abs(n[0] - at), n[0]))[1]
+    candidate = f"{number}° {level.capitalize()}"
+    return candidate if candidate in GRADE_LEVEL else None
 
 
 def level_for_grade(grade: str) -> str:

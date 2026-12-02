@@ -133,6 +133,7 @@ BOOKING_EXPORT = ExportSpec(
         Col("parent_phone", "Teléfono", width=14),
         Col("child_name", "Alumno", width=22),
         Col("child_grade", "Grado de interés", width=16),
+        Col("child_dob", "Nacimiento", width=12, fmt="date"),
         Col("num_attendees", "Asistentes", width=10, fmt="int"),
         Col("estado", "Estado", getter=lambda b: b.get_status_display(), width=12),
         Col("origen", "Origen", getter=lambda b: b.get_source_display(), width=14),

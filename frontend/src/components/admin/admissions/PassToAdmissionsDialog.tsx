@@ -253,6 +253,11 @@ function PassForm({ bookingId, parentName, bookingStatus, data, onClose, onCance
             hint={wrote && !data.prefill.grade_applying ? `Al agendar escribió «${wrote}».` : undefined}
             {...field('grade_applying')} />
         </div>
+        {data.prefill.child_dob ? (
+          <p className="text-sm text-muted">
+            Fecha de nacimiento (de la visita): <span className="font-semibold text-ink">{fmtDay(data.prefill.child_dob)}</span>. Se guarda en el expediente.
+          </p>
+        ) : null}
         <ChoiceGroup
           legend="Ciclo"
           name="pa-cycle"

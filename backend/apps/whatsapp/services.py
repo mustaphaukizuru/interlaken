@@ -19,6 +19,8 @@ sent (WhatsApp bookings confirm over WhatsApp). See BOOKING_CALENDAR_SPEC §5.
 import hashlib
 import hmac
 import logging
+import re
+from datetime import timedelta
 
 import requests
 from django.conf import settings
@@ -202,8 +204,99 @@ def handle_message(message, contact):
             return _book_slot(sender, profile_name, reply_id[len(SLOT_REPLY_PREFIX):])
         # Unknown interactive reply → fall through to listing slots again.
 
+    if msg_type == 'text':
+        text = str((message.get('text') or {}).get('body') or '').strip()
+        if text and record_child_reply(sender, text):
+            return 'child-info'
+
     # Any text (or unrecognised interactive tap) → offer the next open slots.
     return _offer_slots(sender)
+
+
+# ── The child's name and grade (owner points A1, 2026-12-01) ─────────────────
+# The web form requires them; in the chat the bot asks right after booking and
+# reads the family's answer. It never blocks: a reply that names no grade is
+# treated like any other message (the slot list), and an answer the office
+# can't read as a grade is kept as typed («Pasar a Admisiones» reads it again).
+CHILD_QUESTION = (
+    'Para preparar su visita, responda a este mensaje con el nombre del alumno '
+    'y el grado que le interesa. Por ejemplo: Ana López, 2° de Primaria.'
+)
+CHILD_THANKS = 'Gracias, lo anotamos para su visita.'
+CHILD_REPLY_DAYS = 7  # an answer counts for the family's newest booking of the last week
+
+# Where the grade starts in «Ana López 2 primaria» / «Ana López de segundo de kinder».
+_GRADE_START = re.compile(
+    r'\d|\b(?:primer[oa]?|segund[oa]|tercer[oa]?|cuart[oa]|quint[oa]|sext[oa]|maternal|mat|'
+    r'k[ií]nder|kinder|k|pre|prees|preesc|preescolar|pri|prim|prima|primaria|sec|secu|secundaria)\b',
+    re.IGNORECASE,
+)
+_NAME_TAIL = re.compile(r'(?:\s+(?:de|del|en|para|a|al|va|cursa|grado|y))+\s*$', re.IGNORECASE)
+
+
+def parse_child_reply(text: str) -> tuple[str, str] | None:
+    """``(child name, canonical grade)`` from a family's answer, or None when it
+    names no grade the admissions normaliser recognises."""
+    from apps.admissions.ficha_schema import normalize_grade
+
+    text = ' '.join(text.split())
+    parts = [p.strip(' .:-') for p in re.split(r'[,;\n]+', text) if p.strip(' .:-')]
+    if len(parts) > 1:
+        for i, part in enumerate(parts):
+            grade = normalize_grade(part)
+            if grade:
+                name = next((p for j, p in enumerate(parts) if j != i), '')
+                return name, grade
+    grade = normalize_grade(text)
+    if not grade:
+        return None
+    m = _GRADE_START.search(text)
+    name = text[: m.start()] if m else ''
+    name = _NAME_TAIL.sub('', name).strip(' ,.:-')
+    return name, grade
+
+
+def _booking_awaiting_child(sender):
+    """The family's newest WhatsApp booking (last week, still to come) with no child data yet."""
+    from apps.admissions.process import phone_key
+
+    key = phone_key(sender)
+    if not key:
+        return None
+    since = timezone.now() - timedelta(days=CHILD_REPLY_DAYS)
+    candidates = (
+        Booking.objects.select_related('slot')
+        .filter(
+            source=Booking.Source.WHATSAPP,
+            status__in=(Booking.Status.CONFIRMED, Booking.Status.PENDING),
+            child_name='', child_grade='',
+            created_at__gte=since, slot__date__gte=timezone.localdate(),
+        )
+        .order_by('-created_at')
+    )
+    return next((b for b in candidates if phone_key(b.parent_phone) == key), None)
+
+
+def record_child_reply(sender, text) -> bool:
+    """Store the child's name and grade from a reply; False when the text isn't one."""
+    parsed = parse_child_reply(text)
+    if parsed is None:
+        return False
+    booking = _booking_awaiting_child(sender)
+    if booking is None:
+        return False
+    name, grade = parsed
+    booking.child_name = name[:200]
+    booking.child_grade = grade
+    answer = f'Respuesta por WhatsApp: {text[:300]}'
+    booking.notes = f'{booking.notes}\n{answer}'.strip() if booking.notes else answer
+    booking.save(update_fields=['child_name', 'child_grade', 'notes', 'updated_at'])
+    from apps.core.audit import record
+
+    record('update', booking, {'child_name': ['', booking.child_name], 'child_grade': ['', grade]},
+           actor_label='system:whatsapp', context='bookings: alumno y grado por WhatsApp')
+    send_text(sender, CHILD_THANKS)
+    return True
 
 
 def _interactive_reply_id(message):
@@ -262,4 +355,6 @@ def _book_slot(sender, profile_name, slot_id_raw):
         'Si necesita cancelar o reprogramar, respóndanos por este medio. '
         '¡Le esperamos! — Colegio Interlaken',
     )
+    if not (booking.child_name or booking.child_grade):
+        send_text(sender, CHILD_QUESTION)
     return 'booked'

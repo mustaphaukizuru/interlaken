@@ -53,6 +53,12 @@ function renderPage(route = '/agendar-visita') {
   );
 }
 
+/** The child's name and grade are required (owner points A1, 2026-12-01). */
+async function fillChild(user: ReturnType<typeof userEvent.setup>, grade = '2° Primaria') {
+  await user.type(screen.getByLabelText('Nombre del alumno'), 'Lucía Prueba');
+  await user.selectOptions(screen.getByLabelText('Grado de interés'), grade);
+}
+
 describe('BookVisitPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -94,6 +100,7 @@ describe('BookVisitPage', () => {
     await user.click(await screen.findByRole('button', { name: /09:00/i }));
 
     await user.type(await screen.findByLabelText(/Nombre completo/i), 'Roberto Pérez');
+    await fillChild(user);
     await user.type(screen.getByLabelText(/Correo electrónico/i), 'roberto@test.mx');
     await user.type(screen.getByLabelText(/Teléfono/i), '5551234567');
     await user.click(screen.getByRole('button', { name: /Confirmar visita/i }));
@@ -105,11 +112,86 @@ describe('BookVisitPage', () => {
           parent_name: 'Roberto Pérez',
           parent_email: 'roberto@test.mx',
           parent_phone: '5551234567',
+          child_name: 'Lucía Prueba',
+          child_grade: '2° Primaria',
           num_attendees: 1,
         }),
       );
     });
+    // Primaria: no birth date asked, none sent.
+    expect(mockedCreate.mock.calls[0][0]).not.toHaveProperty('child_dob');
     expect(await screen.findByText('¡Visita confirmada!')).toBeInTheDocument();
+  });
+
+  it('the third step says the ficha comes right after the visit (the six steps, 2026-12-01)', async () => {
+    mockedAvail.mockResolvedValue({ data: { results: [] } } as never);
+    renderPage();
+    expect(await screen.findByText('Después de la visita le enviamos su ficha de inscripción personal')).toBeInTheDocument();
+    expect(screen.queryByText(/examen de valoración/)).toBeNull();
+  });
+
+  it('the child name and grade are required, and the grade is a list (owner points A1)', async () => {
+    const user = userEvent.setup();
+    mockedAvail.mockResolvedValue({ data: { results: [SLOT] } } as never);
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /15 de junio/i }));
+    await user.click(await screen.findByRole('button', { name: /09:00/i }));
+    await user.type(await screen.findByLabelText(/Nombre completo/i), 'Marta Ejemplo');
+    await user.type(screen.getByLabelText(/Correo electrónico/i), 'marta@ejemplo.test');
+    await user.type(screen.getByLabelText(/Teléfono/i), '5512345678');
+    expect(screen.queryByText(/\(opcional\)/)).toBeNull();
+    const grade = screen.getByLabelText('Grado de interés');
+    expect(grade.tagName).toBe('SELECT');
+    expect(screen.getByRole('option', { name: '4° Primaria' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Confirmar visita/i }));
+    expect(await screen.findByText('Escriba el nombre del alumno.')).toBeInTheDocument();
+    expect(screen.getByText('Elija el grado de interés.')).toBeInTheDocument();
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  it('Preescolar asks the birth date, shows the minimum age as information and sends it (owner points A2)', async () => {
+    const user = userEvent.setup();
+    mockedAvail.mockResolvedValue({ data: { results: [SLOT] } } as never);
+    mockedCreate.mockResolvedValue({ data: { id: 1 } } as never);
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /15 de junio/i }));
+    await user.click(await screen.findByRole('button', { name: /09:00/i }));
+    await user.type(await screen.findByLabelText(/Nombre completo/i), 'Marta Ejemplo');
+    await user.type(screen.getByLabelText(/Correo electrónico/i), 'marta@ejemplo.test');
+    await user.type(screen.getByLabelText(/Teléfono/i), '5512345678');
+    expect(screen.queryByLabelText('Fecha de nacimiento del alumno')).toBeNull();
+    await fillChild(user, '2° Preescolar');
+    const dob = screen.getByLabelText('Fecha de nacimiento del alumno');
+    expect(screen.getByRole('note')).toHaveTextContent(/Para 2° Preescolar, el alumno debe tener al menos 4 años cumplidos al 31 de diciembre de \d{4}\./);
+
+    await user.click(screen.getByRole('button', { name: /Confirmar visita/i }));
+    expect(await screen.findByText('Escriba la fecha de nacimiento del alumno.')).toBeInTheDocument();
+    expect(mockedCreate).not.toHaveBeenCalled();
+
+    // Too young for 2° Preescolar: the note says so, and the booking still goes through.
+    const thisYear = new Date().getFullYear();
+    await user.type(dob, `${thisYear - 1}-03-05`);
+    expect(screen.getByRole('note')).toHaveTextContent(/\(tendrá \d\)\. Puede agendar su visita/);
+    await user.click(screen.getByRole('button', { name: /Confirmar visita/i }));
+    await waitFor(() => expect(mockedCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ child_grade: '2° Preescolar', child_dob: `${thisYear - 1}-03-05` }),
+    ));
+  });
+
+  it('a child field the server refuses shows under that field', async () => {
+    const user = userEvent.setup();
+    mockedAvail.mockResolvedValue({ data: { results: [SLOT] } } as never);
+    mockedCreate.mockRejectedValue({ response: { status: 400, data: { child_grade: ['Elija un grado de la lista.'] } } });
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /15 de junio/i }));
+    await user.click(await screen.findByRole('button', { name: /09:00/i }));
+    await user.type(await screen.findByLabelText(/Nombre completo/i), 'Marta Ejemplo');
+    await fillChild(user);
+    await user.type(screen.getByLabelText(/Correo electrónico/i), 'marta@ejemplo.test');
+    await user.type(screen.getByLabelText(/Teléfono/i), '5512345678');
+    await user.click(screen.getByRole('button', { name: /Confirmar visita/i }));
+    expect(await screen.findAllByText('Elija un grado de la lista.')).not.toHaveLength(0);
+    expect(screen.getByLabelText('Grado de interés')).toHaveAttribute('aria-invalid', 'true');
   });
 
   it('dates read «Lunes 15 de junio» (first letter only), and the slot list refreshes after booking (QA 2026-11-24)', async () => {
@@ -126,6 +208,7 @@ describe('BookVisitPage', () => {
     expect(summary).not.toHaveClass('capitalize');
 
     await user.type(await screen.findByLabelText(/Nombre completo/i), 'Roberto Pérez');
+    await fillChild(user);
     await user.type(screen.getByLabelText(/Correo electrónico/i), 'roberto@test.mx');
     await user.type(screen.getByLabelText(/Teléfono/i), '5551234567');
     // The slot just taken is gone on the next read.
@@ -150,6 +233,7 @@ describe('BookVisitPage', () => {
     await user.click(await screen.findByRole('button', { name: /15 de junio/i }));
     await user.click(await screen.findByRole('button', { name: /09:00/i }));
     await user.type(await screen.findByLabelText(/Nombre completo/i), 'Marta Ejemplo');
+    await fillChild(user);
     await user.type(screen.getByLabelText(/Correo electrónico/i), 'marta@ejemplo.test');
     await user.type(screen.getByLabelText(/Teléfono/i), '5512345678');
     expect(container.innerHTML).not.toContain('1tTEST');
@@ -167,6 +251,7 @@ describe('BookVisitPage', () => {
     await user.click(await screen.findByRole('button', { name: /15 de junio/i }));
     await user.click(await screen.findByRole('button', { name: /09:00/i }));
     await user.type(await screen.findByLabelText(/Nombre completo/i), 'Marta Ejemplo');
+    await fillChild(user);
     await user.click(screen.getByRole('button', { name: /Confirmar visita/i }));
     expect(await screen.findByText('Escriba su correo.')).toBeInTheDocument();
     expect(screen.getByText('Escriba su teléfono.')).toBeInTheDocument();
@@ -194,6 +279,7 @@ describe('BookVisitPage', () => {
     await user.click(await screen.findByRole('button', { name: /15 de junio/i }));
     await user.click(await screen.findByRole('button', { name: /09:00/i }));
     await user.type(await screen.findByLabelText(/Nombre completo/i), 'Marta Ejemplo');
+    await fillChild(user);
     await user.type(screen.getByLabelText(/Correo electrónico/i), 'marta@ejemplo.test');
     await user.type(screen.getByLabelText(/Teléfono/i), '5512345678');
     await user.click(screen.getByRole('button', { name: /Confirmar visita/i }));
@@ -211,6 +297,7 @@ describe('BookVisitPage', () => {
     await user.click(await screen.findByRole('button', { name: /15 de junio/i }));
     await user.click(await screen.findByRole('button', { name: /09:00/i }));
     await user.type(await screen.findByLabelText(/Nombre completo/i), 'Marta Ejemplo');
+    await fillChild(user);
     await user.type(screen.getByLabelText(/Correo electrónico/i), 'marta@ejemplo.test');
     await user.type(screen.getByLabelText(/Teléfono/i), '5512345678');
     await user.click(screen.getByRole('button', { name: /Confirmar visita/i }));
@@ -232,6 +319,7 @@ describe('BookVisitPage', () => {
     await user.click(await screen.findByRole('button', { name: /15 de junio/i }));
     await user.click(await screen.findByRole('button', { name: /09:00/i }));
     await user.type(await screen.findByLabelText(/Nombre completo/i), 'Marta Ejemplo');
+    await fillChild(user);
     await user.type(screen.getByLabelText(/Correo electrónico/i), 'marta@ejemplo.test');
     await user.type(screen.getByLabelText(/Teléfono/i), '5512345678');
     await user.click(screen.getByRole('button', { name: /Confirmar visita/i }));

@@ -17,7 +17,12 @@ export const KIND_OPTIONS: { value: DiscountKind; label: string }[] = [
   { value: 'beca_colegiatura', label: 'Beca en colegiatura' },
   { value: 'descuento_colegiatura', label: 'Descuento en colegiatura' },
   { value: 'inscripcion', label: 'Descuento en inscripción' },
+  { value: 'beca_gastos_admin', label: 'Beca en gastos administrativos' },
 ];
+
+/** Paid once with the inscripción: no duration or months (backend AdmissionDiscount.ONE_TIME_KINDS). */
+const ONE_TIME_KINDS: readonly DiscountKind[] = ['inscripcion', 'beca_gastos_admin'];
+const isTuition = (kind: DiscountKind) => !ONE_TIME_KINDS.includes(kind);
 
 export const DURATION_OPTIONS: { value: Exclude<DiscountDuration, ''>; label: string }[] = [
   { value: 'ciclo', label: '1 ciclo (agosto a junio)' },
@@ -63,7 +68,7 @@ function fromDiscount(d: CaseDiscount): FormState {
 }
 
 function toInput(f: FormState): DiscountInput {
-  const tuition = f.kind !== 'inscripcion';
+  const tuition = isTuition(f.kind);
   const custom = tuition && f.duration === 'personalizado';
   const withStart = tuition && f.duration !== 'ciclo';
   return {
@@ -84,7 +89,7 @@ function validate(f: FormState): FieldErrorMap {
   const n = Number(f.value);
   if (!f.value.trim() || !Number.isFinite(n) || n <= 0) e[f.mode] = f.mode === 'percent' ? 'Escriba el porcentaje.' : 'Escriba el monto.';
   else if (f.mode === 'percent' && n > 100) e.percent = 'El porcentaje va de 0.01 a 100.';
-  if (f.kind !== 'inscripcion' && f.duration === 'personalizado') {
+  if (isTuition(f.kind) && f.duration === 'personalizado') {
     if (!f.start || !f.end) e.start_month = 'Indique el primer y el último mes.';
     else if (f.end < f.start) e.end_month = 'El último mes debe ser después del primero.';
   }
@@ -170,7 +175,7 @@ export function DiscountForm({ detail, discount, onDone, onCancel, onDirty }: {
   const save = useCaseSideWrite(detail.id, (input: DiscountInput) =>
     discount ? casesApi.updateDiscount(detail.id, discount.id, input) : casesApi.addDiscount(detail.id, input));
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => { setForm((f) => ({ ...f, [k]: v })); setErrors({}); };
-  const tuition = form.kind !== 'inscripcion';
+  const tuition = isTuition(form.kind);
   const custom = tuition && form.duration === 'personalizado';
 
   const submit = () => {

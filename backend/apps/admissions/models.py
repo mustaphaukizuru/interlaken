@@ -447,12 +447,17 @@ class RegistrationDocument(models.Model):
 # the «Marcar como inscrito» gate. Deleting one voids it (``voided_at``), so the
 # case history keeps it.
 class AdmissionDiscount(models.Model):
-    """A beca or descuento agreed during «Documentación y acuerdos»."""
+    """A beca or descuento agreed in step 3, «Becas y descuentos»."""
 
     class Kind(models.TextChoices):
         INSCRIPCION           = 'inscripcion',           'Descuento en inscripción'
         BECA_COLEGIATURA      = 'beca_colegiatura',      'Beca en colegiatura'
         DESCUENTO_COLEGIATURA = 'descuento_colegiatura', 'Descuento en colegiatura'
+        # Owner points B4 (2026-12-01).
+        BECA_GASTOS_ADMIN     = 'beca_gastos_admin',     'Beca en gastos administrativos'
+
+    #: Paid once with the inscripción: no duration, no months (the cycle it is for).
+    ONE_TIME_KINDS = frozenset({'inscripcion', 'beca_gastos_admin'})
 
     class Duration(models.TextChoices):
         NONE          = '',              'Sin duración'

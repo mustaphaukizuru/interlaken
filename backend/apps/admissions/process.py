@@ -877,7 +877,7 @@ def cycle_start_year(lead) -> int:
 def discount_period(d: AdmissionDiscount) -> tuple[date | None, date | None]:
     """(first month, last month) of a colegiatura discount; (start, None) when permanent."""
     D = AdmissionDiscount.Duration
-    if d.kind == AdmissionDiscount.Kind.INSCRIPCION:
+    if d.kind in AdmissionDiscount.ONE_TIME_KINDS:
         return None, None
     year = cycle_start_year(d.pre_registration)
     cycle_start = date(year, cycles.CYCLE_START_MONTH, 1)
@@ -934,8 +934,9 @@ def discount_summary(d: AdmissionDiscount) -> str:
         K.INSCRIPCION: f"Descuento {value} en inscripción",
         K.BECA_COLEGIATURA: f"Beca {value} en colegiatura",
         K.DESCUENTO_COLEGIATURA: f"Descuento {value} en colegiatura",
+        K.BECA_GASTOS_ADMIN: f"Beca {value} en gastos administrativos",
     }.get(d.kind, value)
-    if d.kind == K.INSCRIPCION:
+    if d.kind in AdmissionDiscount.ONE_TIME_KINDS:
         period = f"ciclo {d.pre_registration.cycle}" if d.pre_registration.cycle else ""
     else:
         start, end = discount_period(d)
@@ -1159,6 +1160,10 @@ def booking_from_visit_link(lead, booking) -> None:
         booking.save(update_fields=["pre_registration", "updated_at"])
     diff = advance_to(lead, Stage.VISITA)
     diff["booking"] = booking.pk
+    # Maternal / Preescolar: the birth date given when booking fills an empty one.
+    if booking.child_dob and not lead.child_dob:
+        lead.child_dob = booking.child_dob
+        diff["child_dob"] = [None, booking.child_dob.isoformat()]
     lead.save()
     record(
         "update",

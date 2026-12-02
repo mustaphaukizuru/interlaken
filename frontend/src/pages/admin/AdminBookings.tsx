@@ -398,6 +398,7 @@ const BOOKING_COLUMNS: Column<Booking>[] = [
       <>
         {b.child_name || '—'}
         {b.child_grade && <div className="text-xs text-subtle">{b.child_grade}</div>}
+        {b.child_dob && <div className="text-xs text-subtle">Nació el {fmtDate(b.child_dob)}</div>}
       </>
     ),
   },

@@ -243,8 +243,8 @@ def discount_duration(d) -> str:
     from ..models import AdmissionDiscount
     from ..process import discount_period, months_between
 
-    K, D = AdmissionDiscount.Kind, AdmissionDiscount.Duration
-    if d.kind == K.INSCRIPCION:  # paid once: the cycle it is for
+    D = AdmissionDiscount.Duration
+    if d.kind in AdmissionDiscount.ONE_TIME_KINDS:  # paid once: the cycle it is for
         cycle = clean(d.pre_registration.cycle)
         return f"ciclo {cycle}" if cycle else ""
     start, end = discount_period(d)

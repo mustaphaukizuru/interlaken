@@ -749,13 +749,18 @@ class OpenSchoolDaySignUpView(APIView):
             return Response({'detail': 'Evento no válido.'},
                             status=status.HTTP_400_BAD_REQUEST)
         # Same rules as the main booking form (BookingCreateSerializer): name,
-        # e-mail and phone are required and checked. Without this a blank
-        # signup took a seat of the event.
+        # e-mail and phone are required and checked (without this a blank
+        # signup took a seat of the event), and so are the child's name and
+        # grade, plus the birth date for Maternal and Preescolar (owner points
+        # A1/A2, 2026-12-01).
         serializer = BookingCreateSerializer(data={
             'slot': slot_id,
             'parent_name': d.get('parent_name') or d.get('name') or '',
             'parent_email': d.get('parent_email') or d.get('email') or '',
             'parent_phone': d.get('parent_phone') or d.get('phone') or '',
+            'child_name': d.get('child_name') or d.get('child') or '',
+            'child_grade': d.get('child_grade') or d.get('grade') or '',
+            'child_dob': d.get('child_dob') or None,
             'num_attendees': num,
         })
         serializer.is_valid(raise_exception=True)
@@ -766,6 +771,9 @@ class OpenSchoolDaySignUpView(APIView):
                 parent_name=data['parent_name'],
                 parent_email=data['parent_email'],
                 parent_phone=data['parent_phone'],
+                child_name=data['child_name'],
+                child_grade=data['child_grade'],
+                child_dob=data.get('child_dob'),
                 num_attendees=num,
                 source=Booking.Source.WEB,
             )
