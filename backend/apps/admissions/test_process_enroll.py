@@ -269,7 +269,7 @@ def test_closed_case_takes_no_new_records(admin_client):
 def ready_case(deliver=True, **reg_kw):
     lead = at_stage(
         make_lead(),
-        Stage.DOCUMENTACION,
+        Stage.INSCRIPCION,
         exam_at=timezone.now() - dt.timedelta(days=3),
         exam_result="aceptado",
     )
@@ -286,7 +286,7 @@ def test_enroll_lists_every_missing_gate(admin_client):
     assert r.status_code == 400 and r.data["code"] == "gates"
     failing = {g["key"] for g in r.data["gates"]["items"] if not g["ok"]}
     # No ficha yet: the documents checklist cannot be complete either.
-    assert failing == {"stage", "ficha", "documents", "payment"}
+    assert failing == {"exam", "ficha", "documents", "payment"}
     assert not StudentProfile.objects.exists()
 
 
@@ -365,7 +365,7 @@ def test_convert_errors_leave_the_case_untouched(admin_client):
     assert r.status_code == 400 and "student_id" in r.data
     lead.refresh_from_db()
     reg.refresh_from_db()
-    assert lead.stage == "documentacion" and reg.status == "submitted"
+    assert lead.stage == "inscripcion" and reg.status == "submitted"
 
 
 class TestDocumentsChecklist:

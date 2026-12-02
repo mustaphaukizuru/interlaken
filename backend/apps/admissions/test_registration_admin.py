@@ -14,7 +14,6 @@ from django.urls import reverse
 from apps.accounts.factories import AdminFactory, ParentFactory
 from apps.admissions.models import PreRegistration, Registration, RegistrationDocument
 from apps.admissions.process_fixtures import admitted
-from apps.core.models import AuditLog
 
 
 def _pre(**over):
@@ -59,29 +58,28 @@ class TestPreRegistrationInvite:
         pre.refresh_from_db()
         assert pre.status == PreRegistration.Status.CONTACTED
 
-    def test_invite_is_refused_until_the_exam_is_accepted(self, api_client):
-        """The legacy endpoint obeys the Expediente's rule: no ficha before «Aceptado»."""
+    def test_invite_is_refused_until_the_family_decides_to_enrol(self, api_client):
+        """The legacy endpoint obeys the Expediente's rule: no ficha before the
+        visit result «Asistió y llena ficha de inscripción» (or steps 3 to 6)."""
+        from apps.admissions.process import MSG_FICHA_NOT_YET
+
         pre = _pre()
         api_client.force_authenticate(AdminFactory())
         resp = api_client.post(reverse('pre-register-invite', args=[pre.id]))
-        assert resp.status_code == 409 and resp.data['code'] == 'not_admitted'
-        assert resp.data['detail'] == (
-            'La ficha de inscripción se envía cuando el examen está registrado como Aceptado.')
+        assert resp.status_code == 409 and resp.data['code'] == 'not_ready'
+        assert resp.data['detail'] == MSG_FICHA_NOT_YET
         assert pre.registrations.count() == 0
         pre.refresh_from_db()
         assert pre.status == PreRegistration.Status.PENDING
 
-    def test_admin_override_needs_a_reason_and_is_audited(self, api_client):
+    def test_there_is_no_admin_override_any_more(self, api_client):
+        """The «Aceptado» override was removed (2026-12): an override in the body changes nothing."""
         pre = _pre()
         api_client.force_authenticate(AdminFactory())
         url = reverse('pre-register-invite', args=[pre.id])
-        missing = api_client.post(url, {'override': True}, format='json')
-        assert missing.status_code == 400 and 'override_reason' in missing.data
+        resp = api_client.post(url, {'override': True, 'override_reason': 'Autorizó la dirección.'}, format='json')
+        assert resp.status_code == 409 and resp.data['code'] == 'not_ready'
         assert pre.registrations.count() == 0
-        ok = api_client.post(url, {'override': True, 'override_reason': 'Autorizó la dirección.'}, format='json')
-        assert ok.status_code == 201, ok.content
-        row = AuditLog.objects.filter(object_type='admissions.preregistration', object_id=str(pre.pk)).latest('pk')
-        assert row.changes['override'] is True and row.changes['override_reason'] == 'Autorizó la dirección.'
 
     def test_invite_is_idempotent(self, api_client):
         """Re-inviting refreshes the token on the SAME draft, never duplicates."""

@@ -59,13 +59,13 @@ LABELS = {
 # What the office should know about a template (Ajustes → «Mensajes del expediente»).
 HINTS = {
     "exam_result_accepted": (
-        "Se envía con «Enviar resultado y ficha» y lleva el enlace personal a la ficha de "
-        "inscripción: {liga} es el enlace y {vence} la fecha en que vence. Si quita {liga}, "
-        "el enlace se agrega al final del mensaje."
+        "Se envía con «Enviar resultado». Si la familia todavía no envió su ficha de "
+        "inscripción, lleva su enlace personal: {liga} es el enlace y {vence} la fecha en que "
+        "vence. Si quita {liga}, el enlace se agrega al final del mensaje."
     ),
     "ficha_link": (
-        "Para volver a enviar la ficha de inscripción (por ejemplo, si el enlace venció). "
-        "Solo se envía cuando el examen está registrado como Aceptado."
+        "Para enviar o volver a enviar la ficha de inscripción (por ejemplo, si el enlace "
+        "venció). Se envía cuando la familia decide inscribirse, después de la visita guiada."
     ),
 }
 DEFAULTS = {
@@ -434,10 +434,10 @@ def send_visit_link(lead, actor, *, channel=None) -> dict:
     return deliver(lead, msg, channel=channel, stamp="visit_link_sent_at", actor=actor)
 
 
-def issue_ficha_link(lead, actor, *, override=False, override_reason="") -> dict:
+def issue_ficha_link(lead, actor) -> dict:
     """The invite (draft + fresh single-use token) for ``lead``, or a
-    ``CaseConflict``: before «Aceptado» (``not_admitted``, an administrator
-    may override it with a reason), closed, enrolled or already sent."""
+    ``CaseConflict``: before the family decided to enrol (``not_ready``),
+    closed, enrolled or already sent."""
     from .services import AlreadyApplied, invite_preregistration
 
     try:
@@ -446,8 +446,6 @@ def issue_ficha_link(lead, actor, *, override=False, override_reason="") -> dict
             actor,
             context=f"{CASE_CONTEXT}: liga de ficha",
             email=False,
-            override=override,
-            override_reason=override_reason,
         )
     except AlreadyApplied as exc:
         raise CaseConflict(f"La familia {exc}.", code="already_applied") from None
@@ -455,20 +453,18 @@ def issue_ficha_link(lead, actor, *, override=False, override_reason="") -> dict
     return out
 
 
-def send_ficha_link(lead, actor, *, channel=None, override=False, override_reason="") -> dict:
-    """Reuses the invite (draft + single-use token). Refused until the exam is
-    «Aceptado» unless an administrator overrides it with a reason (audited).
-    The first link normally goes with the result («Enviar resultado y ficha»);
-    this action resends it."""
+def send_ficha_link(lead, actor, *, channel=None) -> dict:
+    """Reuses the invite (draft + single-use token). Open once the family
+    decided to enrol (visit result «Asistió y llena ficha de inscripción», or
+    the case in steps 3 to 6); refused for a closed or enrolled case."""
     from apps.portal.emailing import long_date
 
     from .services import email_invite
 
     # The gate first: a 409 says why before any channel question.
-    reason = check_ficha_link(lead, actor=actor, override=override, override_reason=override_reason)
-    overridden = bool(reason)
+    check_ficha_link(lead)
     channel = resolve_channel(lead, channel)
-    out = issue_ficha_link(lead, actor, override=override, override_reason=override_reason)
+    out = issue_ficha_link(lead, actor)
     reg = out["registration"]
     values = base_values(lead) | {"liga": out["url"], "vence": long_date(reg.invite_expires_at)}
     text = render(template_text("ficha_link"), values)
@@ -489,7 +485,6 @@ def send_ficha_link(lead, actor, *, channel=None, override=False, override_reaso
             "channel": channel,
             "email_sent": sent,
             "registration": reg.pk,
-            **({"override": True, "override_reason": reason} if overridden else {}),
         },
         actor=actor,
         context=f"{CASE_CONTEXT}: envío ({LABELS[msg.key].lower()})",
@@ -504,7 +499,6 @@ def send_ficha_link(lead, actor, *, channel=None, override=False, override_reaso
         "sent_at": lead.ficha_link_sent_at,
         "registration": reg.pk,
         "expires_at": reg.invite_expires_at,
-        "override": overridden,
     }
 
 

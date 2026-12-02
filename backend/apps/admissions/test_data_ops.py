@@ -322,7 +322,7 @@ class TestPreRegistrationBulk:
     def test_bulk_invite(self, api_client, admin):
         a = admitted(_pre())
         rejected = _pre(child_first_name="No", status="rejected")
-        # The ficha is private: a family not admitted yet is skipped, with the reason.
+        # The ficha is private: a family that has not decided to enrol is skipped, with the reason.
         waiting = _pre(child_first_name="Espera")
         mail.outbox.clear()
         body = {"action": "invite", "ids": [a.pk, rejected.pk, waiting.pk]}
@@ -330,7 +330,8 @@ class TestPreRegistrationBulk:
         assert plan["ok"] == 1
         reasons = {row["id"]: row["reason"] for row in plan["skipped"]}
         assert reasons[waiting.pk] == (
-            "la ficha de inscripción se envía cuando el examen está registrado como Aceptado"
+            "la ficha de inscripción se envía cuando la familia decide inscribirse: registre en "
+            "«Visita guiada» el resultado «Asistió y llena ficha de inscripción»"
         )
         resp = _bulk(api_client, "pre-register-bulk", body)
         assert resp.data["ok"] == 1

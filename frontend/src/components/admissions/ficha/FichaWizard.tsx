@@ -3,7 +3,7 @@
  * pre-registro form and the old /inscripcion wizard.
  *
  * The ficha is private (2026-11-21): the school sends each family its link
- * once the child is admitted (exam «Aceptado»). Opened without a link or a
+ * once it decided to enrol, after the visit (2026-12: no longer after the exam). Opened without a link or a
  * session, the page shows «La ficha de inscripción es personal»
  * (PrivateFicha); step 0 only exists when Ajustes allows a public start, or
  * for the school's staff (admin, or the «admisiones» area: ./staffView), who

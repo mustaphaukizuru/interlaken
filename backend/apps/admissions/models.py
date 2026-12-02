@@ -74,10 +74,15 @@ class PreRegistration(models.Model):
     # ways for the screens and exports that still read it (admissions.process:
     # STAGE_STATUS / sync_stage_with_status, run from ``save``).
     class Stage(models.TextChoices):
+        # The school's six steps (owner points 2026-12-01, B1): the ficha and
+        # the inscripción payment come before the exam; «Inscripción» is the
+        # last open step and «Inscrito» the enrolled (terminal) result.
         INFORMES      = 'informes',      'Informes'
         VISITA        = 'visita',        'Visita guiada'
+        BECAS         = 'becas',         'Becas y descuentos'
+        DOCUMENTACION = 'documentacion', 'Ficha de inscripción y documentación'
         EXAMEN        = 'examen',        'Examen'
-        DOCUMENTACION = 'documentacion', 'Documentación y acuerdos'
+        INSCRIPCION   = 'inscripcion',   'Inscripción'
         INSCRITO      = 'inscrito',      'Inscrito'
         CERRADO       = 'cerrado',       'Cerrado'
 
@@ -96,9 +101,16 @@ class PreRegistration(models.Model):
 
     class VisitOutcome(models.TextChoices):
         NONE          = '',              'Sin registrar'
-        AGENDA_EXAMEN = 'agenda_examen', 'Asistió y agenda examen'
+        # «agenda_examen» (before 2026-12) became «llena_ficha» (migration 0015).
+        LLENA_FICHA   = 'llena_ficha',   'Asistió y llena ficha de inscripción'
+        PENDIENTE     = 'pendiente',     'Asistió, queda pendiente'
         NO_INTERESA   = 'no_interesa',   'Asistió, no le interesa'
         NO_ASISTIO    = 'no_asistio',    'No asistió'
+
+    class BecasOutcome(models.TextChoices):
+        NONE     = '',         'Sin registrar'
+        CON_BECA = 'con_beca', 'Con becas o acuerdos'
+        SIN_BECA = 'sin_beca', 'Sin beca'
 
     class ExamResult(models.TextChoices):
         NONE        = '',            'Sin resultado'
@@ -125,7 +137,11 @@ class PreRegistration(models.Model):
                                         verbose_name='Resultado de la visita')
     visit_outcome_at = models.DateTimeField(null=True, blank=True)
     visit_note       = models.CharField(max_length=500, blank=True, default='', verbose_name='Nota de la visita')
-    # 3 Examen
+    # 3 Becas y descuentos (discounts: AdmissionDiscount; other agreements: agreements_note)
+    becas_outcome    = models.CharField(max_length=20, choices=BecasOutcome.choices, blank=True, default='',
+                                        verbose_name='Becas y descuentos')
+    becas_outcome_at = models.DateTimeField(null=True, blank=True)
+    # 5 Examen
     exam_at             = models.DateTimeField(null=True, blank=True, verbose_name='Examen')
     exam_notes          = models.TextField(blank=True, default='', verbose_name='Notas del examen')
     exam_results_at     = models.DateTimeField(null=True, blank=True, verbose_name='Entrega de resultados')
@@ -136,12 +152,12 @@ class PreRegistration(models.Model):
     exam_date_sent_at   = models.DateTimeField(null=True, blank=True)
     exam_result_sent_at = models.DateTimeField(null=True, blank=True)
     ficha_link_sent_at  = models.DateTimeField(null=True, blank=True, verbose_name='Liga de ficha enviada')
-    # 4 Documentación y acuerdos (discounts: AdmissionDiscount)
+    # 4 Ficha de inscripción y documentación (+ the inscripción payment: EnrollmentPayment)
     documents_waived        = models.BooleanField(default=False, verbose_name='Documentos dispensados')
     documents_waived_reason = models.CharField(max_length=500, blank=True, default='')
     documents_waived_at     = models.DateTimeField(null=True, blank=True)
     agreements_note         = models.TextField(blank=True, default='', verbose_name='Acuerdos')
-    # 5 Inscrito (payments: EnrollmentPayment)
+    # 6 Inscripción → Inscrito
     enrolled_at = models.DateTimeField(null=True, blank=True, verbose_name='Inscrito el')
 
     class Meta:

@@ -27,7 +27,7 @@ export function columnParams(stage: StageKey): CaseListParams {
  */
 export default function AdminPipeline() {
   const navigate = useNavigate();
-  // One query for the six columns. (Not useQueries: it would add QueriesObserver
+  // One query for the eight columns. (Not useQueries: it would add QueriesObserver
   // to the shared @tanstack chunk that every public page downloads.)
   const { data, isError, isLoading, refetch } = useQuery({
     queryKey: caseKeys.list({ board: true }),
@@ -55,7 +55,7 @@ export default function AdminPipeline() {
         )}
       />
       {isError ? <ErrorState onRetry={() => refetch()} /> : isLoading || !data ? <ListSkeleton /> : (
-        <div ref={boardRef} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6" role="list" aria-label="Etapas del proceso">
+        <div ref={boardRef} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8" role="list" aria-label="Etapas del proceso">
           {ALL_STAGES.map((stage, i) => {
             const meta = STAGE_META[stage];
             const Icon = meta.icon;

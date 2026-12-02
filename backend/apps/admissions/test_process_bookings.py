@@ -65,7 +65,8 @@ def test_outcome_falls_back_to_email_and_attaches_the_fk(admin_client):
     lead = make_lead()
     booking = _visited(None)
     r = outcome(admin_client, booking, "enrolling")
-    assert r.status_code == 200 and r.data["pre_registration"]["stage"] == "examen"
+    # «Se inscribirá» = «Asistió y llena ficha de inscripción»: on to «Becas y descuentos».
+    assert r.status_code == 200 and r.data["pre_registration"]["stage"] == "becas"
     booking.refresh_from_db()
     assert booking.pre_registration_id == lead.pk
 

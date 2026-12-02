@@ -35,7 +35,7 @@ export const ACTION_COPY: Record<CaseAction, ActionCopy> = {
   },
   'send-ficha-link': {
     title: 'Enviar ficha de inscripción',
-    intro: 'La liga personal a la ficha de inscripción de una familia admitida. Normalmente va con el resultado «Aceptado»; úsela para reenviarla. Cada envío genera una liga nueva y la anterior deja de servir.',
+    intro: 'La liga personal a la ficha de inscripción, para la familia que decidió inscribirse después de la visita. Cada envío genera una liga nueva y la anterior deja de servir.',
     hasLink: true,
     lastSent: (c) => c.ficha_link.sent_at,
   },
@@ -53,18 +53,21 @@ export const ACTION_COPY: Record<CaseAction, ActionCopy> = {
   },
 };
 
-/** «Aceptado» with the ficha link allowed: the result and the family's ficha in one message. */
+/** «Aceptado» while the family has not sent its ficha yet: the result carries its link. */
 const RESULT_WITH_FICHA: ActionCopy = {
   title: 'Enviar resultado y ficha',
-  intro: 'El resultado «Aceptado» y la liga personal a la ficha de inscripción, en un solo mensaje. La liga vence a los 14 días; cada envío genera una nueva.',
+  intro: 'El resultado «Aceptado» y la liga personal a la ficha de inscripción, que la familia todavía no envía, en un solo mensaje. La liga vence a los 14 días; cada envío genera una nueva.',
   // Copied, the whole message travels (it already carries the link).
   hasLink: false,
   lastSent: (c) => c.examen.result_sent_at,
 };
 
-/** The words of `action` for this case (the «Aceptado» result carries the ficha). */
+/** The words of `action` for this case (an «Aceptado» result carries a ficha not sent yet). */
 export function actionCopy(action: CaseAction, detail: CaseDetail): ActionCopy {
-  if (action === 'send-exam-result' && detail.examen.result === 'aceptado' && detail.ficha_link.allowed) return RESULT_WITH_FICHA;
+  const fichaPending = !detail.ficha || detail.ficha.status === 'draft';
+  if (action === 'send-exam-result' && detail.examen.result === 'aceptado' && detail.ficha_link.allowed && fichaPending) {
+    return RESULT_WITH_FICHA;
+  }
   return ACTION_COPY[action];
 }
 
@@ -92,51 +95,43 @@ async function copyText(text: string): Promise<boolean> {
  * «Enviar…» for every Expediente action: by email (the school's branded
  * message, the costs PDF attached), by WhatsApp (the text ready in a new tab)
  * or copying the link or the text to paste anywhere. Shows when it was last
- * sent. The ficha de inscripción is private: before the exam is «Aceptado»
- * it is refused with the reason, and only an administrator may override it,
- * writing why (audited by the server).
+ * sent. The ficha de inscripción is private: until the family decided to
+ * enrol (visit «Asistió y llena ficha de inscripción») it is refused with the
+ * reason; there is no override.
  */
-export function SendDialog({ open, onClose, action, detail, isAdmin }: {
+export function SendDialog({ open, onClose, action, detail }: {
   open: boolean;
   onClose: () => void;
   action: CaseAction | null;
   detail: CaseDetail;
-  isAdmin: boolean;
 }) {
   const title = action ? actionCopy(action, detail).title : '';
   return (
     <Modal open={open && !!action} onClose={onClose} title={title} maxWidth={520}>
-      {action && <SendBody key={action} action={action} detail={detail} isAdmin={isAdmin} onClose={onClose} />}
+      {action && <SendBody key={action} action={action} detail={detail} onClose={onClose} />}
     </Modal>
   );
 }
 
-function SendBody({ action, detail, isAdmin, onClose }: { action: CaseAction; detail: CaseDetail; isAdmin: boolean; onClose: () => void }) {
+function SendBody({ action, detail, onClose }: { action: CaseAction; detail: CaseDetail; onClose: () => void }) {
   const copy = actionCopy(action, detail);
   const hasEmail = !!detail.parent_email;
   const [channel, setChannel] = useState<Channel>(hasEmail ? 'email' : 'whatsapp');
-  const [override, setOverride] = useState(false);
-  const [overrideReason, setOverrideReason] = useState('');
-  const [reasonError, setReasonError] = useState('');
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [result, setResult] = useState<(SendResult & { requested: Channel; copied?: boolean }) | null>(null);
   const doneRef = useRef<HTMLHeadingElement>(null);
   // Each send is an email or a new link (the previous one stops working): one at a time.
   const once = useSingleFlight();
 
-  const send = useCaseSideWrite(detail.id, (vars: { channel: 'email' | 'whatsapp'; override?: boolean; override_reason?: string }) =>
+  const send = useCaseSideWrite(detail.id, (vars: { channel: 'email' | 'whatsapp' }) =>
     casesApi.action(detail.id, action, vars).then((r) => r.data));
 
-  // The ficha before «Aceptado»: refused unless an administrator overrides it
-  // with a written reason. The server has the last word: a 409 «not_admitted»
-  // (the page was stale) opens the same override.
+  // The ficha before the family decided to enrol: refused, with the reason.
+  // The server has the last word: a 409 «not_ready» (the page was stale)
+  // shows the same notice.
   const fichaGate = action === 'send-ficha-link' ? detail.ficha_link : null;
-  const tooEarly = error?.code === 'not_admitted';
+  const tooEarly = error?.code === 'not_ready';
   const blocked = (!!fichaGate && !fichaGate.allowed) || tooEarly;
-  const refused = !!fichaGate && !fichaGate.allowed && !fichaGate.overridable;
-  const canOverride = blocked && !refused && isAdmin && (tooEarly || !!fichaGate?.can_override);
-  const needsOverride = blocked && !override;
-  const reasonId = 'send-override-reason';
 
   useEffect(() => {
     if (result) doneRef.current?.focus();
@@ -144,18 +139,9 @@ function SendBody({ action, detail, isAdmin, onClose }: { action: CaseAction; de
 
   const submit = async () => {
     setError(null);
-    if (blocked && override && !overrideReason.trim()) {
-      setReasonError('Escriba por qué envía la ficha antes del resultado «Aceptado».');
-      document.getElementById(reasonId)?.focus();
-      return;
-    }
-    setReasonError('');
     const win = channel === 'whatsapp' ? openBlankTab() : null;
     try {
-      const res = await send.mutateAsync({
-        channel: channel === 'email' ? 'email' : 'whatsapp',
-        ...(blocked && override ? { override: true, override_reason: overrideReason.trim() } : {}),
-      });
+      const res = await send.mutateAsync({ channel: channel === 'email' ? 'email' : 'whatsapp' });
       let copied: boolean | undefined;
       if (channel === 'email') {
         if (res.sent) toast.success(`Enviado por correo a ${res.sent_to}.`);
@@ -175,7 +161,6 @@ function SendBody({ action, detail, isAdmin, onClose }: { action: CaseAction; de
       win?.close();
       const code = apiErrorCode(e);
       const fields = apiFieldErrors(e);
-      if (fields.override_reason) { setReasonError(fields.override_reason); return; }
       setError({ message: fields.channel || apiErrorMessage(e, 'No se pudo enviar.'), code });
     }
   };
@@ -202,33 +187,6 @@ function SendBody({ action, detail, isAdmin, onClose }: { action: CaseAction; de
           ) : (
             <p>Cada liga nueva vence a los 14 días{detail.ficha?.invite_expires_at ? `; la que tiene la familia vence el ${fmtDay(detail.ficha.invite_expires_at)}` : ''}.</p>
           )}
-          {blocked && canOverride && (
-            <label className="mt-2 flex min-h-[44px] cursor-pointer items-center gap-2.5 font-medium">
-              <input type="checkbox" className="h-4 w-4 rounded-sm border-line text-purple focus:ring-purple/40"
-                checked={override} onChange={(e) => { setOverride(e.target.checked); setReasonError(''); }} />
-              Enviar de todos modos (administrador; queda en el historial)
-            </label>
-          )}
-          {blocked && canOverride && override && (
-            <div className="mt-1">
-              <label htmlFor={reasonId} className="label">Motivo (obligatorio)</label>
-              <textarea
-                id={reasonId}
-                className={clsx('input-field min-h-[88px] text-sm', reasonError && 'border-coral-400')}
-                value={overrideReason}
-                maxLength={500}
-                aria-invalid={reasonError ? true : undefined}
-                aria-describedby={reasonError ? `${reasonId}-error` : `${reasonId}-hint`}
-                onChange={(e) => { setOverrideReason(e.target.value); setReasonError(''); }}
-              />
-              {reasonError
-                ? <p id={`${reasonId}-error`} role="alert" className="mt-1.5 text-xs text-coral-600">{reasonError}</p>
-                : <p id={`${reasonId}-hint`} className="mt-1.5 text-xs text-muted">Queda en el historial del expediente.</p>}
-            </div>
-          )}
-          {blocked && !canOverride && !refused && (
-            <p className="mt-1 text-xs text-muted">Solo un administrador puede enviarla antes del resultado «Aceptado».</p>
-          )}
         </div>
       )}
 
@@ -253,7 +211,7 @@ function SendBody({ action, detail, isAdmin, onClose }: { action: CaseAction; de
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
-        <Button type="submit" loading={send.isPending} disabled={refused || needsOverride}>
+        <Button type="submit" loading={send.isPending} disabled={blocked}>
           {channel === 'email' ? 'Enviar por correo' : channel === 'whatsapp' ? 'Abrir WhatsApp' : copy.hasLink ? 'Copiar liga' : 'Copiar mensaje'}
         </Button>
       </div>

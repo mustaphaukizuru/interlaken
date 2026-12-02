@@ -1,20 +1,24 @@
 """
 admissions/process.py — the admission process, «Expediente» (Fase 5, backend).
 
-The lead (``PreRegistration``) walks the school's five stages (Proceso.xlsx):
+The lead (``PreRegistration``) walks the school's six steps (Proceso.xlsx,
+reordered with the owner on 2026-12-01):
 
 1. **Informes**: costs PDF and visit link sent, «Continúa a visita guiada» or
    «No le interesa».
-2. **Visita guiada**: «Asistió y agenda examen», «Asistió, no le interesa» or
-   «No asistió» (reschedule, or close).
-3. **Examen**: date and time, when the results are given, Aceptado or
-   No aceptado (with reason). The ficha de inscripción is private: its link
-   goes out only once the result is «Aceptado» (``ficha_link_gate``), with
-   the result message itself («Enviar resultado y ficha»).
-4. **Documentación y acuerdos**: documents (the Fase 4 checklist of
-   ``required_docs``, see ``documents_state``) and the becas/descuentos agreed (``AdmissionDiscount``).
-5. **Inscrito**: the inscripción payment recorded (``EnrollmentPayment``) and
-   «Marcar como inscrito», which runs the convert service.
+2. **Visita guiada**: «Asistió y llena ficha de inscripción» (on to Becas, the
+   ficha link opens), «Asistió, queda pendiente» (stays), «Asistió, no le
+   interesa» (closes) or «No asistió» (reschedule, or close).
+3. **Becas y descuentos**: the becas/descuentos agreed (``AdmissionDiscount``)
+   and other agreements; left with «Continuar» or «Sin beca: continuar».
+4. **Ficha de inscripción y documentación**: the family's ficha (its private
+   link, ``ficha_link_gate``), the documents (the Fase 4 checklist of
+   ``required_docs``, see ``documents_state``) and the inscripción payment
+   recorded (``EnrollmentPayment``).
+5. **Examen**: date and time, when the results are given, Aceptado (on to
+   Inscripción) or No aceptado (closes, with reason).
+6. **Inscripción**: the checks of «Marcar como inscrito», which runs the
+   convert service and leaves the case «Inscrito».
 
 Closed outcomes («No le interesa», «No asistió», «No aceptado») carry a reason
 and can be reopened. RECORD ONLY: the platform never charges colegiaturas or
@@ -56,8 +60,10 @@ CASE_CONTEXT = "admissions: expediente"
 STAGE_STATUS = {
     Stage.INFORMES: Status.PENDING,
     Stage.VISITA: Status.CONTACTED,
-    Stage.EXAMEN: Status.CONTACTED,
+    Stage.BECAS: Status.CONTACTED,
     Stage.DOCUMENTACION: Status.CONTACTED,
+    Stage.EXAMEN: Status.CONTACTED,
+    Stage.INSCRIPCION: Status.CONTACTED,
     Stage.INSCRITO: Status.ENROLLED,
     Stage.CERRADO: Status.REJECTED,
 }
@@ -68,8 +74,23 @@ STATUS_STAGE = {
     Status.ENROLLED: Stage.INSCRITO,
     Status.REJECTED: Stage.CERRADO,
 }
-STAGE_ORDER = [Stage.INFORMES, Stage.VISITA, Stage.EXAMEN, Stage.DOCUMENTACION, Stage.INSCRITO]
-OPEN_STAGES = (Stage.INFORMES, Stage.VISITA, Stage.EXAMEN, Stage.DOCUMENTACION)
+STAGE_ORDER = [
+    Stage.INFORMES,
+    Stage.VISITA,
+    Stage.BECAS,
+    Stage.DOCUMENTACION,
+    Stage.EXAMEN,
+    Stage.INSCRIPCION,
+    Stage.INSCRITO,
+]
+OPEN_STAGES = (
+    Stage.INFORMES,
+    Stage.VISITA,
+    Stage.BECAS,
+    Stage.DOCUMENTACION,
+    Stage.EXAMEN,
+    Stage.INSCRIPCION,
+)
 # What a person may choose when closing a case (no_procedio is legacy only).
 CLOSE_OUTCOMES = (Closed.NO_INTERESA, Closed.NO_ASISTIO, Closed.NO_ACEPTADO)
 
@@ -125,7 +146,7 @@ def stage_label(stage: str) -> str:
 
 
 def is_admin_role(user) -> bool:
-    """The overrides (ficha link before «Aceptado», documents waiver) are for
+    """The documents waiver (and its override at «Marcar como inscrito») is for
     ``role=admin`` (or a superuser), never for a staff account with the area."""
     return bool(
         user and (getattr(user, "role", None) == "admin" or getattr(user, "is_superuser", False))
@@ -332,8 +353,12 @@ def update_visita(lead, data: dict, *, actor) -> dict:
         if booking is not None:
             target = Booking.Status.NO_SHOW if outcome == V.NO_ASISTIO else Booking.Status.ATTENDED
             _sync_booking_status(booking, target, outcome, actor)
-    if outcome == V.AGENDA_EXAMEN:
-        diff.update(advance_to(lead, Stage.EXAMEN))
+    if outcome == V.LLENA_FICHA:
+        # The family will fill in the ficha: on to «Becas y descuentos»; the
+        # ficha link opens from here (``ficha_link_gate``).
+        diff.update(advance_to(lead, Stage.BECAS))
+    elif outcome == V.PENDIENTE:
+        diff.update(advance_to(lead, Stage.VISITA))  # stays in «Visita guiada»
     elif outcome == V.NO_INTERESA:
         diff.update(
             set_stage(
@@ -393,7 +418,8 @@ def _sync_booking_status(booking, target, outcome, actor):
         return
     changes = {"status": [before, booking.status]}
     mapped = {
-        PreRegistration.VisitOutcome.AGENDA_EXAMEN: Booking.Outcome.ENROLLING,
+        PreRegistration.VisitOutcome.LLENA_FICHA: Booking.Outcome.ENROLLING,
+        PreRegistration.VisitOutcome.PENDIENTE: Booking.Outcome.INTERESTED,
         PreRegistration.VisitOutcome.NO_INTERESA: Booking.Outcome.DECLINED,
     }.get(outcome)
     if mapped and not booking.outcome:
@@ -429,7 +455,7 @@ def update_examen(lead, data: dict, *, actor) -> dict:
     if lead.exam_at is not None:
         diff.update(advance_to(lead, Stage.EXAMEN))  # «Examen agendado»
     if result == PreRegistration.ExamResult.ACEPTADO:
-        diff.update(advance_to(lead, Stage.DOCUMENTACION))
+        diff.update(advance_to(lead, Stage.INSCRIPCION))
     elif result == PreRegistration.ExamResult.NO_ACEPTADO:
         diff.update(
             set_stage(
@@ -443,6 +469,36 @@ def update_examen(lead, data: dict, *, actor) -> dict:
     return diff
 
 
+MSG_BECAS_EMPTY = "Agregue una beca, un descuento o un acuerdo, o elija «Sin beca: continuar»."
+MSG_BECAS_EXIST = "Hay becas o descuentos registrados: use «Continuar»."
+
+
+def update_becas(lead, data: dict, *, actor) -> dict:
+    """3 · Becas y descuentos: the other agreements (``agreements_note``) and
+    the way out of the step. ``outcome='con_beca'`` («Continuar») needs a
+    beca/descuento or an agreement; ``'sin_beca'`` («Sin beca: continuar»)
+    records that none was given. Both advance to «Ficha de inscripción y
+    documentación» (forward only) and are audited."""
+    ensure_open(lead)
+    B = PreRegistration.BecasOutcome
+    diff: dict = {}
+    _assign(lead, data, ("agreements_note",), diff)
+    outcome = data.get("outcome")
+    if outcome:
+        has_discounts = bool(active_discounts(lead))
+        if outcome == B.CON_BECA and not (has_discounts or lead.agreements_note.strip()):
+            raise ValidationError({"outcome": [MSG_BECAS_EMPTY]})
+        if outcome == B.SIN_BECA and has_discounts:
+            raise ValidationError({"outcome": [MSG_BECAS_EXIST]})
+        if outcome != lead.becas_outcome:
+            diff["becas_outcome"] = [lead.becas_outcome, outcome]
+            lead.becas_outcome = outcome
+        lead.becas_outcome_at = timezone.now()
+        diff.update(advance_to(lead, Stage.DOCUMENTACION))
+    save_and_record(lead, diff, actor, context=f"{CASE_CONTEXT}: becas y descuentos")
+    return diff
+
+
 def update_documentacion(lead, data: dict, *, actor) -> dict:
     ensure_open(lead)
     diff: dict = {}
@@ -453,7 +509,7 @@ def update_documentacion(lead, data: dict, *, actor) -> dict:
             )
         diff.update(_waive(lead, data["documents_waived"], data.get("documents_waived_reason", "")))
     _assign(lead, data, ("agreements_note",), diff)
-    save_and_record(lead, diff, actor, context=f"{CASE_CONTEXT}: documentación y acuerdos")
+    save_and_record(lead, diff, actor, context=f"{CASE_CONTEXT}: ficha y documentación")
     return diff
 
 
@@ -626,67 +682,52 @@ def exam_scheduled(lead) -> bool:
 
 
 def admitted(lead) -> bool:
-    """The exam result is «Aceptado» and the case is in «Documentación y acuerdos»."""
+    """The exam result is «Aceptado» and the case is in «Inscripción»."""
     return (
-        lead.exam_result == PreRegistration.ExamResult.ACEPTADO
-        and lead.stage == Stage.DOCUMENTACION
+        lead.exam_result == PreRegistration.ExamResult.ACEPTADO and lead.stage == Stage.INSCRIPCION
     )
 
 
-MSG_NOT_ADMITTED = (
-    "La ficha de inscripción se envía cuando el examen está registrado como Aceptado."
+# From step 3 on the family is filling in its file; the ficha link is open.
+FICHA_LINK_STAGES = (Stage.BECAS, Stage.DOCUMENTACION, Stage.EXAMEN, Stage.INSCRIPCION)
+MSG_FICHA_NOT_YET = (
+    "La ficha de inscripción se envía cuando la familia decide inscribirse: registre en "
+    "«Visita guiada» el resultado «Asistió y llena ficha de inscripción»."
 )
-MSG_OVERRIDE_REASON = "Escriba por qué envía la ficha antes del resultado «Aceptado»."
 
 
 def ficha_link_gate(lead) -> dict:
-    """The ficha de inscripción is private: its link goes out only to a family
-    whose child was admitted (exam «Aceptado», stage «Documentación y
-    acuerdos»). Before that an administrator may override it with a written
-    reason (audited); a closed or enrolled case never gets one.
+    """The ficha de inscripción is private: its link goes out once the family
+    decided to enrol, that is the visit result «Asistió y llena ficha de
+    inscripción», or the case is past the visit (steps 3 to 6: Becas, Ficha y
+    documentación, Examen, Inscripción). Never for a closed or enrolled case.
+    No exam result is needed (owner points 2026-12-01, B3).
 
     Every path that issues a ficha link checks it: the Expediente actions
     (``send-ficha-link``, ``send-exam-result``), the legacy
     ``pre-register/<pk>/invite/`` and the bulk «invite» action (all through
     ``services.invite_preregistration``)."""
     if lead.stage == Stage.CERRADO:
-        return {"allowed": False, "overridable": False, "code": "closed", "reason": MSG_CLOSED}
+        return {"allowed": False, "code": "closed", "reason": MSG_CLOSED}
     if lead.stage == Stage.INSCRITO:
-        return {"allowed": False, "overridable": False, "code": "enrolled", "reason": MSG_ENROLLED}
-    if admitted(lead):
-        return {"allowed": True, "overridable": False, "code": "", "reason": ""}
-    return {
-        "allowed": False,
-        "overridable": True,
-        "code": "not_admitted",
-        "reason": MSG_NOT_ADMITTED,
-    }
+        return {"allowed": False, "code": "enrolled", "reason": MSG_ENROLLED}
+    if (
+        lead.stage in FICHA_LINK_STAGES
+        or lead.visit_outcome == PreRegistration.VisitOutcome.LLENA_FICHA
+    ):
+        return {"allowed": True, "code": "", "reason": ""}
+    return {"allowed": False, "code": "not_ready", "reason": MSG_FICHA_NOT_YET}
 
 
 def clean_reason(value) -> str:
     return " ".join(str(value or "").split())[:500]
 
 
-def check_ficha_link(lead, *, actor=None, override=False, override_reason="") -> str:
-    """Raise ``CaseConflict`` (or a ``ValidationError`` for a missing reason)
-    unless a ficha link may go out for ``lead`` now.
-
-    Returns the cleaned override reason when an administrator overrode the
-    gate (the caller audits it), else ``''``."""
+def check_ficha_link(lead) -> None:
+    """Raise ``CaseConflict`` unless a ficha link may go out for ``lead`` now."""
     gate = ficha_link_gate(lead)
-    if gate["allowed"]:
-        return ""
-    if not (gate["overridable"] and override):
-        raise CaseConflict(gate["reason"], code=gate["code"], overridable=gate["overridable"])
-    if not is_admin_role(actor):
-        raise CaseConflict(
-            "Solo un administrador puede enviar la ficha antes del resultado «Aceptado».",
-            code="admin_only",
-        )
-    reason = clean_reason(override_reason)
-    if not reason:
-        raise ValidationError({"override_reason": [MSG_OVERRIDE_REASON]})
-    return reason
+    if not gate["allowed"]:
+        raise CaseConflict(gate["reason"], code=gate["code"])
 
 
 # ── «Marcar como inscrito» ────────────────────────────────────────────────
@@ -698,18 +739,24 @@ def active_discounts(lead):
     return [d for d in lead.discounts.all() if d.voided_at is None]
 
 
+def _exam_gate_detail(lead) -> str:
+    if admitted(lead):
+        return ""
+    if lead.exam_result != PreRegistration.ExamResult.ACEPTADO:
+        return "Registre en «Examen» el resultado «Aceptado»."
+    return f"Está en «{stage_label(lead.stage)}»: muévalo a «Inscripción»."
+
+
 def enroll_gates(lead, reg=None) -> dict:
     reg = reg if reg is not None else case_registration(lead)
     docs = documents_state(lead, reg)
     paid = active_payments(lead)
     items = [
         {
-            "key": "stage",
-            "label": "Expediente en «Documentación y acuerdos»",
-            "ok": lead.stage == Stage.DOCUMENTACION,
-            "detail": (
-                "" if lead.stage == Stage.DOCUMENTACION else f"Está en «{stage_label(lead.stage)}»."
-            ),
+            "key": "exam",
+            "label": "Examen aceptado",
+            "ok": admitted(lead),
+            "detail": _exam_gate_detail(lead),
         },
         {
             "key": "ficha",
@@ -943,6 +990,8 @@ def next_action(lead, now=None) -> dict | None:
             return {"code": "send_visit_link", "label": "Enviar liga de visita"}
         return {"code": "informes_outcome", "label": "Registrar si continúa a visita guiada"}
     if s == Stage.VISITA:
+        if lead.visit_outcome == PreRegistration.VisitOutcome.PENDIENTE:
+            return {"code": "visit_pending", "label": "Dar seguimiento: la familia quedó pendiente"}
         b = latest_booking(lead)
         if b is None or b.status == Booking.Status.CANCELLED:
             if lead.visit_link_sent_at and not lead.visit_outcome:
@@ -954,6 +1003,10 @@ def next_action(lead, now=None) -> dict | None:
         ):
             return {"code": "visit_scheduled", "label": f"Visita el {long_date(b.slot.date)}"}
         return {"code": "visit_outcome", "label": "Registrar resultado de la visita"}
+    if s == Stage.BECAS:
+        return {"code": "becas", "label": "Registrar becas y descuentos"}
+    if s == Stage.DOCUMENTACION:
+        return _file_action(lead) or {"code": "schedule_exam", "label": "Agendar examen"}
     if s == Stage.EXAMEN:
         if not lead.exam_at:
             return {"code": "schedule_exam", "label": "Agendar examen"}
@@ -962,20 +1015,24 @@ def next_action(lead, now=None) -> dict | None:
                 return {"code": "send_exam_date", "label": "Enviar fecha del examen"}
             return {"code": "exam_scheduled", "label": f"Examen el {long_date(lead.exam_at)}"}
         return {"code": "exam_result", "label": "Registrar resultado del examen"}
-    if s == Stage.DOCUMENTACION:
-        reg = case_registration(lead)
-        if reg is None or (reg.status == Registration.Status.DRAFT and not lead.ficha_link_sent_at):
-            # One message: the «Aceptado» result carries the ficha link.
-            if admitted(lead) and not lead.exam_result_sent_at:
-                return {"code": "send_exam_result", "label": "Enviar resultado y ficha"}
-            return {"code": "send_ficha_link", "label": "Enviar ficha de inscripción"}
-        if reg.status == Registration.Status.DRAFT:
-            return {"code": "await_ficha", "label": "Esperando la ficha de la familia"}
-        if not documents_state(lead, reg)["ok"]:
-            return {"code": "review_documents", "label": "Revisar documentos"}
-        if not active_payments(lead):
-            return {"code": "record_payment", "label": "Registrar pago de inscripción"}
-        return {"code": "enroll", "label": "Marcar como inscrito"}
+    if s == Stage.INSCRIPCION:
+        if lead.exam_result and not lead.exam_result_sent_at:
+            return {"code": "send_exam_result", "label": "Enviar resultado del examen"}
+        return _file_action(lead) or {"code": "enroll", "label": "Marcar como inscrito"}
+    return None
+
+
+def _file_action(lead) -> dict | None:
+    """What step 4 still needs (ficha, documents, inscripción payment), or ``None``."""
+    reg = case_registration(lead)
+    if reg is None or (reg.status == Registration.Status.DRAFT and not lead.ficha_link_sent_at):
+        return {"code": "send_ficha_link", "label": "Enviar ficha de inscripción"}
+    if reg.status == Registration.Status.DRAFT:
+        return {"code": "await_ficha", "label": "Esperando la ficha de la familia"}
+    if not documents_state(lead, reg)["ok"]:
+        return {"code": "review_documents", "label": "Revisar documentos"}
+    if not active_payments(lead):
+        return {"code": "record_payment", "label": "Registrar pago de inscripción"}
     return None
 
 
@@ -1022,9 +1079,10 @@ def lead_for_booking(booking, *, attach: bool = True, lock: bool = False):
 def apply_booking_outcome(lead, booking, outcome: str, *, actor) -> dict:
     """The visit result recorded in Visitas moves the case (forward only).
 
-    «Se inscribirá» = «Asistió y agenda examen» (stage Examen); «No le
-    interesó» closes the case (no_interesa); «Interesada» / «No por ahora»
-    keep it in Visita guiada. A closed or enrolled case is never moved.
+    «Se inscribirá» = «Asistió y llena ficha de inscripción» (on to «Becas y
+    descuentos», the ficha link opens); «Interesada» / «No por ahora» =
+    «Asistió, queda pendiente» (stays in «Visita guiada»); «No le interesó»
+    closes the case (no_interesa). A closed or enrolled case is never moved.
     """
     from apps.bookings.models import Booking
 
@@ -1035,8 +1093,8 @@ def apply_booking_outcome(lead, booking, outcome: str, *, actor) -> dict:
     V = PreRegistration.VisitOutcome
     diff: dict = {}
     if outcome == Booking.Outcome.ENROLLING:
-        visit = V.AGENDA_EXAMEN
-        diff.update(advance_to(lead, Stage.EXAMEN))
+        visit = V.LLENA_FICHA
+        diff.update(advance_to(lead, Stage.BECAS))
     elif outcome == Booking.Outcome.DECLINED:
         visit = V.NO_INTERESA
         diff.update(
@@ -1048,7 +1106,7 @@ def apply_booking_outcome(lead, booking, outcome: str, *, actor) -> dict:
             )
         )
     else:
-        visit = ""
+        visit = V.PENDIENTE if outcome else ""
         diff.update(advance_to(lead, Stage.VISITA))
     if visit != lead.visit_outcome:
         diff["visit_outcome"] = [lead.visit_outcome, visit]

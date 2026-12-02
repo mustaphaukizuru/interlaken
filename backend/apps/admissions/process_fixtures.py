@@ -40,10 +40,10 @@ def at_stage(lead, stage, **extra) -> PreRegistration:
 
 
 def admitted(lead, **extra) -> PreRegistration:
-    """The exam is «Aceptado» (stage «Documentación y acuerdos»): the ficha link may go out."""
+    """The exam is «Aceptado» (stage «Inscripción», step 6): ready for «Marcar como inscrito»."""
     return at_stage(
         lead,
-        PreRegistration.Stage.DOCUMENTACION,
+        PreRegistration.Stage.INSCRIPCION,
         exam_at=extra.pop("exam_at", None) or future(-2),
         exam_result=PreRegistration.ExamResult.ACEPTADO,
         **extra,
@@ -159,3 +159,14 @@ def deliver_documents(reg) -> list:
             )[0]
         )
     return out
+
+
+def will_enrol(lead, **extra) -> PreRegistration:
+    """The visit result is «Asistió y llena ficha de inscripción» (stage «Becas y
+    descuentos»): the ficha link may go out, no exam needed."""
+    return at_stage(
+        lead,
+        PreRegistration.Stage.BECAS,
+        visit_outcome=PreRegistration.VisitOutcome.LLENA_FICHA,
+        **extra,
+    )

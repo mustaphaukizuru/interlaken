@@ -70,7 +70,7 @@ class TestEmptySafety:
 
         assert set(data) == {'funnel', 'admissions', 'payments', 'cafeteria', 'documents',
                              'circulars', 'arco', 'range_days', 'generated_at'}
-        assert [f['count'] for f in data['funnel']] == [0] * 6
+        assert [f['count'] for f in data['funnel']] == [0] * 7
         assert data['cafeteria']['adoption']['wallet_rate'] is None
         assert data['range_days'] == 30
         # Funnels are zero-filled with every status key present.
@@ -286,6 +286,13 @@ def test_funnel_is_one_nested_cohort(api_client, director):
     envio = lead('envio@x.mx')
     Registration.objects.create(pre_registration=envio, status=Registration.Status.SUBMITTED,
                                 child_first_name='A', child_last_name='X')
+    # The exam comes after the ficha (2026-12): accepted with a sent ficha.
+    acepto = lead('acepto@x.mx', exam_result=PreRegistration.ExamResult.ACEPTADO)
+    Registration.objects.create(pre_registration=acepto, status=Registration.Status.SUBMITTED,
+                                child_first_name='A', child_last_name='X')
+    # Accepted without a ficha does not count at «Exámenes aceptados» (subset kept).
+    lead('sinficha@x.mx', status=PreRegistration.Status.CONTACTED,
+         exam_result=PreRegistration.ExamResult.ACEPTADO)
     # Enrolled without a recorded visit (a family may skip it), with a
     # COMPLETE registration: counted once, at every step.
     inscrito = lead('inscrito@x.mx', status=PreRegistration.Status.ENROLLED)
@@ -296,8 +303,8 @@ def test_funnel_is_one_nested_cohort(api_client, director):
 
     api_client.force_authenticate(director)
     counts = [f['count'] for f in api_client.get(URL).data['funnel']]
-    #           pre  contactado  visita  asistio  inscripcion  inscrito
-    assert counts == [6, 5, 4, 3, 2, 1]
+    #           pre  contactado  visita  asistio  inscripcion  examen  inscrito
+    assert counts == [8, 7, 5, 4, 3, 2, 1]
     assert all(later <= earlier for earlier, later in zip(counts, counts[1:], strict=False))
 
 

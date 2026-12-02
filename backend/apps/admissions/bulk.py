@@ -84,8 +84,8 @@ def _prereg_status_handler(instance, payload, actor):
 
 
 def _invite_plan(instance, payload):
-    # The ficha is private: only admitted families (exam «Aceptado») get it.
-    # Bulk never overrides that rule; one case at a time from the Expediente.
+    # The ficha is private: only families who decided to enrol get it (visit
+    # result «Asistió y llena ficha de inscripción», or steps 3 to 6).
     gate = ficha_link_gate(instance)
     if not gate["allowed"]:
         raise BulkSkip(_skip_reason(gate["reason"]))
