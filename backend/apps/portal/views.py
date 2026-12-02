@@ -187,9 +187,14 @@ class DashboardView(APIView):
             pending_total = {sid: f'{amount:.2f}' for sid, amount in pending_amount.items()}
             # Same visibility as payments_visible_to, but reusing the in-hand
             # students list instead of re-joining the guardian M2M per row.
+            from apps.cafeteria.models import TopUpRequest
+
+            # Also a card payment for several of these children (D3), by subquery.
+            group_ids = TopUpRequest.objects.filter(
+                student__in=students, group_payment__isnull=False).values('group_payment_id')
             recent_payments = (
                 Payment.objects.filter(
-                    Q(user=user) | Q(related_topup__student__in=students)
+                    Q(user=user) | Q(related_topup__student__in=students) | Q(pk__in=group_ids)
                 ).distinct().order_by('-created_at')[:5]
                 if students
                 else []

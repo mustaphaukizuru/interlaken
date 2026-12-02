@@ -52,6 +52,7 @@ from .serializers import (
     build_consumption_map,
     build_pending_topups_map,
     build_spend_map,
+    topup_group_max_amount,
 )
 from .services import (
     LoyverseError,
@@ -948,6 +949,170 @@ class TopUpRequestCreateView(generics.CreateAPIView):
         return Response(data, status=201, headers=headers)
 
 
+MULTI_TOPUP_MAX_CHILDREN = 10
+
+
+@method_decorator(ratelimit('cafeteria-topup', '20/m', key='ip', method='POST'), name='dispatch')
+class TopUpMultiCreateView(APIView):
+    """POST /api/v1/cafeteria/topup/multi/
+    ``{children: [{student, amount}, ...], billing?, remember_billing?, gateway?}``
+
+    «Recargar a varios hijos en un solo pago» (owner points 2026-12-01, D3):
+    Banorte held a sibling's same-amount payment made minutes after the first
+    as a duplicate, so the family pays ONE card charge for the total. Each
+    child gets its own online top-up for its own amount (the same checks and
+    limits as ``TopUpRequestCreateView``, per child); one ``Payment`` for the
+    total links them (``TopUpRequest.group_payment``; ``related_topup`` stays
+    empty) and opens one Banorte checkout. After the approval each child's
+    top-up is recorded, written into Loyverse and credited on its own
+    (``cafeteria.services.complete_online_topup``). A single child keeps using
+    ``POST /cafeteria/topup/``.
+    """
+    permission_classes = [IsParentOrAdminOrAccountHolder]
+    throttle_classes = [SharedScopedRateThrottle]
+    throttle_scope = 'payment-initiate'
+
+    def post(self, request):
+        from django.db import transaction
+
+        from apps.accounts.models import StudentProfile
+        from apps.payments.gateways import (
+            GATEWAY_CHOICES,
+            CheckoutInputError,
+            LiveCheckoutNotConfigured,
+            get_gateway,
+        )
+        from apps.payments.gateways.banorte import online_payments_status
+        from apps.payments.models import Payment
+        from apps.payments.services import reuse_or_clear_cafeteria_checkout
+
+        user = request.user
+        rows = request.data.get('children')
+        if not isinstance(rows, list) or len(rows) < 2:
+            return Response(error_body('Elija al menos dos alumnos, cada uno con su monto.',
+                                       code='children_required'), status=400)
+        if len(rows) > MULTI_TOPUP_MAX_CHILDREN:
+            return Response(error_body(f'Se pueden recargar hasta {MULTI_TOPUP_MAX_CHILDREN} alumnos '
+                                       f'en un solo pago.', code='too_many_children'), status=400)
+
+        parts, errors, seen = [], {}, set()
+        for i, row in enumerate(rows):
+            row = row if isinstance(row, dict) else {}
+            data = {'student': row.get('student'), 'amount': row.get('amount'),
+                    'method': TopUpRequest.Method.ONLINE}
+            serializer = TopUpRequestSerializer(data=data, context={'request': request})
+            if not serializer.is_valid():
+                errors[str(i)] = serializer.errors
+                continue
+            student = serializer.validated_data['student']
+            if student.pk in seen:
+                errors[str(i)] = {'student': ['Este alumno ya está en la lista.']}
+                continue
+            seen.add(student.pk)
+            if not _can_manage_student_cafeteria(user, student):
+                return Response(error_body('No autorizado para este alumno.'), status=403)
+            if not student.is_active:
+                errors[str(i)] = {'student': [f'{student.user.full_name} ya no está activo; no se '
+                                              f'puede recargar su saldo.']}
+                continue
+            if not (student.loyverse_id or '').strip():
+                errors[str(i)] = {'student': [f'{student.user.full_name} aún no está vinculado a '
+                                              f'cafetería. Contacte al colegio.']}
+                continue
+            parts.append((student, serializer.validated_data['amount']))
+        if errors:
+            return Response({**error_body('Revise los alumnos y los montos.', code='children_invalid'),
+                             'children': errors}, status=400)
+        group_max = topup_group_max_amount()
+        if sum((amount for _, amount in parts), Decimal('0')) > group_max:
+            return Response(error_body(f'El total de un solo pago no puede pasar de '
+                                       f'{format_amount(group_max)}. Haga dos pagos.',
+                                       code='group_total_over_max'), status=400)
+
+        if not online_payments_status(user)['online']:
+            return Response(
+                error_body('El pago en línea estará disponible próximamente. '
+                           'Mientras tanto puede recargar en efectivo en la caja de cafetería.',
+                           code='online_unavailable'),
+                status=400,
+            )
+        gateway_name = (request.data.get('gateway') or '').lower() or None
+        if gateway_name and gateway_name not in GATEWAY_CHOICES:
+            return Response(error_body('Pasarela de pago no válida.'), status=400)
+        gateway = get_gateway(gateway_name)
+
+        billing = None
+        if request.data.get('billing') not in (None, ''):
+            from apps.core.flags import truthy
+            from apps.payments.billing import BillingProfile, CardholderSerializer
+
+            holder = CardholderSerializer(data=request.data.get('billing'))
+            if not holder.is_valid():
+                return Response(
+                    {**error_body('Revise los datos del titular de la tarjeta.', code='billing_invalid'),
+                     'billing': holder.errors},
+                    status=400)
+            billing = dict(holder.validated_data)
+            if truthy(request.data.get('remember_billing', True)):
+                BillingProfile.remember(user, billing)
+
+        total = sum((amount for _, amount in parts), Decimal('0'))
+        names = ', '.join(student.user.full_name for student, _ in parts)
+        with transaction.atomic():
+            # Banorte checkouts are single-use: any open one of these children
+            # (alone, or with siblings) is superseded by this new attempt.
+            for student, amount in parts:
+                reuse_or_clear_cafeteria_checkout(student, amount=amount, gateway_name=gateway.name,
+                                                  allow_reuse=False)
+            first = StudentProfile.objects.get(pk=parts[0][0].pk)
+            payer = (first.parents.first() or user) if user.role == User.Role.ADMIN else user
+            payment = Payment.objects.create(
+                user=payer,
+                payment_type=Payment.Type.CAFETERIA,
+                amount=total,
+                description=f'Recarga cafetería · {len(parts)} alumnos: {names}'[:255],
+                gateway=gateway.name,
+                related_topup=None,
+                status=Payment.Status.PENDING,
+            )
+            topups = [
+                TopUpRequest.objects.create(student=student, amount=amount,
+                                            method=TopUpRequest.Method.ONLINE, group_payment=payment)
+                for student, amount in parts
+            ]
+
+        from apps.cafeteria.services import fail_online_topup
+        try:
+            checkout = gateway.start_checkout(payment, request=request, billing=billing)
+        except CheckoutInputError as e:
+            payment.mark_failed(e, stage='create_checkout')
+            fail_online_topup(payment)
+            return Response(error_body(str(e)), status=400)
+        except Exception as e:  # noqa: BLE001 (configuration detail goes to the log)
+            if isinstance(e, LiveCheckoutNotConfigured):
+                logger.error('Banorte checkout not configured for payment=%s: %s', payment.id, e)
+            else:
+                logger.exception('start_checkout failed for several-children top-up payment=%s '
+                                 'gateway=%s', payment.id, gateway.name)
+            payment.mark_failed(e, stage='create_checkout')
+            fail_online_topup(payment)
+            return Response(error_body(
+                'El pago en línea no está disponible en este momento. '
+                'Intente más tarde o recargue en efectivo en la caja de cafetería.'), status=502)
+
+        data = {
+            'payment_id': payment.id,
+            'amount': f'{total:.2f}',
+            'gateway': gateway.name,
+            'checkout': checkout.as_dict(),
+            'children': [{'topup_id': t.pk, 'student': t.student_id, 'amount': f'{t.amount:.2f}'}
+                         for t in topups],
+        }
+        if checkout.kind == 'redirect':
+            data['redirect_url'] = checkout.url
+        return Response(data, status=201)
+
+
 class AdminApplyTopUpView(APIView):
     """POST /api/v1/cafeteria/admin/topup/<pk>/apply/"""
     admin_area = 'cafeteria'
@@ -1353,12 +1518,20 @@ class AdminMarkTopUpPosLoadedView(APIView):
                            'y use «Aplicar» en la cola «Por aplicar».', code='use_apply'),
                 status=400,
             )
+        if topup.status == TopUpRequest.Status.REFUNDED:
+            # One child of several returned on its own (D3): its payment may
+            # still be SUCCESS for a sibling, but this child's part went back.
+            return Response(
+                error_body('Esta recarga fue reembolsada; no la cargue en el POS.'),
+                status=400,
+            )
         if topup.status != TopUpRequest.Status.COMPLETED:
             return Response(
                 error_body('La recarga aún no está acreditada en el saldo local.'),
                 status=400,
             )
-        linked = topup.payments.select_related('banorte').order_by('-created_at').first()
+        linked = (topup.payments.select_related('banorte').order_by('-created_at').first()
+                  or topup.group_payment)
         if linked is not None and linked.status == Payment.Status.REFUNDED:
             return Response(
                 error_body('Esta recarga fue reembolsada; no la cargue en el POS.'),

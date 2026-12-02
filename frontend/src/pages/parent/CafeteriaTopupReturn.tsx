@@ -12,8 +12,8 @@ import { useAuthStore } from '@/store/authStore';
 import { useMyCafeteriaPath } from '@/lib/cafeteriaScope';
 import { PAYMENT_FAILURE } from '@/lib/status/payment';
 import { apiErrorStatus } from '@/lib/apiErrors';
-import { applyNotice, applyPhrase, DEFAULT_WHATSAPP, formatWhatsapp, whatsappHref } from '@/lib/topupApply';
-import type { Payment } from '@/types';
+import { applyNotice, applyPhrase, applyPhraseShort, DEFAULT_WHATSAPP, formatWhatsapp, whatsappHref } from '@/lib/topupApply';
+import type { Payment, PaymentChild } from '@/types';
 
 /** `notfound`: the API does not know this payment for this account (404). */
 type Outcome = 'loading' | 'success' | 'failed' | 'refunded' | 'pending' | 'notfound';
@@ -24,7 +24,27 @@ type Outcome = 'loading' | 'success' | 'failed' | 'refunded' | 'pending' | 'notf
 const MAX_POLLS = 5;
 const POLL_MS = 2000;
 
-type Paid = Pick<Payment, 'id' | 'amount' | 'student_name' | 'bank_reference' | 'auth_code' | 'gateway_tx_id' | 'topup'>;
+type Paid = Pick<Payment, 'id' | 'amount' | 'student_name' | 'bank_reference' | 'auth_code' | 'gateway_tx_id' | 'topup' | 'children'>;
+
+/** One child's state after a card payment for several children (D3). */
+function childState(c: PaymentChild): { label: string; tone: string } {
+  if (c.status === 'completed') {
+    return c.applied_via === 'auto_pos'
+      ? { label: 'Ya está en la cafetería', tone: 'text-green-dark' }
+      : { label: 'Aplicada', tone: 'text-green-dark' };
+  }
+  if (c.status === 'paid') {
+    // «En unos minutos» only when the app writes it into Loyverse by itself.
+    // Otherwise (held for «Verificar» when the charge is over the unverified
+    // maximum, the automatic load off, or it failed) the school loads it.
+    if (c.loyverse_auto) return { label: 'Se carga en unos minutos', tone: 'text-amber' };
+    return c.apply_due_at && c.loyverse_push_state !== 'failed'
+      ? { label: `Se aplica ${applyPhraseShort(c.apply_due_at)}`, tone: 'text-amber' }
+      : { label: 'El colegio la carga en la cafetería', tone: 'text-amber' };
+  }
+  if (c.status === 'refunded') return { label: 'Devuelta', tone: 'text-coral' };
+  return { label: 'Pendiente', tone: 'text-muted' };
+}
 
 export default function CafeteriaTopupReturn() {
   const [params] = useSearchParams();
@@ -54,7 +74,9 @@ export default function CafeteriaTopupReturn() {
 
   // Paid but waiting for the school's POS load (scheduled apply): the balance
   // does not change yet, and the page must say so plainly.
-  const awaitingApply = outcome === 'success' && paid?.topup?.status === 'paid';
+  const children = paid?.children ?? [];
+  const awaitingApply = outcome === 'success'
+    && (paid?.topup?.status === 'paid' || children.some((c) => c.status === 'paid'));
 
   useEffect(() => {
     if (!paymentId) return;
@@ -71,8 +93,15 @@ export default function CafeteriaTopupReturn() {
           setPaid({
             id: data.id, amount: data.amount, student_name: data.student_name, gateway_tx_id: data.gateway_tx_id,
             bank_reference: data.bank_reference, auth_code: data.auth_code, topup: data.topup,
+            children: data.children ?? [],
           });
           setPolledOutcome('success');
+          if (data.children?.length) {
+            toast.success(data.children.every((c) => c.status === 'completed')
+              ? 'Pago confirmado. El saldo de cada alumno ya está en la cafetería.'
+              : 'Pago confirmado. Revise abajo el estado de cada alumno.');
+            return;
+          }
           toast.success(data.topup?.status === 'paid'
             ? 'Pago recibido. El colegio aplicará el saldo en la próxima carga.'
             : data.topup?.applied_via === 'auto_pos'
@@ -131,7 +160,15 @@ export default function CafeteriaTopupReturn() {
       title: 'Confirmando su pago…',
       text: 'Estamos verificando el estado de su recarga. Esto tomará unos segundos.',
     },
-    success: awaitingApply ? {
+    success: children.length ? {
+      icon: <CheckCircle2 className="h-10 w-10 text-green-dark" />,
+      accent: 'bg-green/10',
+      ring: 'ring-green/25',
+      title: 'Pago confirmado',
+      text: children.every((c) => c.status === 'completed')
+        ? 'Su pago quedó registrado y el saldo de cada alumno ya está cargado en la cafetería.'
+        : 'Su pago quedó registrado. Cada recarga se carga en la cafetería por separado; abajo ve el estado de cada alumno.',
+    } : awaitingApply ? {
       icon: <CheckCircle2 className="h-10 w-10 text-green-dark" />,
       accent: 'bg-green/10',
       ring: 'ring-green/25',
@@ -211,9 +248,21 @@ export default function CafeteriaTopupReturn() {
           <p className="mt-2 text-sm leading-relaxed text-muted">{content.text}</p>
           {outcome === 'success' && paid && (
             <dl className="mt-5 divide-y divide-line rounded-md border border-line text-left text-sm">
-              {paid.student_name && <div className="flex justify-between gap-3 px-4 py-2.5"><dt className="text-muted">Alumno</dt><dd className="font-medium text-ink">{paid.student_name}</dd></div>}
-              {paid.amount && <div className="flex justify-between gap-3 px-4 py-2.5"><dt className="text-muted">Recarga</dt><dd className="font-bold text-ink">{formatMXN(paid.amount)}</dd></div>}
-              {awaitingApply && (
+              {children.length > 0 && children.map((c) => {
+                const state = childState(c);
+                return (
+                  <div key={c.id} className="flex justify-between gap-3 px-4 py-2.5">
+                    <dt className="min-w-0">
+                      <span className="block font-medium text-ink">{c.student_name}</span>
+                      <span className={`block text-xs ${state.tone}`}>{state.label}</span>
+                    </dt>
+                    <dd className="font-semibold text-ink">{formatMXN(c.amount)}</dd>
+                  </div>
+                );
+              })}
+              {!children.length && paid.student_name && <div className="flex justify-between gap-3 px-4 py-2.5"><dt className="text-muted">Alumno</dt><dd className="font-medium text-ink">{paid.student_name}</dd></div>}
+              {paid.amount && <div className="flex justify-between gap-3 px-4 py-2.5"><dt className="text-muted">{children.length ? 'Total pagado' : 'Recarga'}</dt><dd className="font-bold text-ink">{formatMXN(paid.amount)}</dd></div>}
+              {awaitingApply && !children.length && (
                 <div className="flex justify-between gap-3 bg-amber/[0.06] px-4 py-2.5">
                   <dt className="whitespace-nowrap text-muted">Se aplica</dt>
                   <dd className="text-right font-semibold text-ink">{applyPhrase(paid.topup?.apply_due_at)}</dd>

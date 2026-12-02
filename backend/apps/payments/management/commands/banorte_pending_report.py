@@ -122,6 +122,13 @@ class Command(BaseCommand):
                 kind = ATTEMPT
             topup = payment.related_topup
             student = topup.student.user.full_name if topup else "-"
+            if topup is None:
+                # One card payment for several children (D3).
+                from apps.cafeteria.services import payment_topups
+
+                names = [t.student.user.full_name for t in payment_topups(payment)]
+                if names:
+                    student = "varios: " + ", ".join(names)
             line = (
                 f"{timezone.localtime(checkout.created_at):%d/%m/%Y %H:%M} · {student} · "
                 f"${payment.amount} · número de control {checkout.control_number} "

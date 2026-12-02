@@ -15,6 +15,7 @@ urlpatterns = [
     path('balance/<int:student_pk>/threshold/', views.UpdateLowBalanceThresholdView.as_view(), name='cafeteria-threshold'),
     path('balance/<int:student_pk>/budget/',    views.UpdateSpendLimitsView.as_view(),         name='cafeteria-budget'),
     path('topup/',                       views.TopUpRequestCreateView.as_view(),  name='cafeteria-topup'),
+    path('topup/multi/',                 views.TopUpMultiCreateView.as_view(),    name='cafeteria-topup-multi'),
     # Near-real-time Loyverse receipt push (fail-closed). Two shapes: bare URL
     # (auth via X-Webhook-Token or X-Loyverse-Signature) and a secret-in-URL
     # variant for Loyverse dashboard/access-token webhooks that send no headers.

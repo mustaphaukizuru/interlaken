@@ -45,7 +45,17 @@ function OperationFacts({ row }: { row: BanorteRow }) {
   return (
     <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1 rounded-sm bg-cream px-3 py-2 text-xs leading-5 text-ink">
       <dt className="text-muted">Alumno</dt><dd>{row.student_name}</dd>
-      <dt className="text-muted">Monto</dt><dd className="font-semibold">{mxn(row.amount)}</dd>
+      {b.several_children && b.charge_amount ? (
+        // One charge for several children (D3): MultiCobros shows (and «Verificar»
+        // asks for) the whole charge; this row is the child's part of it.
+        <>
+          <dt className="text-muted">Monto del cargo</dt>
+          <dd className="font-semibold">{mxn(b.charge_amount)} <span className="font-normal text-muted">(varios alumnos)</span></dd>
+          <dt className="text-muted">De este alumno</dt><dd>{mxn(row.amount)}</dd>
+        </>
+      ) : (
+        <><dt className="text-muted">Monto</dt><dd className="font-semibold">{mxn(row.amount)}</dd></>
+      )}
       <dt className="text-muted">Fecha</dt><dd>{when(b.created_at ?? row.created_at)}</dd>
       <dt className="text-muted">Referencia 1</dt>
       <dd className="flex items-center gap-1 font-mono">

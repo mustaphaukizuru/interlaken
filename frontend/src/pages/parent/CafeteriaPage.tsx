@@ -28,7 +28,7 @@ import { useSelectedChildStore } from '@/store/selectedChildStore';
 import { useAuthStore } from '@/store/authStore';
 import { cafeteriaApi, downloadBlob, paymentsApi } from '@/services/api';
 import { useMineScope, useMyCafeteriaPath } from '@/lib/cafeteriaScope';
-import type { CafeteriaBalance, CafeteriaTransaction, CheckoutStart } from '@/types';
+import type { CafeteriaBalance, CafeteriaTransaction, CheckoutStart, Payment } from '@/types';
 import { closeBanorteLightbox, openBanorteLightbox, type BanorteEvent } from '@/lib/banorteCheckout';
 import { DateRangeFilter } from '@/components/ui/DateRangeFilter';
 import { parseSort, serializeSort, type SortState } from '@/components/ui/SortableTh';
@@ -60,6 +60,8 @@ const TOPUP_MIN = 20;
 type Step = 1 | 2 | 3 | 4;
 // Fallback until /payments/availability/ answers (`max_amount`, $1,000 since 2026-11-22).
 const TOPUP_MAX = 1000;
+// The total of one card payment for several children (`group_max_amount`, $2,000).
+const TOPUP_GROUP_MAX = 2000;
 // Quick amounts in the top-up form ($20 and $50 for a snack or a lunch).
 const TOPUP_PRESETS = [20, 50, 100, 200, 300, 500];
 
@@ -118,6 +120,8 @@ export default function CafeteriaPage() {
   // 2026-11-08: the "$1 (prueba)" option is gone).
   const topupMin = availability?.min_amount ? Number(availability.min_amount) || TOPUP_MIN : TOPUP_MIN;
   const topupMax = availability?.max_amount ? Number(availability.max_amount) || TOPUP_MAX : TOPUP_MAX;
+  const groupMax = availability?.group_max_amount
+    ? Number(availability.group_max_amount) || TOPUP_GROUP_MAX : TOPUP_GROUP_MAX;
   // Families pay by card only; there is no "pago en caja escolar" request.
   const topupMethod = 'online' as const;
   // Card top-ups reach the balance at the school's next POS load (7:30 on
@@ -129,6 +133,11 @@ export default function CafeteriaPage() {
   const instantLoad = loadsInstantly(policy);
   const whatsapp = policy?.whatsapp ?? DEFAULT_WHATSAPP;
   const [selectedStudent, setSelectedStudent] = useState<number | null>(null);
+  // «Recargar a varios hijos en un solo pago» (owner points 2026-12-01, D3):
+  // one card charge for several children, an amount per child. Banorte held a
+  // sibling's same-amount payment made minutes after the first as a duplicate.
+  const [multiMode, setMultiMode] = useState(false);
+  const [multiAmounts, setMultiAmounts] = useState<Record<number, string>>({});
   // Recarga wizard step (BACKLOG P1-D1): 1 alumno+monto, 2 método, 3 revisión.
   const [showTopup, setShowTopup] = useState(false);
   const [topupStep, setTopupStep] = useState<Step>(1);
@@ -313,6 +322,49 @@ export default function CafeteriaPage() {
     && topupAmountNum >= topupMin
     && topupAmountNum <= topupMax;
 
+  // Several children, one payment (D3): an amount per child, empty = not this one.
+  const topupKids = (balances ?? []).filter(canTopUp);
+  const canMulti = !mine && topupKids.length >= 2;
+  const multiRows = topupKids.map((b) => {
+    const raw = multiAmounts[b.student.id] ?? '';
+    const num = parseFloat(raw);
+    const issue = raw === '' ? null
+      : !Number.isFinite(num) || num <= 0 ? 'Escriba un monto válido.'
+        : num < topupMin ? `El mínimo por alumno es $${topupMin}.`
+          : num > topupMax ? `El máximo por alumno es $${topupMax.toLocaleString('es-MX')}.` : null;
+    return { b, raw, num, issue };
+  });
+  const multiPicked = multiRows.filter((r) => r.raw !== '');
+  const multiTotal = multiPicked.reduce((sum, r) => sum + (Number.isFinite(r.num) ? r.num : 0), 0);
+  // The server refuses a larger total too (CAFETERIA_TOPUP_GROUP_MAX).
+  const multiOverMax = multiPicked.length >= 2 && multiTotal > groupMax;
+  const multiValid = multiPicked.length >= 1 && multiPicked.every((r) => !r.issue) && !multiOverMax;
+  // One child picked in this mode is an ordinary single-child payment.
+  const payMulti = multiMode && multiPicked.length >= 2;
+  const payStudent = multiMode ? (multiPicked[0]?.b.student.id ?? null) : selectedStudent;
+  const payAmount = multiMode ? multiTotal : topupAmountNum;
+  const stepOneReady = multiMode ? multiValid : topupAmountValid && !!selectedStudent;
+  const resetTopup = () => {
+    setShowTopup(false); setTopupAmount(''); setTopupStep(1); setMultiMode(false); setMultiAmounts({});
+  };
+
+  // The bank holds a second same-amount payment made minutes later for a
+  // sibling (D3): recent successful payments of this family, to suggest one payment.
+  const { data: recentPaid, dataUpdatedAt: recentPaidAt } = useQuery({
+    queryKey: ['payments-recent-success', userId],
+    queryFn: () => paymentsApi.getMyPayments({ status: 'success', ordering: '-date' })
+      .then((r) => ((r.data?.results ?? r.data ?? []) as Payment[])),
+    enabled: showTopup && canMulti,
+    staleTime: 30_000,
+  });
+  const siblingSameAmount = !multiMode && canMulti && topupAmountValid && selectedStudent != null
+    && (recentPaid ?? []).some((p) => (
+      p.student_id != null && p.student_id !== selectedStudent
+      && Number(p.amount) === topupAmountNum
+      // Measured from when the list was read (refreshed every 30 s while open).
+      && recentPaidAt - Date.parse(p.created_at) <= 30 * 60_000
+    ));
+
   const navigate = useNavigate();
   const [paying, setPaying] = useState(false);
 
@@ -356,7 +408,7 @@ export default function CafeteriaPage() {
       done = true;
       setPaying(false);
       void queryClient.invalidateQueries({ queryKey: ['cafeteria-balances'] });
-      toast(scheduled && !loadsInstantly(policy, topupAmountNum)
+      toast(scheduled && !loadsInstantly(policy, payAmount)
         ? 'Cerró la ventana de pago. Si completó el pago, aparecerá como «Recarga por aplicar» en unos minutos.'
         : 'Cerró la ventana de pago. Si completó el pago, lo verá reflejado en unos minutos.');
     };
@@ -373,23 +425,25 @@ export default function CafeteriaPage() {
   // double click before the button shows it is busy.
   const once = useSingleFlight();
   const topupMutation = useMutation({
-    mutationFn: () => cafeteriaApi.requestTopUp(selectedStudent!, topupAmountNum, topupMethod, {
-      billing: { ...cardholder }, remember_billing: rememberCardholder,
-    }),
+    mutationFn: (): Promise<{ data: { payment_id?: number; checkout?: CheckoutStart } }> => {
+      const extra = { billing: { ...cardholder }, remember_billing: rememberCardholder };
+      return payMulti
+        ? cafeteriaApi.requestTopUpMulti(
+          multiPicked.map((r) => ({ student: r.b.student.id, amount: r.num })), extra)
+        : cafeteriaApi.requestTopUp(payStudent!, payAmount, topupMethod, extra);
+    },
     onSuccess: ({ data }) => {
       if (data?.checkout) {
         const checkout = data.checkout;
         // Back from the bank, the page opens on the child that was paid for
         // (its «Recarga por aplicar» visible), not the previously selected sibling.
-        if ((balances?.length ?? 0) > 1 && selectedStudent != null) setChildId(selectedStudent);
-        setShowTopup(false);
-        setTopupAmount('');
-        setTopupStep(1);
+        if ((balances?.length ?? 0) > 1 && payStudent != null) setChildId(payStudent);
+        resetTopup();
         if (checkout.kind === 'lightbox' && data.payment_id) {
           void payWithBanorte(data.payment_id, checkout);
         } else if (checkout.kind === 'redirect') {
           // Local development without Banorte credentials: the mock page.
-          window.location.href = checkout.url;
+          window.location.assign(checkout.url);
         }
         return;
       }
@@ -769,12 +823,12 @@ export default function CafeteriaPage() {
         open={showTopup}
         // While «Ir a pagar» runs the Banorte window is about to open: closing
         // now would leave a payment started behind a closed dialog.
-        onClose={() => { if (topupMutation.isPending) return; setShowTopup(false); setTopupAmount(''); setTopupStep(1); }}
+        onClose={() => { if (topupMutation.isPending) return; resetTopup(); }}
         title="Recargar cafetería"
         maxWidth={520}
       >
         <ol className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide" aria-label="Pasos">
-          {([`${holderLabel} y monto`, 'Método de pago', 'Titular de la tarjeta', 'Revisar']).map((label, i) => {
+          {([multiMode ? 'Alumnos y montos' : `${holderLabel} y monto`, 'Método de pago', 'Titular de la tarjeta', 'Revisar']).map((label, i) => {
             const n = (i + 1) as Step;
             const state = n < topupStep ? 'done' : n === topupStep ? 'current' : 'todo';
             return (
@@ -787,7 +841,56 @@ export default function CafeteriaPage() {
           })}
         </ol>
 
-        {topupStep === 1 && (
+        {topupStep === 1 && multiMode && (
+          <fieldset className="space-y-3">
+            <legend className="label">Alumnos y montos</legend>
+            <p className="text-xs text-subtle">
+              Un solo pago con tarjeta para varios hijos: escriba el monto de cada uno y deje vacío el de quien no recarga.
+              Mínimo ${topupMin} y máximo ${topupMax.toLocaleString('es-MX')} por alumno.
+            </p>
+            <ul className="divide-y divide-line rounded-md border border-line">
+              {multiRows.map((r) => (
+                <li key={r.b.student.id} className="flex flex-col gap-1.5 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                  <label htmlFor={`multi-amount-${r.b.student.id}`} className="min-w-0 text-sm">
+                    <span className="block font-semibold text-ink">{r.b.student.user.full_name}</span>
+                    <span className="block text-xs text-subtle">Saldo {formatMXN(r.b.balance)}</span>
+                  </label>
+                  <div className="sm:w-36">
+                    <input
+                      id={`multi-amount-${r.b.student.id}`}
+                      type="number"
+                      inputMode="decimal"
+                      min={topupMin}
+                      max={topupMax}
+                      className="input-field min-h-[44px] text-base"
+                      placeholder="Sin recarga"
+                      value={r.raw}
+                      aria-invalid={r.issue ? true : undefined}
+                      aria-describedby={r.issue ? `multi-amount-${r.b.student.id}-error` : undefined}
+                      onChange={(e) => setMultiAmounts((prev) => ({ ...prev, [r.b.student.id]: e.target.value }))}
+                    />
+                    {r.issue && <p id={`multi-amount-${r.b.student.id}-error`} className="mt-1 text-xs text-coral">{r.issue}</p>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <p className="flex items-center justify-between rounded-md bg-cream-2 px-3 py-2.5 text-sm" aria-live="polite">
+              <span className="text-muted">Total ({multiPicked.length} {multiPicked.length === 1 ? 'alumno' : 'alumnos'})</span>
+              <strong className="text-ink">{formatMXN(multiTotal)} MXN</strong>
+            </p>
+            {multiOverMax && (
+              <p className="text-xs text-coral" role="alert">
+                {`El total de un solo pago no puede pasar de $${groupMax.toLocaleString('es-MX')}. Haga dos pagos.`}
+              </p>
+            )}
+            <button type="button" className="min-h-[44px] text-sm font-semibold text-purple underline-offset-2 hover:underline"
+              onClick={() => { setMultiMode(false); setMultiAmounts({}); }}>
+              Recargar a un solo alumno
+            </button>
+          </fieldset>
+        )}
+
+        {topupStep === 1 && !multiMode && (
           <>
             <div>
               <label className="label" htmlFor="topup-student">{holderLabel}</label>
@@ -846,6 +949,20 @@ export default function CafeteriaPage() {
                 ))}
               </div>
             </div>
+            {siblingSameAmount && (
+              <p role="note" className="rounded-md border border-amber/40 bg-amber/[0.07] px-3 py-2.5 text-xs leading-relaxed text-ink">
+                Para que el banco no retenga el segundo pago, recargue a varios hijos en un solo pago.
+              </p>
+            )}
+            {canMulti && (
+              <button type="button" className="min-h-[44px] text-left text-sm font-semibold text-purple underline-offset-2 hover:underline"
+                onClick={() => {
+                  setMultiAmounts(selectedStudent != null && topupAmount ? { [selectedStudent]: topupAmount } : {});
+                  setMultiMode(true);
+                }}>
+                Recargar a varios hijos en un solo pago
+              </button>
+            )}
           </>
         )}
 
@@ -871,7 +988,7 @@ export default function CafeteriaPage() {
                 <span className="block text-xs text-muted">
                   {!onlineAvailable
                     ? 'Muy pronto podrá pagar con tarjeta desde el portal. Mientras tanto, recargue en efectivo en la caja de cafetería.'
-                    : loadsInstantly(policy, topupAmountNum)
+                    : loadsInstantly(policy, payAmount)
                       ? 'El saldo se aplica en unos segundos.'
                       : scheduled
                         ? sentence(`El saldo se aplica ${applyPhrase(policy?.next_apply_at)}`)
@@ -915,11 +1032,22 @@ export default function CafeteriaPage() {
 
         {topupStep === 4 && (
           <dl className="divide-y divide-line rounded-md border border-line text-sm">
-            <div className="flex justify-between gap-3 px-4 py-3"><dt className="text-muted">{holderLabel}</dt><dd className="font-medium text-ink">{(balances ?? []).find((b) => b.student.id === selectedStudent)?.student.user.full_name ?? ''}</dd></div>
-            <div className="flex justify-between gap-3 px-4 py-3"><dt className="text-muted">Monto</dt><dd className="font-bold text-ink">{formatMXN(topupAmountNum)} MXN</dd></div>
+            {payMulti ? (
+              <>
+                {multiPicked.map((r) => (
+                  <div key={r.b.student.id} className="flex justify-between gap-3 px-4 py-3"><dt className="text-muted">{r.b.student.user.full_name}</dt><dd className="font-medium text-ink">{formatMXN(r.num)}</dd></div>
+                ))}
+                <div className="flex justify-between gap-3 px-4 py-3"><dt className="text-muted">Total (un solo pago)</dt><dd className="font-bold text-ink">{formatMXN(payAmount)} MXN</dd></div>
+              </>
+            ) : (
+              <>
+                <div className="flex justify-between gap-3 px-4 py-3"><dt className="text-muted">{holderLabel}</dt><dd className="font-medium text-ink">{(balances ?? []).find((b) => b.student.id === payStudent)?.student.user.full_name ?? ''}</dd></div>
+                <div className="flex justify-between gap-3 px-4 py-3"><dt className="text-muted">Monto</dt><dd className="font-bold text-ink">{formatMXN(payAmount)} MXN</dd></div>
+              </>
+            )}
             <div className="flex justify-between gap-3 px-4 py-3"><dt className="text-muted">Método</dt><dd className="font-medium text-ink">Tarjeta Visa o Mastercard</dd></div>
             <div className="flex justify-between gap-3 px-4 py-3"><dt className="text-muted">Titular</dt><dd className="text-right font-medium text-ink">{`${cardholder.first_name} ${cardholder.last_name}`.trim()} · CP {cardholder.postal_code}</dd></div>
-            {scheduled && !loadsInstantly(policy, topupAmountNum) && (
+            {scheduled && !loadsInstantly(policy, payAmount) && (
               <div className="flex justify-between gap-3 px-4 py-3"><dt className="whitespace-nowrap text-muted">Se aplica</dt><dd className="text-right font-medium text-ink">{applyPhrase(policy?.next_apply_at)}</dd></div>
             )}
             <div className="px-4 py-3 text-xs text-muted">
@@ -934,7 +1062,7 @@ export default function CafeteriaPage() {
           {topupStep > 1 ? (
             <Button variant="secondary" onClick={() => setTopupStep((s) => (s - 1) as Step)} disabled={topupMutation.isPending} className="min-h-[44px] flex-1">Atrás</Button>
           ) : (
-            <Button variant="secondary" onClick={() => { setShowTopup(false); setTopupAmount(''); setTopupStep(1); }} className="min-h-[44px] flex-1">Cancelar</Button>
+            <Button variant="secondary" onClick={resetTopup} className="min-h-[44px] flex-1">Cancelar</Button>
           )}
           {topupStep < 4 ? (
             <Button
@@ -943,7 +1071,7 @@ export default function CafeteriaPage() {
                 if (topupStep === 3 && !cardholderReady) { setCardholderTouched(true); return; }
                 setTopupStep((s) => (s + 1) as Step);
               }}
-              disabled={(topupStep === 1 && (!topupAmountValid || !selectedStudent)) || (topupStep === 2 && !onlineAvailable)}
+              disabled={(topupStep === 1 && !stepOneReady) || (topupStep === 2 && !onlineAvailable)}
               className="min-h-[44px] flex-1"
             >
               Continuar
@@ -953,7 +1081,7 @@ export default function CafeteriaPage() {
               variant="primary"
               loading={topupMutation.isPending}
               onClick={() => once(() => topupMutation.mutateAsync())}
-              disabled={!topupAmountValid || !selectedStudent || !onlineAvailable || !cardholderReady}
+              disabled={!stepOneReady || !payStudent || !onlineAvailable || !cardholderReady}
               className="min-h-[44px] flex-1"
             >
               Ir a pagar

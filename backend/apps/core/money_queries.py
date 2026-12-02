@@ -113,6 +113,8 @@ def _payment_checks() -> list[LockedQuery]:
 
 
 def _cafeteria_checks() -> list[LockedQuery]:
+    from django.db.models import Q
+
     from apps.accounts.models import StudentProfile
     from apps.cafeteria.models import CafeteriaBalance, TopUpRequest
     from apps.payments.models import Payment
@@ -146,10 +148,28 @@ def _cafeteria_checks() -> list[LockedQuery]:
             "Pago de una recarga pagada (pago)",
             "apps/cafeteria/services.py _paid_payment(lock=True)",
             lambda: _first(
-                Payment.objects.filter(related_topup_id=MISSING, status=Payment.Status.SUCCESS)
+                Payment.objects.filter(
+                    Q(related_topup_id=MISSING) | Q(pk=MISSING), status=Payment.Status.SUCCESS
+                )
                 .select_for_update()
                 .order_by("-created_at", "-pk")
             ),
+        ),
+        LockedQuery(
+            "Recargas de un pago para varios alumnos (recargas)",
+            "apps/cafeteria/services.py payment_topups(lock=True)",
+            lambda: TopUpRequest.objects.filter(group_payment_id=MISSING)
+            .select_for_update(of=("self",))
+            .select_related("student__user")
+            .order_by("pk"),
+        ),
+        LockedQuery(
+            "Devolución de un pago para varios alumnos (recargas)",
+            "apps/cafeteria/services.py refund_paid_topup",
+            lambda: TopUpRequest.objects.select_for_update(of=("self",))
+            .select_related("student__user")
+            .filter(group_payment_id=MISSING)
+            .order_by("pk"),
         ),
         LockedQuery(
             "Espejo de recargas en caja (recargas pagadas)",

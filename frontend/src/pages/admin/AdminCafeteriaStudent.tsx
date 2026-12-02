@@ -22,7 +22,7 @@ import { DataTable } from '@/components/ui/DataTable';
 import { ExportMenu } from '@/components/admin/ExportMenu';
 import { CardRefundConfirm } from '@/components/admin/CardRefundConfirm';
 import { AllergyNotice } from '@/components/admin/CafeteriaAllergy';
-import { isCardTopUp, movementSign } from '@/lib/status/cafeteria';
+import { isCardTopUp, isCardTopUpPart, movementSign } from '@/lib/status/cafeteria';
 import { MovementAmount } from '@/components/admin/MovementAmount';
 import { useAdjustmentsList, useTransactionsList, CAF_MONEY_VIEWS } from '@/hooks/queries/cafeteria';
 import { invalidateEntity } from '@/hooks/queries/keys';
@@ -462,7 +462,7 @@ export default function AdminCafeteriaStudent() {
           )
         }
       >
-        {cardRefund && <CardRefundConfirm checked={bankDone} onChange={setBankDone} />}
+        {cardRefund && <CardRefundConfirm checked={bankDone} onChange={setBankDone} partAmount={refundTx && isCardTopUpPart(refundTx) ? refundTx.amount : null} />}
         <Input
           label="Motivo (opcional)"
           maxLength={500}

@@ -36,6 +36,19 @@ def topup_max_amount() -> Decimal:
     return value.quantize(Decimal('0.01')) if value >= TOPUP_MIN_AMOUNT else Decimal('1000.00')
 
 
+def topup_group_max_amount() -> Decimal:
+    """The largest total of one card payment for several children
+    (``settings.CAFETERIA_TOPUP_GROUP_MAX``, $2,000, set by the owner 2026-12-02). Never below the
+    single-child maximum; a malformed value falls back to $2,000."""
+    from django.conf import settings
+
+    try:
+        value = Decimal(str(getattr(settings, 'CAFETERIA_TOPUP_GROUP_MAX', '2000')))
+    except (ArithmeticError, ValueError, TypeError):
+        value = Decimal('2000')
+    return max(value, topup_max_amount()).quantize(Decimal('0.01'))
+
+
 class LoyverseProfileSerializer(serializers.ModelSerializer):
     """Read-only Loyverse customer snapshot for the admin student console."""
     class Meta:
@@ -529,8 +542,11 @@ class TopUpLogSerializer(serializers.ModelSerializer):
         # ``payments`` is the reverse accessor of Payment.related_topup. Read
         # via .all() so the view's ordered Prefetch is honoured (an .order_by()
         # here would discard the prefetch cache and re-query per row).
+        # Several children, one card payment (D3): the shared ``group_payment``.
         if not hasattr(obj, '_cached_payment'):
-            obj._cached_payment = next(iter(obj.payments.all()), None)
+            from apps.cafeteria.services import topup_card_payment
+
+            obj._cached_payment = topup_card_payment(obj)
         return obj._cached_payment
 
     def get_gateway(self, obj):
@@ -563,6 +579,10 @@ class TopUpLogSerializer(serializers.ModelSerializer):
             return None
         return {
             'control_number': checkout.control_number,
+            # One charge for several children (D3): MultiCobros shows the
+            # whole charge; ``amount`` of the row is this child's part.
+            'charge_amount': f'{p.amount:.2f}',
+            'several_children': obj.group_payment_id is not None and obj.group_payment_id == p.pk,
             'created_at': checkout.created_at,
             'referencia': checkout.referencia,
             'codigo_aut': checkout.codigo_aut,

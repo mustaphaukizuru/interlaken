@@ -155,6 +155,16 @@ class TopUpRequest(models.Model):
                        StudentProfile, on_delete=models.PROTECT,
                        related_name='topup_requests')
     amount       = models.DecimalField(max_digits=10, decimal_places=2)
+    # «Recargar a varios hijos en un solo pago» (owner points 2026-12-01, D3):
+    # ONE card payment for several children. Each child keeps its own top-up
+    # (this row, with its own ``amount``); the payment links them here, and
+    # its ``related_topup`` stays empty. A single-child payment keeps using
+    # ``Payment.related_topup`` and leaves this empty. The parts always add up
+    # to the payment (``cafeteria.services.payment_topups``).
+    group_payment = models.ForeignKey(
+        'payments.Payment', on_delete=models.PROTECT, null=True, blank=True,
+        related_name='group_topups',
+        help_text='One card payment for several children: the payment this top-up is part of.')
     method       = models.CharField(max_length=20, choices=Method.choices, default=Method.OFFICE)
     status       = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
     payment_ref  = models.CharField(max_length=200, blank=True)

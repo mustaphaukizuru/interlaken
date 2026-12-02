@@ -70,14 +70,17 @@ def _empty_day(d: date, keys=CHANNEL_KEYS) -> dict:
 
 
 def portal_topups(lo, hi):
+    from apps.cafeteria.services import topup_payment_q
     from apps.payments.models import Payment
     from apps.payments.multicobros import simulated_topup_ids
 
+    # One row per child: a card payment for several children counts once in
+    # money (its parts add up to it), one recarga per child.
     return (
         TopUpRequest.objects.filter(
             method=TopUpRequest.Method.ONLINE, status=TopUpRequest.Status.COMPLETED
         )
-        .exclude(payments__status=Payment.Status.REFUNDED)
+        .exclude(topup_payment_q(status=Payment.Status.REFUNDED))
         .exclude(pk__in=simulated_topup_ids())
         .annotate(paid_at=Coalesce("processed_at", "applied_at", "created_at"))
         .filter(paid_at__gte=lo, paid_at__lt=hi)

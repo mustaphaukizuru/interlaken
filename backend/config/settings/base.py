@@ -441,6 +441,10 @@ CAFETERIA_TOPUP_PUSH_UNVERIFIED_MAX = env('CAFETERIA_TOPUP_PUSH_UNVERIFIED_MAX',
 # School, 2026-11-22: $1,000 (was $2,000). The form reads it from
 # /payments/availability/ (``max_amount``) and the top-up endpoint enforces it.
 CAFETERIA_TOPUP_MAX = env('CAFETERIA_TOPUP_MAX', default='1000')
+# The largest total of ONE card payment for several children (MXN, D3 review
+# 2026-12-02; the owner may change it). Each child still follows
+# CAFETERIA_TOPUP_MAX.
+CAFETERIA_TOPUP_GROUP_MAX = env('CAFETERIA_TOPUP_GROUP_MAX', default='2000')
 
 # ── PAYMENTS ──────────────────────────────────────────────
 # Banorte "Ventana de Comercio Electrónico Cifrada" is the only gateway

@@ -306,6 +306,10 @@ export interface BanorteVerifyResult {
 
 export interface BanorteOperation {
   control_number: string;
+  /** The whole card charge as MultiCobros shows it (one child's row may be a part of it). */
+  charge_amount?: string;
+  /** The charge paid for several children (D3). */
+  several_children?: boolean;
   /** When the attempt was opened (the date to look for in MultiCobros). */
   created_at?: string;
   referencia: string;
@@ -380,6 +384,23 @@ export interface CafeteriaStudentDetail {
   loyverse: LoyverseProfile | null;
 }
 
+/** One child's part of a card payment for several children (owner points 2026-12-01, D3). */
+export interface PaymentChild {
+  id: number;
+  student_id: number;
+  student_name: string;
+  amount: string;
+  status: 'pending' | 'paid' | 'completed' | 'failed' | 'refunded';
+  apply_due_at: string | null;
+  applied_at: string | null;
+  /** 'auto_pos': the app already wrote it into Loyverse (spendable now). */
+  applied_via?: string;
+  /** 'failed': the app could not write it into Loyverse; the school loads it. */
+  loyverse_push_state?: string;
+  /** The app writes it into Loyverse by itself, now or within minutes. */
+  loyverse_auto?: boolean;
+}
+
 export interface Payment {
   id: number;
   // Only cafetería top-ups are sold through the app; 'other' is a legacy bucket.
@@ -410,6 +431,8 @@ export interface Payment {
     /** 'auto_pos': the app already wrote it into Loyverse (spendable now). */
     applied_via?: string;
   } | null;
+  /** One card payment for several children (D3): each child's part. `[]` for one child. */
+  children?: PaymentChild[];
   created_at: string;
   updated_at: string;
   /** Admin ledger only. */

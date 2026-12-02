@@ -77,6 +77,49 @@ describe('CafeteriaTopupReturn polling', () => {
     expect(toastSuccess).toHaveBeenCalledWith('Pago confirmado. El saldo ya está en la cafetería.');
   });
 
+  it('one payment for several children lists each child with its own state (D3)', async () => {
+    getStatus.mockResolvedValue({ data: {
+      id: 77, status: 'success', amount: '250.00', student_name: 'Ana, Luis', gateway_tx_id: 'IK77',
+      topup: null,
+      children: [
+        { id: 1, student_id: 10, student_name: 'Ana Quintana', amount: '100.00', status: 'completed',
+          apply_due_at: null, applied_at: '2030-01-07T15:00:00Z', applied_via: 'auto_pos', loyverse_push_state: 'pushed' },
+        { id: 2, student_id: 12, student_name: 'Luis Quintana', amount: '150.00', status: 'paid',
+          apply_due_at: null, applied_at: null, applied_via: '', loyverse_push_state: 'waiting', loyverse_auto: true },
+      ],
+    } } as never);
+    renderAt('?payment_id=77');
+
+    expect(await screen.findByText('Pago confirmado')).toBeInTheDocument();
+    expect(screen.getByText('Ana Quintana')).toBeInTheDocument();
+    expect(screen.getByText('Ya está en la cafetería')).toBeInTheDocument();
+    expect(screen.getByText('Luis Quintana')).toBeInTheDocument();
+    expect(screen.getByText('Se carga en unos minutos')).toBeInTheDocument();
+    expect(screen.getByText('Total pagado')).toBeInTheDocument();
+    expect(screen.getByText('$250.00')).toBeInTheDocument();
+    expect(toastSuccess).toHaveBeenCalledWith('Pago confirmado. Revise abajo el estado de cada alumno.');
+  });
+
+  it('a child the app does not load by itself is never promised «en unos minutos» (review 2026-12-02)', async () => {
+    getStatus.mockResolvedValue({ data: {
+      id: 78, status: 'success', amount: '1500.00', student_name: 'Ana, Luis', gateway_tx_id: 'IK78',
+      topup: null,
+      children: [
+        // Over the unverified maximum: held for «Verificar en MultiCobros».
+        { id: 1, student_id: 10, student_name: 'Ana Quintana', amount: '800.00', status: 'paid',
+          apply_due_at: null, applied_at: null, applied_via: '', loyverse_push_state: '', loyverse_auto: false },
+        // The app gave up on this card.
+        { id: 2, student_id: 12, student_name: 'Luis Quintana', amount: '700.00', status: 'paid',
+          apply_due_at: null, applied_at: null, applied_via: '', loyverse_push_state: 'failed', loyverse_auto: false },
+      ],
+    } } as never);
+    renderAt('?payment_id=78');
+
+    expect(await screen.findByText('Pago confirmado')).toBeInTheDocument();
+    expect(screen.queryByText('Se carga en unos minutos')).toBeNull();
+    expect(screen.getAllByText('El colegio la carga en la cafetería')).toHaveLength(2);
+  });
+
   it('a paid top-up waiting for the POS load says when it applies and offers WhatsApp', async () => {
     getStatus.mockResolvedValue({ data: {
       id: 41, status: 'success', amount: '200.00', student_name: 'Ana', gateway_tx_id: 'IK9',

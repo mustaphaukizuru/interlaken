@@ -111,7 +111,8 @@ def reference_for(topup, payment=None) -> str:
     if topup.method == TopUpRequest.Method.ONLINE:
         from apps.cafeteria.services import _topup_reference
 
-        return _topup_reference(payment)
+        # One child of several (D3): that child's own reference.
+        return _topup_reference(payment, topup)
     return f"topup-desk-{topup.pk}" if topup.desk_method else f"topup-request-{topup.pk}"
 
 
@@ -330,7 +331,10 @@ def link_mirrored_topup(topup_id, transaction_id, *, actor):
                     "Verifique primero la operación en MultiCobros (Banorte).",
                     code="needs_verification",
                 )
-            amount = cents(payment.amount)
+            from apps.cafeteria.services import topup_amount
+
+            # One child of several (D3): the child's own part, never the whole charge.
+            amount = cents(topup_amount(payment, topup))
         else:
             if not is_hand_load(topup):
                 raise HandLoadError(
@@ -397,8 +401,10 @@ def pos_mirror_map(rows) -> dict:
     waiting = []
     for t in rows:
         if t.method == TopUpRequest.Method.ONLINE and t.status == TopUpRequest.Status.PAID:
-            payments = list(t.payments.all())
-            amount = payments[0].amount if payments else t.amount
+            from apps.cafeteria.services import topup_amount, topup_card_payment
+
+            payment = topup_card_payment(t)
+            amount = topup_amount(payment, t) if payment is not None else t.amount
         elif is_hand_load(t):
             amount = t.amount
         else:

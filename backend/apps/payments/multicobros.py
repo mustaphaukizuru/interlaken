@@ -531,8 +531,10 @@ def apply_verified(payment, *, quick_read: bool = False) -> dict:
     own path). Never raises: a failure leaves it for the next sync
     (``pos_unknown``). ``quick_read`` reads Loyverse in one short attempt (the
     report upload applies many in one request)."""
+    from apps.cafeteria.services import payment_topups
+
     applied = {"apply_state": "not_applicable", "balance": None}
-    if payment.status == Payment.Status.SUCCESS and payment.related_topup_id:
+    if payment.status == Payment.Status.SUCCESS and payment_topups(payment):
         from apps.cafeteria.services import apply_after_verification
 
         try:
@@ -564,13 +566,13 @@ def online_topups_awaiting_staff():
     to be loaded into the Loyverse POS and applied (scheduled mode), or credited
     locally and still to verify in MultiCobros and/or load into the POS."""
     from apps.cafeteria.models import TopUpRequest
+    from apps.cafeteria.services import topup_payment_q
 
     return TopUpRequest.objects.filter(
         Q(status=TopUpRequest.Status.PAID)
         | Q(status=TopUpRequest.Status.COMPLETED, pos_loaded_at__isnull=True),
+        topup_payment_q(status=Payment.Status.SUCCESS, banorte__mode="PRD"),
         method=TopUpRequest.Method.ONLINE,
-        payments__status=Payment.Status.SUCCESS,
-        payments__banorte__mode="PRD",
     ).distinct()
 
 
@@ -583,6 +585,7 @@ def paid_topups_awaiting_verification():
     the fact. The console's «Por verificar» badge and the dashboard card count
     these; same rule as ``Payment.needs_bank_verification``."""
     from apps.cafeteria.models import TopUpRequest
+    from apps.cafeteria.services import topup_payment_q
 
     status = TopUpRequest.Status
     return (
@@ -591,27 +594,34 @@ def paid_topups_awaiting_verification():
             | Q(status=status.COMPLETED, applied_via=TopUpRequest.AppliedVia.AUTO_POS),
             method=TopUpRequest.Method.ONLINE,
         )
-        .exclude(payments__status=Payment.Status.REFUNDED)
+        .exclude(topup_payment_q(status=Payment.Status.REFUNDED))
         .filter(
-            payments__status=Payment.Status.SUCCESS,
-            payments__banorte__mode="PRD",
-            payments__banorte__resultado_payw=BanorteCheckout.Result.APPROVED,
-            payments__banorte__verified_at__isnull=True,
+            topup_payment_q(
+                status=Payment.Status.SUCCESS,
+                banorte__mode="PRD",
+                banorte__resultado_payw=BanorteCheckout.Result.APPROVED,
+                banorte__verified_at__isnull=True,
+            )
         )
         .distinct()
     )
 
 
 def simulated_topup_ids():
-    """``TopUpRequest`` ids paid in a Payworks simulation (subquery): never loaded into the POS."""
-    return (
-        BanorteCheckout.objects.exclude(mode="PRD")
-        .filter(payment__related_topup__isnull=False)
-        .values("payment__related_topup_id")
-    )
+    """``TopUpRequest`` ids paid in a Payworks simulation (subquery): never loaded
+    into the POS. Every child of a simulated payment for several children too."""
+    from apps.cafeteria.models import TopUpRequest
+
+    simulated = BanorteCheckout.objects.exclude(mode="PRD")
+    return TopUpRequest.objects.filter(
+        Q(pk__in=simulated.filter(payment__related_topup__isnull=False).values(
+            "payment__related_topup_id"))
+        | Q(group_payment__in=simulated.values("payment_id"))
+    ).values("pk")
 
 
-_TOPUP_REF_RE = re.compile(r"^topup-payment-(\d+)$")
+# ``topup-payment-<payment>``, or ``…-<topup>`` for one child of several (D3).
+_TOPUP_REF_RE = re.compile(r"^topup-payment-(\d+)(?:-\d+)?$")
 
 
 def card_payment_for_transaction(tx) -> Payment | None:

@@ -32,6 +32,7 @@ from uuid import uuid4
 import requests
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from requests.adapters import HTTPAdapter
@@ -1127,10 +1128,92 @@ def sync_all_balances():
     return {'synced': seeded, 'failed': failed}
 
 
-def _topup_reference(payment) -> str:
+# ── One card payment, one or several children (owner points 2026-12-01, D3) ──
+# A single-child payment links its top-up through ``Payment.related_topup``.
+# «Recargar a varios hijos en un solo pago» links several top-ups through
+# ``TopUpRequest.group_payment`` and leaves ``related_topup`` empty; each child
+# keeps its own top-up, amount, Loyverse write and ledger row. These helpers
+# are the only place that tells the two apart.
+
+
+def is_group_payment(payment) -> bool:
+    """A payment for several children (``TopUpRequest.group_payment``)."""
+    return (payment is not None and getattr(payment, 'related_topup_id', None) is None
+            and payment.pk is not None and payment.group_topups.exists())
+
+
+def payment_topups(payment, *, lock=False) -> list:
+    """The top-ups a cafetería payment pays for, oldest first: its
+    ``related_topup``, or every top-up of a several-children payment. ``[]``
+    when it pays for none. ``lock`` takes the top-up row locks in pk order
+    (the lock order every path uses: top-ups by pk, then each wallet)."""
+    from apps.cafeteria.models import TopUpRequest
+
+    if payment is None or payment.pk is None:
+        return []
+    if getattr(payment, 'related_topup_id', None) is not None:
+        qs = TopUpRequest.objects.filter(pk=payment.related_topup_id)
+    else:
+        qs = TopUpRequest.objects.filter(group_payment_id=payment.pk)
+    if lock:
+        # Only the top-up rows (not the joined student/user rows).
+        qs = qs.select_for_update(of=('self',))
+    return list(qs.select_related('student__user').order_by('pk'))
+
+
+def group_parts_add_up(payment, topups=None) -> bool:
+    """The parts of a several-children payment add up to its amount, to the
+    cent. Always True for a single-child payment."""
+    if not is_group_payment(payment):
+        return True
+    topups = payment_topups(payment) if topups is None else topups
+    total = sum((Decimal(str(t.amount)) for t in topups), Decimal('0'))
+    return len(topups) >= 2 and total == Decimal(str(payment.amount))
+
+
+def topup_amount(payment, topup) -> Decimal:
+    """What this top-up adds to the child's wallet: the whole payment for a
+    single-child payment (as always), the child's own part otherwise."""
+    if topup is not None and getattr(topup, 'group_payment_id', None) == getattr(payment, 'pk', None) \
+            and getattr(payment, 'related_topup_id', None) is None:
+        return Decimal(str(topup.amount))
+    return Decimal(str(payment.amount))
+
+
+def topup_payment_q(**lookups) -> Q:
+    """``Q`` on a ``TopUpRequest`` queryset matching its card payment by
+    ``lookups`` (``status=...``, ``banorte__mode=...``), whichever way it is
+    linked: ``payments__…`` (single child) or ``group_payment__…`` (several).
+    Both lookups apply to the SAME payment row."""
+    single = Q(**{f'payments__{k}': v for k, v in lookups.items()})
+    group = Q(**{f'group_payment__{k}': v for k, v in lookups.items()})
+    return single | group
+
+
+def _topup_reference(payment, topup=None) -> str:
     """Stable idempotency key for an online top-up, stored on the ``topup``
-    transaction's unique ``loyverse_receipt_id`` so a replayed result is a no-op."""
+    transaction's unique ``loyverse_receipt_id`` so a replayed result is a no-op.
+
+    ``topup-payment-<payment>`` for a single-child payment (unchanged);
+    ``topup-payment-<payment>-<topup>`` for each child of a several-children
+    payment, so every child is credited exactly once, on its own."""
+    if topup is not None and getattr(payment, 'related_topup_id', None) is None \
+            and getattr(topup, 'group_payment_id', None) == payment.id:
+        return f'topup-payment-{payment.id}-{topup.id}'
     return f'topup-payment-{payment.id}'
+
+
+TOPUP_REFERENCE_RE = re.compile(r'^topup-payment-(\d+)(?:-(\d+))?$')
+
+
+def topup_card_payment(topup):
+    """The card payment of an online top-up as the console shows it: its own
+    newest one (``payments``, usually prefetched newest first), else the one
+    it shares with its siblings (``group_payment``). ``None`` when there is none."""
+    own = next(iter(topup.payments.all()), None)
+    if own is not None:
+        return own
+    return topup.group_payment if getattr(topup, 'group_payment_id', None) else None
 
 
 def _credit_topup_locked(topup, payment, cb, *, via, actor=None, pos_loaded=False, now=None):
@@ -1146,12 +1229,13 @@ def _credit_topup_locked(topup, payment, cb, *, via, actor=None, pos_loaded=Fals
     from apps.cafeteria.models import CafeteriaTransaction, TopUpRequest
 
     now = now or timezone.now()
-    reference = _topup_reference(payment)
+    reference = _topup_reference(payment, topup)
     if CafeteriaTransaction.objects.filter(loyverse_receipt_id=reference).exists():
         logger.info('Top-up %r already credited for %s: no-op.', reference, topup.student)
         return None
 
-    amount = Decimal(str(payment.amount))
+    # The child's own part of a several-children payment; the whole payment otherwise.
+    amount = topup_amount(payment, topup)
     cb.balance = (cb.balance or Decimal('0')) + amount
     cb.last_synced = now
     fields = ['balance', 'last_synced']
@@ -1164,7 +1248,9 @@ def _credit_topup_locked(topup, payment, cb, *, via, actor=None, pos_loaded=Fals
         student=topup.student,
         transaction_type=CafeteriaTransaction.TxType.TOPUP,
         amount=amount,
-        description=payment.description or f'Recarga en línea #{topup.id}',
+        description=(f'Recarga en línea #{topup.id} (pago #{payment.id} de varios alumnos)'
+                     if reference != _topup_reference(payment)
+                     else payment.description or f'Recarga en línea #{topup.id}'),
         loyverse_receipt_id=reference,
         balance_after=cb.balance,
     )
@@ -1214,56 +1300,68 @@ def complete_online_topup(payment):
     left alone and the unique ledger reference guards a replayed result.
     Returns the created ``CafeteriaTransaction``, or ``None`` (not a linked
     top-up, already processed, or scheduled for later).
+
+    A payment for several children (``payment_topups``) does the same for each
+    child's top-up with its own part, under the top-up locks in pk order and
+    then each wallet; nothing at all when the parts do not add up to the
+    payment. It returns the first credit, or ``None``.
     """
     from apps.cafeteria import schedule
     from apps.cafeteria.models import CafeteriaBalance, TopUpRequest
 
-    topup = getattr(payment, 'related_topup', None)
-    if topup is None:
+    open_states = (TopUpRequest.Status.PENDING, TopUpRequest.Status.FAILED)
+    topups = payment_topups(payment)
+    if not topups:
+        return None
+    if not group_parts_add_up(payment, topups):
+        logger.error('Payment #%s for several children: the parts do not add up to $%s; '
+                     'nothing recorded.', payment.pk, payment.amount)
         return None
 
     # Defence in depth against a double-credit: COMPLETED means already applied
     # (admin or a prior settled result), PAID is already waiting for its POS
     # load. FAILED is allowed so a late SUCCESS after a soft
     # expire/supersede/cancel can still be recorded.
-    if topup.status not in (TopUpRequest.Status.PENDING, TopUpRequest.Status.FAILED):
-        logger.info(f'Top-up #{topup.id} status={topup.status}: payment result no-op.')
+    if all(t.status not in open_states for t in topups):
+        logger.info('Payment #%s top-ups %s already processed: payment result no-op.',
+                    payment.pk, ', '.join(f'#{t.id}={t.status}' for t in topups))
         return None
 
     now = timezone.now()
+    credited, push = [], False
     with transaction.atomic():
-        topup = (TopUpRequest.objects.select_for_update()
-                 .select_related('student').get(pk=topup.pk))
-        if topup.status not in (TopUpRequest.Status.PENDING, TopUpRequest.Status.FAILED):
-            return None
-
-        if schedule.is_scheduled():
-            topup.status = TopUpRequest.Status.PAID
-            topup.processed_at = now
-            topup.payment_ref = payment.gateway_tx_id or str(payment.id)
-            topup.apply_due_at = schedule.next_apply_at(now)
-            topup.save(update_fields=['status', 'processed_at', 'payment_ref', 'apply_due_at'])
+        locked = payment_topups(payment, lock=True)
+        for topup in locked:
+            if topup.status not in open_states:
+                continue
+            if schedule.is_scheduled():
+                topup.status = TopUpRequest.Status.PAID
+                topup.processed_at = now
+                topup.payment_ref = payment.gateway_tx_id or str(payment.id)
+                topup.apply_due_at = schedule.next_apply_at(now)
+                topup.save(update_fields=['status', 'processed_at', 'payment_ref', 'apply_due_at'])
+                logger.info('Online top-up #%s paid ($%s, %s); wallet credit due %s.',
+                            topup.id, topup_amount(payment, topup), topup.student, topup.apply_due_at)
+                push = True
+                continue
+            cb, _ = CafeteriaBalance.objects.select_for_update().get_or_create(student=topup.student)
+            tx = _credit_topup_locked(topup, payment, cb,
+                                      via=TopUpRequest.AppliedVia.INSTANT, now=now)
+            if tx is not None:
+                credited.append(tx)
+                logger.info(f'Online top-up credited: ${tx.amount} to {topup.student} '
+                            f'(payment #{payment.id}).')
+        if payment.related_topup_id is not None and locked:
             # The caller's ``related_topup`` must not keep the stale status.
-            payment.related_topup = topup
-            logger.info('Online top-up #%s paid ($%s, %s); wallet credit due %s.',
-                        topup.id, payment.amount, topup.student, topup.apply_due_at)
-            # CAFETERIA_TOPUP_LOYVERSE_PUSH=instant: write it into Loyverse
+            payment.related_topup = locked[0]
+        if push:
+            # CAFETERIA_TOPUP_LOYVERSE_PUSH=instant: write them into Loyverse
             # once this commits (it locks the rows this block holds).
             from apps.cafeteria import loyverse_push
             if loyverse_push.push_mode() == 'instant' and loyverse_push.is_enabled():
                 transaction.on_commit(
                     lambda pk=payment.pk: loyverse_push.push_after_payment(pk), robust=True)
-            return None
-
-        cb, _ = CafeteriaBalance.objects.select_for_update().get_or_create(student=topup.student)
-        tx = _credit_topup_locked(topup, payment, cb,
-                                  via=TopUpRequest.AppliedVia.INSTANT, now=now)
-        payment.related_topup = topup
-
-    if tx is not None:
-        logger.info(f'Online top-up credited: ${payment.amount} to {topup.student} '
-                    f'(payment #{payment.id}).')
-    return tx
+    return credited[0] if credited else None
 
 
 def fail_online_topup(payment):
@@ -1276,17 +1374,18 @@ def fail_online_topup(payment):
 
     from apps.cafeteria.models import TopUpRequest
 
-    topup = getattr(payment, 'related_topup', None)
-    if topup is None:
+    topups = payment_topups(payment)
+    if not topups:
         return None
-
-    if topup.status != TopUpRequest.Status.PENDING:
-        return topup
-
-    topup.status = TopUpRequest.Status.FAILED
-    topup.processed_at = _tz.now()
-    topup.save(update_fields=['status', 'processed_at'])
-    return topup
+    # Only PENDING ones: a PAID/COMPLETED child is never undone by a failure.
+    for topup in topups:
+        if topup.status != TopUpRequest.Status.PENDING:
+            continue
+        topup.status = TopUpRequest.Status.FAILED
+        topup.processed_at = _tz.now()
+        topup.save(update_fields=['status', 'processed_at'])
+    # One child (``related_topup``): the top-up, as always.
+    return topups[0] if len(topups) == 1 else topups
 
 
 # ── Paid online top-ups waiting for their POS load (scheduled mode) ──────────
@@ -1313,14 +1412,14 @@ def paid_topups_pending():
 
     return (TopUpRequest.objects.filter(method=TopUpRequest.Method.ONLINE,
                                         status=TopUpRequest.Status.PAID)
-            .exclude(payments__status=Payment.Status.REFUNDED))
+            .exclude(topup_payment_q(status=Payment.Status.REFUNDED)))
 
 
 def pending_paid_totals(student_ids) -> dict:
     """``{student_id: Decimal}``: the paid card top-ups on their way to each
     wallet, i.e. the ones the POS mirror may still apply (unverified approvals
     included; refunds and, in a live installation, simulations left out)."""
-    return {sid: sum((Decimal(str(p.amount)) for _, p in entries), Decimal('0'))
+    return {sid: sum((topup_amount(p, t) for t, p in entries), Decimal('0'))
             for sid, entries in _paid_topups_by_student(student_ids).items()}
 
 
@@ -1381,7 +1480,7 @@ def _held_line(student, topup, payment) -> str:
     """``Ana López · $200.00 · control IK000815 · folio 815``"""
 
     checkout = payment.banorte_checkout()
-    parts = [student.user.full_name, format_amount(payment.amount)]
+    parts = [student.user.full_name, format_amount(topup_amount(payment, topup))]
     if checkout is not None:
         parts.append(f'control {checkout.control_number}')
     parts.append(f'folio {payment.pk}')
@@ -1434,9 +1533,10 @@ def notify_staff_held_unverified(held, now=None) -> int:
     emails = [p.email for p in people if p.email]
     if emails:
         if one:
-            _, student, _, payment = claimed[0]
+            _, student, held_topup, payment = claimed[0]
             checkout = payment.banorte_checkout()
-            details = [('Alumno', student.user.full_name), ('Monto', format_amount(payment.amount))]
+            details = [('Alumno', student.user.full_name),
+                       ('Monto', format_amount(topup_amount(payment, held_topup)))]
             if checkout is not None:
                 details.append(('Número de control', checkout.control_number))
             details.append(('Folio', str(payment.pk)))
@@ -1457,6 +1557,11 @@ def notify_staff_held_unverified(held, now=None) -> int:
                 'reminder' if reminder else 'first',
                 ', '.join(str(t.pk) for _, _, t, _ in claimed), len(people))
     return len(claimed)
+
+
+# The group state after «Verificar»: the child state that needs the staff most first.
+GROUP_STATE_ORDER = {'waiting_pos': 0, 'pos_unknown': 1, 'waiting_verification': 2,
+                     'auto_waiting': 3}
 
 
 def apply_after_verification(payment, *, quick_read=False) -> dict:
@@ -1486,14 +1591,36 @@ def apply_after_verification(payment, *, quick_read=False) -> dict:
     ~83 s: «Subir reporte de MultiCobros» applies many top-ups in one request.
     What is applied is unchanged; a slow Loyverse is just ``pos_unknown``.
     """
+    from apps.payments.models import Payment
+
+    payment = (Payment.objects.select_related('banorte', 'related_topup__student')
+               .filter(pk=payment.pk).first())
+    topups = payment_topups(payment)
+    if not topups:
+        return {'apply_state': 'not_applicable', 'balance': None}
+    results = [_apply_after_verification_one(payment, t, quick_read=quick_read) for t in topups]
+    if len(results) == 1:
+        return results[0]
+    # Several children: the state that needs the staff most wins (a child to
+    # load by hand before one the app loads by itself); a child already
+    # applied earlier (``not_applicable``) never hides a sibling still waiting.
+    # Each child's own state too.
+    states = [r['apply_state'] for r in results]
+    waiting = sorted((s for s in states if s not in ('applied', 'not_applicable')),
+                     key=lambda s: GROUP_STATE_ORDER.get(s, len(GROUP_STATE_ORDER)))
+    state = waiting[0] if waiting else ('applied' if 'applied' in states else 'not_applicable')
+    return {'apply_state': state, 'balance': None,
+            'children': [{'topup': t.pk, 'student': t.student_id, **r}
+                         for t, r in zip(topups, results, strict=True)]}
+
+
+def _apply_after_verification_one(payment, topup, *, quick_read=False) -> dict:
+    """``apply_after_verification`` for one child's top-up of ``payment``."""
     from contextlib import nullcontext
 
     from apps.cafeteria.models import CafeteriaBalance, TopUpRequest
     from apps.payments.models import Payment
 
-    payment = (Payment.objects.select_related('banorte', 'related_topup__student')
-               .filter(pk=payment.pk).first())
-    topup = payment.related_topup if payment is not None else None
     if (topup is None or topup.method != TopUpRequest.Method.ONLINE
             or topup.status != TopUpRequest.Status.PAID
             or payment.status != Payment.Status.SUCCESS
@@ -1508,7 +1635,7 @@ def apply_after_verification(payment, *, quick_read=False) -> dict:
     # usual path (staff may have typed it into the POS already).
     from apps.cafeteria import loyverse_push
     if not quick_read and loyverse_push.is_enabled():
-        pushed = loyverse_push.push_topup(payment)
+        pushed = loyverse_push.push_topup(payment, topup=topup)
         if pushed['state'] == 'pushed':
             return {'apply_state': 'applied', 'balance': pushed['balance']}
     def waiting(state):
@@ -1541,10 +1668,15 @@ def apply_after_verification(payment, *, quick_read=False) -> dict:
 
 
 def _paid_payment(topup, *, lock=False):
-    """The successful card payment behind a PAID top-up (newest first)."""
+    """The successful card payment behind a PAID top-up (newest first): its own,
+    or the one it shares with its siblings (``group_payment``)."""
     from apps.payments.models import Payment
 
-    qs = Payment.objects.filter(related_topup=topup, status=Payment.Status.SUCCESS)
+    linked = Q(related_topup=topup)
+    group_id = getattr(topup, 'group_payment_id', None)
+    if group_id is not None:
+        linked |= Q(pk=group_id)
+    qs = Payment.objects.filter(linked, status=Payment.Status.SUCCESS)
     if lock:
         qs = qs.select_for_update()
     return qs.order_by('-created_at', '-pk').first()
@@ -1638,13 +1770,14 @@ def apply_paid_topup(topup, *, actor=None, force: bool = False, note: str = '',
                 mirrored_duplicate,
             )
 
-            dup = mirrored_duplicate(topup, amount=payment.amount)
+            dup = mirrored_duplicate(topup, amount=topup_amount(payment, topup))
             if dup is not None:
                 raise TopUpApplyError(duplicate_message(dup), code='pos_already_mirrored',
                                       status=409, **duplicate_details(dup))
 
         cb, _ = CafeteriaBalance.objects.select_for_update().get_or_create(student=student)
-        amount = Decimal(str(payment.amount))
+        # This child's part of a several-children payment; the whole payment otherwise.
+        amount = topup_amount(payment, topup)
         local = cb.balance or Decimal('0')
         seed_opening = cb.last_synced is None and points is not None
         if seed_opening and (paid_topups_pending().filter(student=student)
@@ -1715,6 +1848,13 @@ def refund_paid_topup(topup, *, actor=None, note: str = '', bank_refund_confirme
     was removed): money left in Loyverse would otherwise be read by the POS
     mirror as a cash recarga. The payment becomes REFUNDED and the top-up
     REFUNDED; the family is told. Returns the top-up.
+
+    One card payment for several children (``group_payment``): every child's
+    part still PAID is returned here together (the rest of the charge). A
+    child whose part is already applied is returned first from that child's
+    own movements (``refund_transaction``, only that part in MultiCobros),
+    which records it REFUNDED; until then this is refused
+    (``code='group_partly_applied'``).
     """
     from apps.cafeteria.models import TopUpRequest
     from apps.core.audit import record
@@ -1724,46 +1864,74 @@ def refund_paid_topup(topup, *, actor=None, note: str = '', bank_refund_confirme
     note = str(note or '').strip()[:500]
     if not note:
         raise TopUpApplyError('Escriba el motivo de la devolución.', code='note_required')
+    group_id = getattr(topup, 'group_payment_id', None)
+    refunded = []
     with transaction.atomic():
-        topup = (TopUpRequest.objects.select_for_update()
-                 .select_related('student__user').get(pk=topup.pk))
+        if group_id is not None:
+            # Several children, one charge: every child's top-up, locked in pk order.
+            group = {t.pk: t for t in (TopUpRequest.objects.select_for_update(of=('self',))
+                                       .select_related('student__user')
+                                       .filter(group_payment_id=group_id).order_by('pk'))}
+            topup = group[topup.pk]
+        else:
+            topup = (TopUpRequest.objects.select_for_update()
+                     .select_related('student__user').get(pk=topup.pk))
+            group = {topup.pk: topup}
         if topup.status == TopUpRequest.Status.REFUNDED:
             return topup
         if topup.status != TopUpRequest.Status.PAID:
             raise TopUpApplyError('Solo se devuelven aquí recargas pagadas que aún no se aplican. '
                                   'Una recarga ya aplicada se devuelve desde los movimientos del alumno.',
                                   code='not_paid', status=409)
+        applied = [t for t in group.values()
+                   if t.status not in (TopUpRequest.Status.PAID, TopUpRequest.Status.REFUNDED)]
+        if applied:
+            names = ', '.join(f'{t.student.user.full_name} ({format_amount(t.amount)})' for t in applied)
+            raise TopUpApplyError(
+                f'Este pago fue para varios alumnos y la recarga de {names} ya está aplicada. '
+                f'Primero devuélvala desde los movimientos de ese alumno (en MultiCobros se devuelve '
+                f'solo su parte); después vuelva aquí para devolver el resto del pago.',
+                code='group_partly_applied', status=409)
         payment = _paid_payment(topup, lock=True)
         if payment is not None and needs_bank_refund(payment) and not bank_refund_confirmed:
-            raise TopUpApplyError('Primero haga la devolución del cargo en MultiCobros (Banorte) '
-                                  'y confirme que ya la hizo.', code='bank_refund_required')
+            rest = sum((Decimal(str(t.amount)) for t in group.values()
+                        if t.status == TopUpRequest.Status.PAID), Decimal('0'))
+            what = (f'{format_amount(rest)} del cargo' if group_id is not None
+                    and rest != Decimal(str(payment.amount)) else 'el cargo')
+            raise TopUpApplyError(f'Primero devuelva {what} en MultiCobros (Banorte) '
+                                  'y confirme que ya lo hizo.', code='bank_refund_required')
         if not pos_not_loaded_confirmed:
             raise TopUpApplyError('Confirme que este monto no está cargado en el POS de Loyverse '
                                   '(o que ya lo quitó).', code='pos_confirmation_required')
         if payment is not None:
             payment.status = Payment.Status.REFUNDED
             payment.save(update_fields=['status', 'updated_at'])
-        topup.status = TopUpRequest.Status.REFUNDED
-        topup.notes = '\n'.join(filter(None, [topup.notes, f'Devuelta sin aplicar: {note}']))
-        topup.save(update_fields=['status', 'notes'])
-        record('update', topup,
-               {'status': ['paid', 'refunded'], 'amount': f'{topup.amount:.2f}', 'note': note,
-                'bank_refund_confirmed': bool(bank_refund_confirmed),
-                'pos_not_loaded_confirmed': True, 'payment': payment.pk if payment else None},
-               actor=actor, context='cafeteria.topup.refund_paid')
+        for t in group.values():
+            if t.status != TopUpRequest.Status.PAID:
+                continue
+            t.status = TopUpRequest.Status.REFUNDED
+            t.notes = '\n'.join(filter(None, [t.notes, f'Devuelta sin aplicar: {note}']))
+            t.save(update_fields=['status', 'notes'])
+            record('update', t,
+                   {'status': ['paid', 'refunded'], 'amount': f'{t.amount:.2f}', 'note': note,
+                    'bank_refund_confirmed': bool(bank_refund_confirmed),
+                    'pos_not_loaded_confirmed': True, 'payment': payment.pk if payment else None},
+                   actor=actor, context='cafeteria.topup.refund_paid')
+            refunded.append(t)
 
-    try:
-        _notify_balance_change(
-            topup.student, 'Recarga devuelta',
-            f'Se devolvió a su tarjeta el pago de {format_amount(topup.amount)} de la recarga de '
-            f'cafetería de {topup.student.user.full_name}; no se aplicó saldo. Motivo: {note}.',
-            details=[('Monto devuelto a su tarjeta', format_amount(topup.amount)), ('Motivo', note)],
-            tone='neutral',
-            intro=(f'Se devolvió a su tarjeta el pago de {format_amount(topup.amount)} de la recarga de '
-                   f'cafetería de {topup.student.user.first_name or topup.student.user.full_name}; '
-                   f'no se aplicó saldo.'))
-    except Exception:  # noqa: BLE001
-        logger.exception('Refund notification failed for top-up #%s', topup.pk)
+    for t in refunded:
+        try:
+            _notify_balance_change(
+                t.student, 'Recarga devuelta',
+                f'Se devolvió a su tarjeta el pago de {format_amount(t.amount)} de la recarga de '
+                f'cafetería de {t.student.user.full_name}; no se aplicó saldo. Motivo: {note}.',
+                details=[('Monto devuelto a su tarjeta', format_amount(t.amount)), ('Motivo', note)],
+                tone='neutral',
+                intro=(f'Se devolvió a su tarjeta el pago de {format_amount(t.amount)} de la recarga de '
+                       f'cafetería de {t.student.user.first_name or t.student.user.full_name}; '
+                       f'no se aplicó saldo.'))
+        except Exception:  # noqa: BLE001
+            logger.exception('Refund notification failed for top-up #%s', t.pk)
     return topup
 
 
@@ -1802,9 +1970,19 @@ def reverse_online_topup(payment):
     Idempotent (second call is a no-op via the refund-tx reference). Returns the
     ``BalanceAdjustment`` or ``None`` when there is nothing to reverse.
     """
+    topups = payment_topups(payment)
+    if len(topups) > 1:
+        # One card payment for several children: each child's part is reversed
+        # on its own (its own ledger row, its own POS unload flag).
+        results = [_reverse_online_topup_one(payment, t) for t in topups]
+        return next((r for r in results if r is not None), None)
+    return _reverse_online_topup_one(payment, topups[0] if topups else None)
+
+
+def _reverse_online_topup_one(payment, topup):
+    """``reverse_online_topup`` for one top-up of ``payment`` (or none)."""
     from apps.cafeteria.models import CafeteriaTransaction, TopUpRequest
 
-    topup = getattr(payment, 'related_topup', None)
     if topup is None and payment.payment_type != 'cafeteria':
         return None
 
@@ -1825,7 +2003,7 @@ def reverse_online_topup(payment):
     # Loyverse may still hold residual credit that staff must clear.
     flag_pos_unload_if_needed(topup)
 
-    reference = _topup_reference(payment)
+    reference = _topup_reference(payment, topup)
     tx = CafeteriaTransaction.objects.filter(loyverse_receipt_id=reference).first()
     if tx is None:
         logger.info(
@@ -1859,12 +2037,20 @@ def notify_topup_result(payment, *, success: bool) -> int:
     Best-effort and side-effect-only (call it **after** the DB transaction commits so
     email sending never runs inside a lock). Returns the number of guardians notified.
     """
+    # One card payment for several children: each child's guardians hear
+    # about that child's own part (D3).
+    return sum(_notify_topup_result_one(payment, topup, success=success)
+               for topup in payment_topups(payment))
+
+
+def _notify_topup_result_one(payment, topup, *, success: bool) -> int:
+    """``notify_topup_result`` for one child's top-up of ``payment``."""
     from apps.portal.models import Notification
     from apps.portal.services import notify
 
-    topup = getattr(payment, 'related_topup', None)
     if topup is None:
         return 0
+    paid = topup_amount(payment, topup)
 
     from apps.cafeteria.models import TopUpRequest
     from apps.cafeteria.schedule import format_apply_at, whatsapp_display
@@ -1892,23 +2078,23 @@ def notify_topup_result(payment, *, success: bool) -> int:
                   f'comprobante de pago y le ayudamos.') if whatsapp_display() else ''
         # ``when`` ends in "a.m.": no second period.
         message = (
-            f'Recibimos su pago de {format_amount(payment.amount)} para la cafetería de '
+            f'Recibimos su pago de {format_amount(paid)} para la cafetería de '
             f'{student.user.full_name}. El saldo se actualizará {when}{urgent} '
             f'Folio: {payment.id}.'
         )
-        tone, highlight = 'success', ('Monto pagado', format_amount(payment.amount))
+        tone, highlight = 'success', ('Monto pagado', format_amount(paid))
         details += [('El saldo se actualiza', when.removeprefix('el ')), ('Folio', str(payment.id))]
         intro = (f'Recibimos su pago para la cafetería de {student.user.first_name or name}. '
                  f'El saldo se actualizará {when}{urgent}')
     elif success:
         title = 'Recarga de cafetería exitosa'
         message = (
-            f'Se registró el pago de {format_amount(payment.amount)} para el saldo de '
+            f'Se registró el pago de {format_amount(paid)} para el saldo de '
             f'cafetería de {student.user.full_name}. Ya puede verlo en el portal; '
             f'el colegio cargará el monto en el POS para que pueda usarlo al comprar. '
             f'Referencia: {payment.gateway_tx_id or payment.id}.'
         )
-        tone, highlight = 'success', ('Monto pagado', format_amount(payment.amount))
+        tone, highlight = 'success', ('Monto pagado', format_amount(paid))
         details.append(('Referencia', str(payment.gateway_tx_id or payment.id)))
         intro = (f'Se registró el pago para el saldo de cafetería de {_end_sentence(short)} Ya '
                  f'puede verlo en el portal; el colegio cargará el monto en el POS para que pueda '
@@ -1919,12 +2105,12 @@ def notify_topup_result(payment, *, success: bool) -> int:
         # charge, try again" invited a second payment for the same recarga.
         title = 'Pago de recarga sin confirmar'
         message = (
-            f'El banco no confirmó el pago de {format_amount(payment.amount)} para la cafetería '
+            f'El banco no confirmó el pago de {format_amount(paid)} para la cafetería '
             f'de {name}. No vuelva a pagar: el colegio revisará la operación con Banorte y le '
             f'avisará. Si el cargo se realizó, la recarga se registrará sin que usted tenga '
             f'que hacer nada. Folio: {payment.id}.'
         )
-        tone, highlight = 'warning', ('Monto', format_amount(payment.amount))
+        tone, highlight = 'warning', ('Monto', format_amount(paid))
         details += [('Estado', 'Pendiente de confirmar con el banco'), ('Folio', str(payment.id))]
         intro = (f'El banco no confirmó su pago para la cafetería de '
                  f'{student.user.first_name or name}. No vuelva a pagar: el colegio revisará '
@@ -1932,14 +2118,14 @@ def notify_topup_result(payment, *, success: bool) -> int:
     else:
         title = 'Recarga de cafetería no completada'
         message = (
-            f'No fue posible procesar la recarga de {format_amount(payment.amount)} para '
+            f'No fue posible procesar la recarga de {format_amount(paid)} para '
             f'{student.user.full_name}. No se realizó ningún cargo a su tarjeta. '
             f'Puede intentarlo nuevamente desde el portal.'
         )
         tone, cta_label = 'danger', 'Intentar de nuevo'
-        details += [('Monto', format_amount(payment.amount)), ('Cargo', 'No se realizó ningún cargo')]
+        details += [('Monto', format_amount(paid)), ('Cargo', 'No se realizó ningún cargo')]
         # «Valentina H.» already ends the sentence: no «Valentina H..».
-        intro = (f'No fue posible procesar la recarga de {format_amount(payment.amount)} para '
+        intro = (f'No fue posible procesar la recarga de {format_amount(paid)} para '
                  f'{_end_sentence(short)} No se realizó ningún cargo a su tarjeta. Puede '
                  f'intentarlo nuevamente desde el portal.')
 
@@ -1960,19 +2146,22 @@ def notify_topup_not_charged(payment) -> int:
     """Close the loop of «Pago de recarga sin confirmar»: staff looked the
     operation up in MultiCobros and found no charge, so the family may pay
     again. Best-effort; call after the transaction committed. Returns the
-    number of guardians notified."""
+    number of guardians notified. Several children: each child's guardians,
+    with that child's part."""
+    return sum(_notify_topup_not_charged_one(payment, topup) for topup in payment_topups(payment))
+
+
+def _notify_topup_not_charged_one(payment, topup) -> int:
+    """``notify_topup_not_charged`` for one child's top-up of ``payment``."""
     from apps.accounts.family import family_notify_recipients
     from apps.portal.emailing import person_initial
     from apps.portal.models import Notification
     from apps.portal.services import notify
 
-    topup = getattr(payment, 'related_topup', None)
-    if topup is None:
-        return 0
     student = topup.student
     name = student.user.full_name
     short = person_initial(student.user)
-    amount = format_amount(payment.amount)
+    amount = format_amount(topup_amount(payment, topup))
     message = (f'Revisamos con Banorte el pago de {amount} para la cafetería de {name} '
                f'(folio {payment.id}): no se realizó ningún cargo a su tarjeta. Puede volver '
                f'a intentarlo desde el portal.')
@@ -2145,7 +2334,7 @@ def pending_pos_loads():
                 method=TopUpRequest.Method.ONLINE,
                 status=TopUpRequest.Status.COMPLETED,
                 pos_loaded_at__isnull=True)
-            .exclude(payments__status=Payment.Status.REFUNDED))
+            .exclude(topup_payment_q(status=Payment.Status.REFUNDED)))
 
 
 def pending_pos_unloads():
@@ -2606,7 +2795,12 @@ def refund_transaction(tx, reason: str = '', admin=None, *, flag_pos_unload: boo
     transaction can't be refunded (already refunded, is itself a reversal, the
     debit would overdraw the balance, or it is blocked as described above).
     """
-    from apps.cafeteria.models import BalanceAdjustment, CafeteriaBalance, CafeteriaTransaction
+    from apps.cafeteria.models import (
+        BalanceAdjustment,
+        CafeteriaBalance,
+        CafeteriaTransaction,
+        TopUpRequest,
+    )
     from apps.payments.models import Payment
 
     if tx.transaction_type in (CafeteriaTransaction.TxType.REFUND,
@@ -2675,13 +2869,29 @@ def refund_transaction(tx, reason: str = '', admin=None, *, flag_pos_unload: boo
 
         # Mark any linked Payment refunded. Online top-ups tag their ledger row
         # ``topup-payment-<payment_id>``; fall back to the TopUpRequest linkage.
+        # A payment for several children is one charge: it becomes REFUNDED
+        # only once no child's part is still paid or credited.
         payment = _payment_for_transaction(tx)
-        if payment is not None and payment.status != Payment.Status.REFUNDED:
+        if (payment is not None and payment.status != Payment.Status.REFUNDED
+                and _group_payment_returned(payment, tx)):
             payment.status = Payment.Status.REFUNDED
             payment.save(update_fields=['status', 'updated_at'])
 
+        topup = _topup_for_transaction(tx, payment) if payment is not None else None
         if flag_pos_unload and payment is not None:
-            flag_pos_unload_if_needed(getattr(payment, 'related_topup', None))
+            flag_pos_unload_if_needed(topup)
+        # One child of several (D3): only this child's part goes back and the
+        # shared payment may stay SUCCESS for a sibling. Record the child as
+        # returned, so Ingresos, the POS load queue and «Devolver» of the rest
+        # of the charge see it (a single-child top-up keeps COMPLETED; its
+        # payment becomes REFUNDED, as always).
+        if (topup is not None and topup.group_payment_id == payment.pk
+                and topup.status == TopUpRequest.Status.COMPLETED):
+            topup.status = TopUpRequest.Status.REFUNDED
+            topup.notes = '\n'.join(filter(None, [
+                topup.notes, f'Aplicada y devuelta desde los movimientos del alumno (#{tx.id})'
+                + (f': {reason}' if reason else '')]))
+            topup.save(update_fields=['status', 'notes'])
 
         if reversal < 0:
             # Raises (and rolls all of the above back) when Loyverse would
@@ -2711,15 +2921,46 @@ def refund_transaction(tx, reason: str = '', admin=None, *, flag_pos_unload: boo
 
 
 def _payment_for_transaction(tx):
-    """Best-effort locate the ``Payment`` behind a top-up ledger transaction."""
-    import re
-
+    """Best-effort locate the ``Payment`` behind a top-up ledger transaction
+    (``topup-payment-<payment>`` or, one child of several, ``…-<topup>``)."""
     from apps.payments.models import Payment
 
-    m = re.match(r'topup-payment-(\d+)$', tx.loyverse_receipt_id or '')
+    m = TOPUP_REFERENCE_RE.match(tx.loyverse_receipt_id or '')
     if m:
         return Payment.objects.filter(pk=int(m.group(1))).first()
     return None
+
+
+def _topup_for_transaction(tx, payment):
+    """The top-up a ``topup-payment-…`` ledger row credited: the child named in
+    the reference (several children), else the payment's ``related_topup``."""
+    from apps.cafeteria.models import TopUpRequest
+
+    m = TOPUP_REFERENCE_RE.match(tx.loyverse_receipt_id or '')
+    if m and m.group(2):
+        return TopUpRequest.objects.filter(pk=int(m.group(2)), group_payment_id=payment.pk).first()
+    return getattr(payment, 'related_topup', None)
+
+
+def _group_payment_returned(payment, refunded_tx) -> bool:
+    """May ``payment`` be marked REFUNDED now that ``refunded_tx`` is reversed?
+    Always for a single-child payment (as before). For several children, only
+    when no other child's part is still PAID or credited and not reversed: one
+    child's refund must not drop a sibling's paid top-up out of «Por aplicar»."""
+    from apps.cafeteria.models import CafeteriaTransaction, TopUpRequest
+
+    if not is_group_payment(payment):
+        return True
+    for topup in payment_topups(payment):
+        if topup.status == TopUpRequest.Status.PAID:
+            return False
+        row = CafeteriaTransaction.objects.filter(
+            loyverse_receipt_id=_topup_reference(payment, topup)).first()
+        if row is None or row.pk == refunded_tx.pk:
+            continue
+        if not CafeteriaTransaction.objects.filter(loyverse_receipt_id=f'refund-tx-{row.pk}').exists():
+            return False
+    return True
 
 
 # The POS mirror must not trust a points delta while the ledger is still moving.
@@ -3099,13 +3340,19 @@ def _paid_topups_by_student(student_ids=None) -> dict:
     if not topups:
         return {}
     payments: dict = {}
-    for p in (Payment.objects.filter(related_topup_id__in=[t.pk for t in topups],
+    groups: dict = {}
+    group_ids = {t.group_payment_id for t in topups if t.group_payment_id}
+    for p in (Payment.objects.filter(Q(related_topup_id__in=[t.pk for t in topups])
+                                     | Q(pk__in=group_ids, related_topup__isnull=True),
                                      status=Payment.Status.SUCCESS)
               .select_related('banorte').order_by('created_at', 'pk')):
-        payments[p.related_topup_id] = p      # newest wins
+        if p.related_topup_id is not None:
+            payments[p.related_topup_id] = p      # newest wins
+        else:
+            groups[p.pk] = p                      # several children, one payment
     out: dict = {}
     for topup in topups:
-        payment = payments.get(topup.pk)
+        payment = payments.get(topup.pk) or groups.get(topup.group_payment_id)
         if payment is None or _simulation_refused(payment):
             continue
         out.setdefault(topup.student_id, []).append((topup, payment))
@@ -3120,7 +3367,7 @@ def _match_paid_topups(entries, delta):
     entries = entries[:PAID_MATCH_MAX]
     for size in range(1, len(entries) + 1):
         for combo in combinations(entries, size):
-            if sum((Decimal(str(p.amount)) for _, p in combo), Decimal('0')) == delta:
+            if sum((topup_amount(p, t) for t, p in combo), Decimal('0')) == delta:
                 return list(combo)
     return None
 
@@ -3162,7 +3409,7 @@ def _apply_matched_paid_locked(student, cb, entries, delta, now):
         if _credit_topup_locked(topup, payment, cb, via=TopUpRequest.AppliedVia.POS_SYNC,
                                 pos_loaded=True, now=now) is not None:
             record('update', topup,
-                   {'status': ['paid', 'completed'], 'amount': f'{payment.amount:.2f}',
+                   {'status': ['paid', 'completed'], 'amount': f'{topup_amount(payment, topup):.2f}',
                     'applied_via': TopUpRequest.AppliedVia.POS_SYNC,
                     'loyverse_gap': f'{delta:.2f}', 'payment': payment.pk},
                    actor=None, context='cafeteria.topup.apply_paid')
