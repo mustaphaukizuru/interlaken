@@ -63,13 +63,20 @@ export default function AdminPipeline() {
             const total = counts[stage] ?? cards.length;
             return (
               <section key={stage} role="listitem" aria-labelledby={`col-${stage}`} className="flex min-w-0 flex-col rounded-md bg-cream-2 p-2">
-                <div className={clsx('mb-2 h-1 rounded-full', meta.dot)} aria-hidden="true" />
-                <h2 id={`col-${stage}`} className="mb-2 flex items-center justify-between gap-2 px-1 text-sm font-bold text-ink">
-                  <span className="inline-flex min-w-0 items-center gap-1.5">
-                    <Icon size={15} className={meta.text} aria-hidden="true" />
-                    <span className="truncate">{stage === 'cerrado' ? 'Cerrados' : meta.label}</span>
+                {/* The count sits beside the colour bar so the name gets the whole
+                    column width: with eight columns (2xl) the long step names were
+                    cut to «Visita g…», «Ficha de…» (live QA 2026-12-02). Short
+                    names as in the list's tabs; the full one on hover. */}
+                <div className="mb-2 flex items-center gap-2 px-1" aria-hidden="true">
+                  <span className={clsx('h-1 flex-1 rounded-full', meta.dot)} />
+                  <span className="rounded-full bg-white px-2 text-xs font-semibold tabular-nums text-muted">{total}</span>
+                </div>
+                <h2 id={`col-${stage}`} title={stage === 'cerrado' ? 'Cerrados' : meta.label} className="mb-2 flex items-start gap-1.5 px-1 text-sm font-bold leading-snug text-ink">
+                  <Icon size={15} className={clsx('mt-0.5 flex-none', meta.text)} aria-hidden="true" />
+                  <span className="min-w-0 break-words">
+                    {stage === 'cerrado' ? 'Cerrados' : meta.short}
+                    <span className="sr-only">, {total} {total === 1 ? 'expediente' : 'expedientes'}</span>
                   </span>
-                  <span className="rounded-full bg-white px-2 text-xs font-semibold tabular-nums text-muted" aria-label={`${total} expedientes`}>{total}</span>
                 </h2>
                 <ul className="space-y-2">
                   {cards.length === 0 && <li className="rounded-sm border border-dashed border-line p-3 text-center text-xs text-subtle">Sin expedientes</li>}
