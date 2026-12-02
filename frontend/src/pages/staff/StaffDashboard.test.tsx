@@ -102,7 +102,7 @@ describe('StaffDashboard states (IK-ADMIN item 8)', () => {
 
     renderDashboard();
     // First find waits out the lazy recharts chunk transform in jsdom.
-    expect(await screen.findByText('Cobrado este mes', {}, { timeout: 20000 }))
+    expect(await screen.findByText('Ingresos este mes', {}, { timeout: 20000 }))
       .toBeInTheDocument();
     expect(screen.getByText('Pre-registros pendientes')).toBeInTheDocument();
     expect(screen.getByText('Documentos por revisar')).toBeInTheDocument();

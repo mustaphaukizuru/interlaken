@@ -7,7 +7,7 @@ import { downloadBlob } from '@/services/api';
 import type { AnalyticsPayload } from '@/types/analytics';
 
 export function analyticsToCsv(data: AnalyticsPayload): string {
-  const lines = ['fecha,pre_registros,cobrado_mxn,recargas_cafeteria_mxn,consumo_cafeteria_mxn'];
+  const lines = ['fecha,pre_registros,ingresos_mxn,recargas_cafeteria_mxn,consumo_cafeteria_mxn'];
   data.admissions.series.forEach((point, i) => {
     const pay = data.payments.series[i]?.total ?? 0;
     const caf = data.cafeteria.series[i];

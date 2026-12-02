@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Check, ChevronDown, X } from 'lucide-react';
+import { Check, ChevronDown, Minus, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { STAGE_META, type StageKey } from '@/lib/caseStages';
 import type { StepState } from './StageBar';
@@ -9,7 +9,11 @@ const STATE_CHIP: Record<StepState, { label: string; cls: string }> = {
   current: { label: 'Etapa actual', cls: 'bg-purple text-white ring-purple' },
   pending: { label: 'Pendiente', cls: 'bg-cream text-muted ring-subtle/25' },
   closed: { label: 'Se cerró aquí', cls: 'bg-coral-50 text-coral-700 ring-coral-600/20' },
+  skipped: { label: 'No aplica', cls: 'bg-cream text-muted ring-subtle/25' },
 };
+
+/** The collapsed line of a step the closed case never reached (its own summary would read as work to do). */
+const SKIPPED_SUMMARY = 'No se realizó: el expediente se cerró antes de esta etapa.';
 
 export const cardDomId = (stage: string) => `etapa-${stage}`;
 export const cardToggleId = (stage: string) => `etapa-${stage}-toggle`;
@@ -57,7 +61,10 @@ export function StageCard({ stage, title, state, summary, open, onToggle, childr
             )}
             aria-hidden="true"
           >
-            {state === 'done' ? <Check className="h-4 w-4" /> : state === 'closed' ? <X className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
+            {state === 'done' ? <Check className="h-4 w-4" />
+              : state === 'closed' ? <X className="h-4 w-4" />
+                : state === 'skipped' ? <Minus className="h-4 w-4 text-subtle" />
+                  : <Icon className="h-4 w-4" />}
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -66,7 +73,9 @@ export function StageCard({ stage, title, state, summary, open, onToggle, childr
                 {chip.label}
               </span>
             </span>
-            {!open && summary && <span className="mt-0.5 block truncate text-xs text-muted">{summary}</span>}
+            {!open && (state === 'skipped' || summary) && (
+              <span className="mt-0.5 block truncate text-xs text-muted">{state === 'skipped' ? SKIPPED_SUMMARY : summary}</span>
+            )}
           </span>
           <ChevronDown className={clsx('h-5 w-5 shrink-0 text-subtle transition-transform', open && 'rotate-180')} aria-hidden="true" />
         </button>

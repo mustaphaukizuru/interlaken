@@ -44,11 +44,31 @@ the header.
   re-sets both cookies, and returns a fresh `{access}`. The original request is
   retried once. Concurrent 401s share a single in-flight refresh.
 - On reload, a persisted `isAuthenticated` user has no in-memory access token, so
-  `App` calls `bootstrapSession()` once to re-mint it from the cookie.
+  `App` starts `restoreSession()` (one `bootstrapSession()` per page load) at
+  once, and `ProtectedRoute` shows a loader until it settles: no console page
+  mounts, so no data request leaves without the token (live check 2026-12-02,
+  A4). Offline, rate-limited or a server error: the saved session stays and the
+  page opens anyway (the card works offline).
+- The refresh view runs no authentication class (an expired Bearer sent along
+  must not 401 the call that replaces it). It is limited **per account** at
+  30/min (the verified refresh cookie's user; the IP when the cookie does not
+  verify) under a per-IP ceiling of 600/min: the whole school reaches the site
+  from one public IP (A5). A 429 carries `Retry-After`.
+- Only a definite refusal of the refresh (401/403) signs the person out. A 429
+  is retried up to 3 times after `Retry-After` (capped at 10 s); a 429 past the
+  retries, a 5xx or no signal keep the session (A5).
 
 ### Logout
-- `POST /auth/logout/` (auth + CSRF): **blacklists** the refresh token and clears
-  both cookies. The client drops the in-memory access token and redirects home.
+- `POST /auth/logout/` (CSRF only, no authentication class): **blacklists** the
+  refresh token and clears both cookies. The cookie names the session; the
+  client sends no Bearer, waits for a refresh in flight, and reads the CSRF
+  cookie at send time (retrying once on a 403 if another tab rotated it).
+  Before 2026-12-02 an idle tab sent its expired Bearer, got a 401, refreshed,
+  then resent the pre-refresh CSRF value (403): the session stayed alive (A1).
+- If the server cannot be reached, the client signs out locally and sets
+  `pendingLogout` (persisted). The next page load closes that session on the
+  server before anything may restore it, so `/login?login=ok` cannot bring it
+  back on a shared PC. Every sign-in clears the flag.
 
 ### Admin-managed password reset (family accounts)
 `POST /api/v1/accounts/admin/users/<id>/set-password/` — admin only.
@@ -114,3 +134,5 @@ In production the SPA and API share one origin, so no special handling is needed
 - **Token leakage via URL/referrer/logs** — no token is ever placed in a URL.
 - **CSRF on cookie endpoints** — double-submit token on refresh/logout.
 - **Refresh-token replay** — rotation + blacklist invalidates a used token.
+- **Second-factor guessing**: a wrong or reused sign-in code counts toward the
+  django-axes lockout (5 tries per email + IP, 15 min) like a wrong password.

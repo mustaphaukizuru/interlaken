@@ -254,7 +254,9 @@ function CafeteriaChart({ data }: { data: AnalyticsPayload }) {
   );
 }
 
-// ── 4. Daily revenue trend ────────────────────────────────
+// ── 4. Daily income trend ─────────────────────────────────
+// A14: the series is the «Ingresos» report (portal card, front desk and the
+// cafeteria till), so this card and /admin/ingresos always show the same money.
 function RevenueTrendChart({ data }: { data: AnalyticsPayload }) {
   const { theme, reduced } = useTheme();
   const entrance = useChartEntrance();
@@ -263,21 +265,21 @@ function RevenueTrendChart({ data }: { data: AnalyticsPayload }) {
   const peak = series.reduce((m, p) => (p.total > m.total ? p : m), { date: '', total: 0 });
 
   const takeaway = total === 0
-    ? `Sin cobros registrados en ${data.range_days} días`
+    ? `Sin ingresos registrados en ${data.range_days} días`
     : peak.total > 0
-      ? `${fmtMXN(total)} cobrados en ${data.range_days} días · pico el ${fmtDay(peak.date)}`
-      : `${fmtMXN(total)} cobrados en ${data.range_days} días`;
+      ? `${fmtMXN(total)} de ingresos en ${data.range_days} días · pico el ${fmtDay(peak.date)}`
+      : `${fmtMXN(total)} de ingresos en ${data.range_days} días`;
 
   const stroke = theme.categorical[0];
   const interval = Math.floor(series.length / 6);
 
   return (
-    <StaffCard title={takeaway} subtitle="Ingresos diarios: cafetería y otros cobros">
+    <StaffCard title={takeaway} subtitle="Ingresos diarios: recargas en línea, en recepción y en caja">
       {total === 0 ? (
         <EmptyState
           icon={Receipt}
-          title="Sin cobros en el periodo"
-          description="Cada pago en línea registrado alimenta esta tendencia diaria."
+          title="Sin ingresos en el periodo"
+          description="Cada recarga cobrada en línea, en recepción o en la caja de cafetería alimenta esta tendencia."
         />
       ) : (
         <div className="h-52">
@@ -300,7 +302,7 @@ function RevenueTrendChart({ data }: { data: AnalyticsPayload }) {
                 contentStyle={tooltipStyle(theme)}
                 isAnimationActive={!reduced}
                 labelFormatter={(label) => fmtDay(String(label))}
-                formatter={(value) => [fmtMXN(Number(value)), 'Cobrado']}
+                formatter={(value) => [fmtMXN(Number(value)), 'Ingresos']}
               />
               <Area type="monotone" dataKey="total" name="total"
                     stroke={stroke} strokeWidth={2}
