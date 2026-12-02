@@ -16,6 +16,7 @@ import { PasswordHelp } from '@/components/portal/PasswordHelp';
 import { homePath } from '@/lib/areas';
 import { Illustration } from '@/components/ui/Illustration';
 import { isIllustration } from '@/lib/illustrations';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import type { User } from '@/types';
 import { imageSrc, useTokens, type CmsLink } from '../runtime';
 import { useCmsPreview } from '../preview';
@@ -42,6 +43,9 @@ function LoginView({ c, p, s, a }: { c: Copy; p: LoginProps; s: ViewState; a: Vi
   const t = useTokens();
   // No illustration unless the school picks one (12-02: the padlock with key was removed).
   const art = isIllustration(p.illustration) ? p.illustration : undefined;
+  // Below 1024 px the dark panel (and its h1) is hidden: the card's heading is the page's h1
+  // there, so a phone reader still finds one (live check 12-02, E2).
+  const FormHeading = useMediaQuery('(min-width: 1024px)') ? 'h2' : 'h1';
   return (
     <div className="flex min-h-screen flex-col">
       <div className="accent-bar" />
@@ -79,7 +83,7 @@ function LoginView({ c, p, s, a }: { c: Copy; p: LoginProps; s: ViewState; a: Vi
             {p.label && <div className="section-label-pink inline-flex">{c('label')}</div>}
             <h1 className="mt-3 font-head text-[44px] font-black leading-[1.08] tracking-[-1px] text-white">
               {c('title')}{p.titleAccent && <br />}
-              {p.titleAccent && <span className="bg-[linear-gradient(100deg,var(--pink)_0%,var(--purple-mid)_100%)] bg-clip-text text-transparent">{c('titleAccent')}</span>}
+              {p.titleAccent && <span className="bg-[linear-gradient(100deg,var(--pink-on-dark)_0%,var(--purple-on-dark)_100%)] bg-clip-text text-transparent">{c('titleAccent')}</span>}
             </h1>
             {p.text && (
               <p className="mt-4 max-w-[420px] text-[15px] leading-relaxed text-white/60">
@@ -108,7 +112,7 @@ function LoginView({ c, p, s, a }: { c: Copy; p: LoginProps; s: ViewState; a: Vi
             </div>
 
             <div className="rounded-md bg-white px-6 py-8 shadow-[0_20px_50px_-24px_rgba(64,26,142,0.35)] sm:px-7 sm:py-9">
-              <h2 className="text-center font-head text-fluid-xl font-extrabold text-ink">{c('heading')}</h2>
+              <FormHeading className="text-center font-head text-fluid-xl font-extrabold text-ink">{c('heading')}</FormHeading>
               <p className="mb-6 mt-1 text-center text-sm text-muted">{c('subheading')}</p>
 
               {s.bootstrapping && (

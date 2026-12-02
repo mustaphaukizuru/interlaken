@@ -83,7 +83,7 @@ function ModeloPillarsView(p: PillarsProps) {
   return (
     <section className="bg-cream-2 py-12 sm:py-16">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid-odd-span grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {asList<Pillar>(p.items).map((it, i) => {
             const Icon = cmsIcon(it.icon);
             const title = t(it.title);

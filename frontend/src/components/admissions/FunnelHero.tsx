@@ -98,18 +98,20 @@ export function FunnelHero({
           </p>
         ) : null}
 
+        {/* Phones: two by two, so every step (and the current one) is whole on screen; the
+            sideways strip cut «03 SIGUI… / Inscripci…» at 390 px (live check 12-02, E8). */}
         <ol
-          className="mt-8 flex snap-x snap-mandatory gap-2 overflow-x-auto pb-1 sm:gap-3"
+          className="mt-8 grid grid-cols-2 gap-2 sm:flex sm:gap-3"
           aria-label="Proceso de admisión"
         >
           {FUNNEL_STEPS.map((s, i) => {
             const done = i < active;
             const current = i === active;
             return (
-              <li key={s.n} className="min-w-[7.5rem] flex-1 snap-start sm:min-w-0">
+              <li key={s.n} className="min-w-0 sm:flex-1">
                 <Link
                   to={s.to}
-                  className={`block rounded-sm border px-3 py-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
+                  className={`block h-full rounded-sm border px-3 py-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
                     current
                       ? 'border-pink/50 bg-white/10'
                       : done
@@ -122,7 +124,7 @@ export function FunnelHero({
                     {done ? (
                       <Check className="h-4 w-4 text-[var(--green-bright)]" aria-hidden="true" />
                     ) : (
-                      <span className={current ? 'text-pink' : ''}>{s.n}</span>
+                      <span className={current ? 'text-[var(--pink-on-dark)]' : ''}>{s.n}</span>
                     )}
                     {current ? text.funnel_now : done ? text.funnel_done : text.funnel_next}
                   </span>

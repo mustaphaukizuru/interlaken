@@ -172,7 +172,7 @@ function AboutValuesView(p: CardsProps) {
         {p.eyebrow && <span className="section-label-purple inline-flex">{t(p.eyebrow)}</span>}
         <h2 className="font-head text-fluid-3xl font-extrabold tracking-[-0.025em] text-ink">{t(p.title)}</h2>
       </Reveal>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+      <div className="grid-odd-span grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
         {asList<CardItem>(p.items).map((v, i) => {
           const color = cmsColor(v.color);
           const title = t(v.title);
@@ -228,7 +228,7 @@ function AboutLevelsView(p: { eyebrow?: string; title?: string; items?: LevelIte
         {p.eyebrow && <span className="section-label-green inline-flex">{t(p.eyebrow)}</span>}
         <h2 className="font-head text-fluid-3xl font-extrabold tracking-[-0.025em] text-ink">{t(p.title)}</h2>
       </Reveal>
-      <div className={`grid grid-cols-1 gap-5 sm:grid-cols-2 ${items.length >= 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+      <div className={`grid-odd-span grid grid-cols-1 gap-5 sm:grid-cols-2 ${items.length >= 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
         {items.map((l, i) => {
           const name = t(l.name);
           const known = levelMedia(name);
@@ -277,7 +277,7 @@ function AboutCredentialsView(p: CardsProps) {
         {p.eyebrow && <span className="section-label-pink inline-flex">{t(p.eyebrow)}</span>}
         <h2 className="font-head text-fluid-3xl font-extrabold tracking-[-0.025em] text-ink">{t(p.title)}</h2>
       </Reveal>
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid-odd-span grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {asList<CardItem>(p.items).map((c, i) => {
           const color = cmsColor(c.color);
           const title = t(c.title);

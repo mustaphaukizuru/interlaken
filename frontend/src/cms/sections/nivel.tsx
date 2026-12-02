@@ -374,7 +374,7 @@ function NivelContentView(p: ContentProps) {
             {p.sideTitle && (
               <p className="font-head text-sm font-bold uppercase tracking-wide text-subtle">{t(p.sideTitle)}</p>
             )}
-            <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <ul className="grid-odd-span mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               {links.map((l, i) => (
                 <li key={i}>
                   <CmsAnchor

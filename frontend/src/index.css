@@ -207,6 +207,14 @@
 @keyframes balance-in { from { opacity: 0; } to { opacity: 1; } }
 
 @layer components {
+  /* Two-column card grids from 640 to 1023 px (three or more from 1024): an odd last card no
+     longer sits alone beside an empty half (live check 12-02, E13). `grid-odd-span`: it takes
+     the whole row (text cards); `grid-odd-center`: it keeps its width, centred (photo cards). */
+  @media (min-width: 640px) and (max-width: 1023.98px) {
+    .grid-odd-span > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .grid-odd-center > :last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 0.75rem); }
+  }
+
   /* ── Credencial (components/portal/CredentialFace.tsx): the student ID as
      a landscape CR80 card at any width. Type is sized in container units
      (cqw = 1% of the card's width) so it keeps its proportions from a phone

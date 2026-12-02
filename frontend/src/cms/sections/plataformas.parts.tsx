@@ -195,7 +195,7 @@ export function PlatformsView(p: PlatformsProps) {
   const items = asList<PlatformItem>(p.items);
   const accent = ACCENT[p.labelClass || 'section-label-green'] ?? 'var(--green)';
   const solo = items.length === 1;
-  const cols = solo ? '' : p.columns === '2' ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-3';
+  const cols = solo ? '' : p.columns === '2' ? 'sm:grid-cols-2' : 'grid-odd-span sm:grid-cols-2 lg:grid-cols-3';
   const shape: Shape = solo ? 'sm' : p.columns === '2' ? 'lg' : 'stack';
   return (
     <Section bg={p.bg === 'white' ? 'white' : 'cream'}>
