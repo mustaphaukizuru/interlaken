@@ -51,6 +51,19 @@ describe('AdminIngresos', () => {
     expect(api.report).toHaveBeenCalledWith(presetPeriod('semana', schoolToday()));
   });
 
+  it('opens on «Este mes» from the «Ingresos este mes» cards (A14)', async () => {
+    renderWithProviders(<AdminIngresos />, { route: '/admin/ingresos?periodo=mes' });
+    await screen.findByRole('table', { name: 'Ingresos por día y canal' });
+    expect(screen.getByRole('tab', { name: 'Este mes' })).toHaveAttribute('aria-selected', 'true');
+    expect(api.report).toHaveBeenCalledWith(presetPeriod('mes', schoolToday()));
+  });
+
+  it('ignores an unknown «periodo» and keeps «Esta semana»', async () => {
+    renderWithProviders(<AdminIngresos />, { route: '/admin/ingresos?periodo=siempre' });
+    await screen.findByRole('table', { name: 'Ingresos por día y canal' });
+    expect(screen.getByRole('tab', { name: 'Esta semana' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('offers «Hoy», «Esta semana», «Este mes», «Mes anterior» and a date range', async () => {
     const user = userEvent.setup();
     const today = schoolToday();

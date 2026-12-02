@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StageBar, stepStates } from './StageBar';
+import { StageCard } from './StageCard';
+import { SentRow, notOpenReason } from './caseBits';
 import { describeChanges } from './CaseHistory';
 import { StageChip } from '../StageChip';
 import { fromLocalInput, money, phoneDigits, toLocalInput, waitingText } from '@/lib/caseStages';
@@ -18,10 +20,11 @@ describe('stepStates', () => {
   it('an enrolled case has every step done', () => {
     expect(Object.values(stepStates('inscrito'))).toEqual(['done', 'done', 'done', 'done', 'done', 'done']);
   });
-  it('a closed case marks where it closed', () => {
+  it('a closed case marks where it closed and the later steps as not applicable (A13)', () => {
     expect(stepStates('cerrado', 'visita')).toEqual({
-      informes: 'done', visita: 'closed', becas: 'pending', documentacion: 'pending', examen: 'pending', inscripcion: 'pending',
+      informes: 'done', visita: 'closed', becas: 'skipped', documentacion: 'skipped', examen: 'skipped', inscripcion: 'skipped',
     });
+    expect(Object.values(stepStates('cerrado', 'informes'))).not.toContain('pending');
   });
 });
 
@@ -33,6 +36,45 @@ describe('StageBar', () => {
     expect(screen.getByRole('button', { name: '2. Visita guiada: etapa actual' })).toHaveAttribute('aria-current', 'step');
     await userEvent.click(screen.getByRole('button', { name: '4. Ficha de inscripción y documentación: pendiente' }));
     expect(onJump).toHaveBeenCalledWith('documentacion');
+  });
+  it('a closed case reads «no aplica» after the closing step, never «pendiente» (A13)', () => {
+    render(<StageBar stage="cerrado" closedFrom="informes" onJump={vi.fn()} />);
+    expect(screen.getByRole('button', { name: '1. Informes: aquí se cerró' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^6\. .*: no aplica, el expediente se cerró antes$/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /pendiente$/ })).toBeNull();
+  });
+});
+
+describe('StageCard', () => {
+  it('a skipped step says it was not done instead of its own summary (A13)', () => {
+    render(
+      <StageCard stage="inscripcion" state="skipped" summary="Faltan 4 de 4 requisitos" open={false} onToggle={vi.fn()}>
+        <p>cuerpo</p>
+      </StageCard>,
+    );
+    expect(screen.getByText('No aplica')).toBeInTheDocument();
+    expect(screen.getByText('No se realizó: el expediente se cerró antes de esta etapa.')).toBeInTheDocument();
+    expect(screen.queryByText('Faltan 4 de 4 requisitos')).toBeNull();
+    expect(screen.queryByText('Pendiente')).toBeNull();
+  });
+});
+
+describe('SentRow', () => {
+  it('a closed case keeps the button off and says why (A13)', () => {
+    const onSend = vi.fn();
+    render(<SentRow label="Cuotas del nivel (PDF)" sentAt={null} buttonLabel="Enviar cuotas" onSend={onSend}
+      disabled disabledReason={notOpenReason('cerrado')} />);
+    const btn = screen.getByRole('button', { name: /Enviar cuotas/ });
+    expect(btn).toBeDisabled();
+    expect(btn).toHaveAccessibleDescription('No se envía: el expediente está cerrado. Reábralo para enviar.');
+    expect(notOpenReason('inscrito')).toBe('No se envía: el alumno ya está inscrito.');
+    expect(notOpenReason('informes')).toBe('');
+  });
+  it('an open case shows no reason', () => {
+    render(<SentRow label="Cuotas del nivel (PDF)" sentAt={null} buttonLabel="Enviar cuotas" onSend={vi.fn()}
+      disabledReason={notOpenReason('informes')} />);
+    expect(screen.getByRole('button', { name: /Enviar cuotas/ })).toBeEnabled();
+    expect(screen.queryByText(/No se envía/)).toBeNull();
   });
 });
 

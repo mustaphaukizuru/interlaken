@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Coffee, RefreshCw, ChevronRight, ScrollText, Scale, AlertTriangle, CheckCircle2, Store,
-  Users, Receipt, ArrowLeftRight, RotateCcw, FileUp, Wallet, ShieldCheck, FileSearch,
+  Users, Receipt, ArrowLeftRight, FileUp, Wallet, ShieldCheck, FileSearch,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Card } from '@/components/ui/Card';
@@ -58,7 +58,7 @@ import { LIVE } from '@/lib/live';
 import { GRADES } from '@/lib/grades';
 import { LOW_BALANCE_THRESHOLD_MAX, thresholdProblem } from '@/lib/validators';
 import { CUSTOMER_KIND, TOPUP_METHOD, TOPUP_STATUS, TX_TYPE, isCardTopUp, isCardTopUpPart, movementSign, options } from '@/lib/status/cafeteria';
-import { MovementAmount } from '@/components/admin/MovementAmount';
+import { BalanceAfter, MovementAmount, MovementType, RefundAction, refundEffect } from '@/components/admin/MovementAmount';
 import { PosMirrorDialog, type PosMirrorAsk } from '@/components/admin/PosMirrorChoice';
 import { PAYMENT_FAILURE, gatewayLabel } from '@/lib/status/payment';
 import type { CafeteriaBalance, TopUpLogEntry } from '@/types';
@@ -560,10 +560,11 @@ const TX_COLUMNS: Column<AdminTransaction>[] = [
       </span>
     ),
   },
-  { id: 'type', header: 'Tipo', sortKey: 'type', cell: (t) => <Badge variant={TX_TYPE[t.transaction_type]?.variant ?? 'neutral'}>{TX_TYPE[t.transaction_type]?.label ?? t.type_display}</Badge> },
-  // An adjustment or a refund shows its direction when the API says it (QA 2026-11-24).
-  { id: 'amount', header: 'Monto', sortKey: 'amount', align: 'right', hideable: false, className: 'font-semibold text-ink', cell: (t) => <MovementAmount type={t.transaction_type} amount={t.amount} sign={movementSign(t)} /> },
-  { id: 'balance', header: 'Saldo', label: 'Saldo después', sortKey: 'balance', align: 'right', className: 'text-muted', cell: (t) => (t.balance_after !== null ? mxn(t.balance_after) : '—') },
+  // C5: which way the money went, in words and an arrow (not a «✓ Recarga» pill),
+  // and every amount signed: «+$200.00» in green, «−$60.00» in ink.
+  { id: 'type', header: 'Tipo', sortKey: 'type', cell: (t) => <MovementType type={t.transaction_type} sign={movementSign(t)} label={t.type_display} /> },
+  { id: 'amount', header: 'Monto', sortKey: 'amount', align: 'right', hideable: false, className: 'font-semibold', cell: (t) => <MovementAmount amount={t.amount} sign={movementSign(t)} /> },
+  { id: 'balance', header: 'Saldo después', sortKey: 'balance', align: 'right', className: 'text-muted', cell: (t) => <BalanceAfter t={t} /> },
   { id: 'date', header: 'Fecha', sortKey: 'date', hideable: false, minWidth: 150, className: 'whitespace-nowrap text-muted', cell: (t) => fmtDate(t.date) },
   { id: 'description', header: 'Descripción', className: 'text-muted', truncate: 280, cell: (t) => t.description },
   { id: 'receipt', header: 'Recibo', defaultHidden: true, className: 'font-mono text-xs text-subtle', cell: (t) => t.loyverse_receipt_id || '—' },
@@ -649,11 +650,8 @@ function MovementsTab() {
             exportMenu={<ExportMenu label="Exportar seleccionados" filenamePrefix="movimientos_cafeteria" selectedCount={selection.count} forceSelected fetch={fetchExport} />}
           />
         )}
-        rowActions={(t) => (t.transaction_type === 'purchase' || t.transaction_type === 'topup') ? (
-          <Button size="sm" variant="ghost" onClick={() => { setRefundTx(t); setReason(''); setBankDone(false); }} aria-label={`Devolver movimiento ${t.id} de ${t.student_name}`}>
-            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" /> Devolver
-          </Button>
-        ) : null}
+        // C5: only where the server accepts it, saying what it does.
+        rowActions={(t) => <RefundAction t={t} onRefund={(row) => { setRefundTx(row); setReason(''); setBankDone(false); }} />}
         empty={{ icon: ArrowLeftRight, title: 'Sin movimientos', description: 'Las compras y recargas aparecerán aquí.' }}
         noResults={filtered.active ? { onClear: filtered.clear } : undefined}
       />
@@ -670,7 +668,7 @@ function MovementsTab() {
           <>
             Se revertirá la {(TX_TYPE[refundTx.transaction_type]?.label ?? '').toLowerCase()} de{' '}
             <span className="font-semibold text-ink">{mxn(refundTx.amount)}</span> de {refundTx.student_name} del{' '}
-            {fmtDate(refundTx.date)}. Se ajustará el saldo y se notificará a los tutores. Esta acción no se puede deshacer.
+            {fmtDate(refundTx.date)}: {refundEffect(refundTx)}. Se notificará a los tutores. Esta acción no se puede deshacer.
           </>
         )}
       >
