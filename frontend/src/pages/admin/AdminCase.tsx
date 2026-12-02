@@ -20,6 +20,7 @@ import { ExamenCard } from '@/components/admin/admissions/case/ExamenCard';
 import { DocumentacionCard } from '@/components/admin/admissions/case/DocumentacionCard';
 import { InscripcionCard } from '@/components/admin/admissions/case/InscripcionCard';
 import { CaseSidePanel, waLink } from '@/components/admin/admissions/case/CaseSidePanel';
+import { CaseHeaderFacts } from '@/components/admin/admissions/case/CaseHeaderFacts';
 import { SendDialog } from '@/components/admin/admissions/case/SendDialog';
 import { CloseDialog, MoveDialog, ReopenDialog } from '@/components/admin/admissions/case/CaseDialogs';
 import { api, downloadBlob } from '@/services/api';
@@ -156,6 +157,7 @@ function CaseView({ detail, isAdmin }: { detail: CaseDetail; isAdmin: boolean })
                 <Clock size={13} aria-hidden="true" /> {detail.days_waiting > 0 ? `${waitingText(detail.days_waiting)} en esta etapa` : 'Llegó hoy a esta etapa'}
               </span>
             )}
+            <CaseHeaderFacts detail={detail} />
           </div>
           <QuickActions detail={detail} />
         </div>

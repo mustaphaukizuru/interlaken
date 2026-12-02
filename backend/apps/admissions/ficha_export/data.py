@@ -17,6 +17,11 @@ box, «Otro» (occupation) marks its box (the text stays in the concentrado),
 and the electronic acceptance of the privacy notice (who, when, which
 version) is document metadata (``description`` / ``keywords``), not ink.
 
+Two boxes were added to the form on 2026-12-01: «BECA / DESCUENTO ASIGNADO»
+(the case's agreements, voided ones left out, «Sin beca ni descuento» when
+there is none: owner points B5) and «Celular de contacto» (the celular of
+whoever filled the ficha: C7).
+
 Health data appears only when ``medical_ok`` (``ficha.can_access_medical``:
 the family's own session, or an admin once the family consented); otherwise
 the block stays empty and the metadata says why.
@@ -24,10 +29,13 @@ the block stays empty and the metadata says why.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from decimal import Decimal
 
 from django.utils import timezone
+from openpyxl.utils import coordinate_to_tuple
 
 from apps.core.pdf_document import SCHOOL_TZ
 
@@ -56,6 +64,8 @@ NOTE_MEDICAL_MASKED = (
 )
 NOT_APPLICABLE = "NO APLICA"
 BLANK_CYCLE = "____-____"
+NO_DISCOUNT = "Sin beca ni descuento"
+FIRST_SCHOOL = "PRIMER INGRESO ESCOLAR"
 
 
 @dataclass
@@ -182,6 +192,131 @@ def acceptance_keywords(reg) -> str:
     return "; ".join(p for p in parts if p)
 
 
+# ── beca / descuento asignado ────────────────────────────────────────────
+def percent_value(value) -> str:
+    """Decimal('50.00') → «50 %», Decimal('12.5') → «12.5 %»."""
+    return f"{Decimal(value).normalize():f} %"
+
+
+def money_value(value) -> str:
+    """Decimal('1500.00') → «$1,500»; Decimal('1500.50') → «$1,500.50»."""
+    text = f"${Decimal(value):,.2f}"
+    return text[:-3] if text.endswith(".00") else text
+
+
+def _month_year(d: date) -> str:
+    return f"{_MONTHS_LOWER[d.month - 1]} {d.year}"
+
+
+def month_range(start: date, end: date) -> str:
+    """«agosto 2027 a junio 2028»; «agosto a octubre 2027»; «marzo 2028»."""
+    if start == end:
+        return _month_year(start)
+    if start.year == end.year:
+        return f"{_MONTHS_LOWER[start.month - 1]} a {_month_year(end)}"
+    return f"{_month_year(start)} a {_month_year(end)}"
+
+
+_SHORT_MONTHS = re.compile(r"\b(" + "|".join(_MONTHS_LOWER) + r")\b")
+
+
+def short_months(text: str) -> str:
+    """«agosto 2027 a junio 2028» → «ago. 2027 a jun. 2028» (a line too long for its box)."""
+    return _SHORT_MONTHS.sub(lambda m: f"{m.group(1)[:3]}.", text)
+
+
+def fits_beca_line(text: str) -> bool:
+    """True when ``text`` fits one line of the «BECA / DESCUENTO» box, measured
+    with the box's own font (Times New Roman 10, as Excel prints it)."""
+    from .pdf import run_width
+    from .template import grid
+
+    g = grid()
+    r, c = coordinate_to_tuple(cellmap.CELLS["beca.linea_1"])
+    _page, _x, _y, width, _h = g.box(cellmap.CELLS["beca.linea_1"])
+    style = g.styles[(r, c)]
+    return run_width(text, style.run(text)) <= width - 3.5  # Excel's side padding
+
+
+def discount_duration(d) -> str:
+    """How long an agreement lasts, in words: «1 ciclo, agosto 2027 a junio 2028»."""
+    from ..models import AdmissionDiscount
+    from ..process import discount_period, months_between
+
+    K, D = AdmissionDiscount.Kind, AdmissionDiscount.Duration
+    if d.kind == K.INSCRIPCION:  # paid once: the cycle it is for
+        cycle = clean(d.pre_registration.cycle)
+        return f"ciclo {cycle}" if cycle else ""
+    start, end = discount_period(d)
+    span = month_range(start, end) if start and end else ""
+    if d.duration == D.PERMANENTE:
+        return f"permanente, desde {_month_year(start)}" if start else "permanente"
+    if d.duration == D.PERSONALIZADO:
+        n = months_between(start, end)
+        if n and span:
+            return f"{n} {'mes' if n == 1 else 'meses'}, {span}"
+        return span
+    label = d.get_duration_display() if d.duration else ""
+    return ", ".join(p for p in (label, span) if p)
+
+
+def discount_parts(d) -> tuple[str, str]:
+    """(«Beca en colegiatura: 50 % · 1 ciclo, agosto 2027 a junio 2028», «Autorizó: …»)."""
+    value = percent_value(d.percent) if d.percent is not None else money_value(d.amount or 0)
+    what = " · ".join(p for p in (f"{d.get_kind_display()}: {value}", discount_duration(d)) if p)
+    who = f"Autorizó: {clean(d.authorized_by)}" if clean(d.authorized_by) else ""
+    return what, who
+
+
+def discount_line(d) -> str:
+    """«Beca en colegiatura: 50 % · 1 ciclo, agosto 2027 a junio 2028 · Autorizó: …»."""
+    return " · ".join(p for p in discount_parts(d) if p)
+
+
+def discount_lines(reg) -> list[str]:
+    """One line per beca or descuento of the case (voided ones left out)."""
+    lead = reg.pre_registration if reg.pre_registration_id else None
+    if lead is None:
+        return []
+    active = [d for d in lead.discounts.all() if d.voided_at is None]  # prefetched
+    active.sort(key=lambda d: (d.created_at, d.pk))
+    return [discount_line(d) for d in active]
+
+
+def box_lines(reg) -> list[str]:
+    """The two lines of the box: one agreement per line (a third and later
+    ones share the second). When a line is too long for the box: a single
+    agreement puts «Autorizó» on the second line; several authorised by the
+    same person say it once, at the end; a line still too long shortens its
+    month names («ago. 2027»)."""
+    lead = reg.pre_registration if reg.pre_registration_id else None
+    active = []
+    if lead is not None:
+        active = sorted(
+            (d for d in lead.discounts.all() if d.voided_at is None),  # prefetched
+            key=lambda d: (d.created_at, d.pk),
+        )
+    if not active:
+        return [NO_DISCOUNT]
+    parts = [discount_parts(d) for d in active]
+    lines = [discount_line(d) for d in active]
+    if len(lines) == 1 and not fits_beca_line(lines[0]):
+        lines = [p for p in parts[0] if p]
+    lines = [lines[0], "; ".join(lines[1:])] if len(lines) > 1 else lines
+    whos = {who for _what, who in parts}
+    if len(parts) > 1 and len(whos) == 1 and not all(map(fits_beca_line, lines)):
+        (who,) = whos
+        whats = [what for what, _who in parts]
+        lines = [whats[0], " · ".join(p for p in ("; ".join(whats[1:]), who) if p)]
+    return [line if fits_beca_line(line) else short_months(line) for line in lines]
+
+
+def _discounts(sheet: FichaSheet, reg) -> None:
+    lines = box_lines(reg)
+    sheet.values["beca.linea_1"] = lines[0]
+    sheet.values["beca.linea_2"] = lines[1] if len(lines) > 1 else ""
+
+
 # ── the sheet ────────────────────────────────────────────────────────────
 def _child_names(reg) -> tuple[str, str, str]:
     """(paterno, materno, nombre(s)); the old wizard's records fall back to
@@ -271,7 +406,9 @@ def ficha_sheet(reg, *, medical_ok: bool, guardians: dict | None = None) -> Fich
     grado = short_grade(reg.grade_applying)
     v["alumno.nivel"] = nivel
     v["alumno.grado"] = grado
-    v["alumno.escuela_anterior"] = upper(reg.previous_school)
+    v["alumno.escuela_anterior"] = (
+        FIRST_SCHOOL if reg.no_previous_school else upper(reg.previous_school)
+    )
     v.update(split_date("alumno.nacimiento", reg.child_dob))
     v["alumno.pais_nacimiento"] = upper(reg.child_birth_country)
     v["alumno.estado_nacimiento"] = upper(reg.child_birth_state)
@@ -288,6 +425,8 @@ def ficha_sheet(reg, *, medical_ok: bool, guardians: dict | None = None) -> Fich
     v["domicilio.colonia"] = upper(reg.address_neighborhood)
     v["domicilio.codigo_postal"] = clean(reg.address_postal_code)
     v["domicilio.telefono_casa"] = clean(reg.home_phone)
+    v["domicilio.celular_contacto"] = clean(reg.contact_phone) or clean(reg.parent1_phone)
+    _discounts(sheet, reg)
 
     if medical_ok:
         _health(sheet, reg)

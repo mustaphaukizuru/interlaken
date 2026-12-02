@@ -97,6 +97,8 @@ export interface FichaPayload {
   medical_masked: boolean;
   firma: FichaFirma;
   completeness: Completeness;
+  /** CURPs that look wrong, `{section: {field: [warning]}}`: warnings only, they never block. */
+  curp_warnings?: CurpWarnings;
   submitted_at: string | null;
   created_at: string;
   updated_at: string;
@@ -112,10 +114,13 @@ export interface StartResponse {
   ficha: FichaPayload;
 }
 
+export type CurpWarnings = Record<string, Record<string, string[]>>;
+
 export interface SaveResponse {
   section: string;
   data: Values;
   completeness: Completeness;
+  curp_warnings?: CurpWarnings;
   status: string;
   ficha_version: number;
   updated_at: string;

@@ -7,6 +7,10 @@
  * the sex (H masculino, M femenino, X neither) and the state of birth (NE =
  * born abroad). The messages are the server's, word for word, so the family
  * reads the same text before and after saving.
+ *
+ * Warnings, never errors (owner points C2, 2026-12-01): some children have
+ * two or three CURPs and the right one may not pass a check, so a CURP that
+ * looks wrong saves as typed and the office sees «CURP con advertencia».
  */
 
 export const CURP_ALPHABET = '0123456789ABCDEFGHIJKLMNÑOPQRSTUVWXYZ';
@@ -36,13 +40,16 @@ const CURP_RE = new RegExp(
 );
 
 export const CURP_MESSAGES = {
-  length: 'La CURP debe tener 18 caracteres (escribió {n}).',
-  format: 'La CURP no tiene el formato oficial. Revísela en el acta de nacimiento o consúltela en gob.mx/curp.',
-  date: 'La fecha de nacimiento que contiene la CURP no es válida. Revise la CURP.',
-  digit: 'El último dígito de la CURP no corresponde a los demás. Revise que la haya escrito sin errores.',
-  dob: 'La CURP indica que la fecha de nacimiento es {fecha}. Revise la fecha de nacimiento o la CURP.',
-  sex: 'El sexo que eligió no coincide con la CURP. Revise ambos datos.',
+  length: 'Revise la CURP: tiene {n} caracteres y una CURP tiene 18.',
+  format: 'Revise la CURP: no tiene el formato oficial (compárela con el acta de nacimiento o consúltela en gob.mx/curp).',
+  date: 'Revise la CURP: la fecha de nacimiento que contiene no es válida.',
+  digit: 'Revise la CURP: el último dígito no corresponde a los demás.',
+  dob: 'Revise la CURP: indica la fecha de nacimiento {fecha}, distinta de la que escribió.',
+  sex: 'Revise la CURP: indica un sexo distinto del que eligió.',
 } as const;
+
+/** Under a CURP warning: it never stops the family. */
+export const CURP_CONTINUE = 'Puede guardar y continuar así; admisiones la revisará.';
 
 export type CurpSex = 'masculino' | 'femenino';
 
@@ -93,7 +100,7 @@ export function curpBornAbroad(value: string): boolean {
 }
 
 /**
- * The server's verdict on a typed CURP: the canonical value and the message
+ * The server's verdict on a typed CURP: the canonical value and the warning
  * to show (null when valid). Blank is valid (whether it is required is a
  * separate rule).
  */
@@ -112,7 +119,7 @@ export const isValidCurp = (value: string): boolean => {
   return !!curp && error === null;
 };
 
-/** Messages for a valid CURP that disagrees with the typed birth date (YYYY-MM-DD) or sex. */
+/** Warnings for a valid CURP that disagrees with the typed birth date (YYYY-MM-DD) or sex. */
 export function curpAgreementErrors(value: string, dob: string | null | undefined, sex: string | null | undefined): string[] {
   const out: string[] = [];
   if (!isValidCurp(value)) return out;
@@ -124,4 +131,11 @@ export function curpAgreementErrors(value: string, dob: string | null | undefine
   const encodedSex = curpSex(value);
   if (sex && encodedSex && encodedSex !== sex) out.push(CURP_MESSAGES.sex);
   return out;
+}
+
+/** Every warning for a CURP (like the server's `ficha.curp_warnings`): its own check first, then the agreement. */
+export function curpWarnings(value: string, dob: string | null | undefined, sex: string | null | undefined): string[] {
+  const { error } = checkCurp(value);
+  if (error) return [error];
+  return curpAgreementErrors(value, dob, sex);
 }

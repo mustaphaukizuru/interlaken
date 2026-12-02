@@ -14,8 +14,8 @@
  */
 import { useState, type ReactNode } from 'react';
 import { clsx } from 'clsx';
-import { Info, Sparkles } from 'lucide-react';
-import { checkCurp, cleanCurp, curpAgreementErrors, curpBirthDate, curpBornAbroad, curpSex, curpState, CURP_MESSAGES } from '@/lib/curp';
+import { AlertTriangle, Info, Sparkles } from 'lucide-react';
+import { checkCurp, cleanCurp, curpBirthDate, curpBornAbroad, curpSex, curpState, curpWarnings, CURP_CONTINUE } from '@/lib/curp';
 import { choicesFor, conditionMet, fieldId, isBlank, isHidden, isRequired, stepField } from './choices';
 import { useFichaForm } from './context';
 import type { Choice, FichaField, Values } from './types';
@@ -460,8 +460,11 @@ const CURP_TARGETS: Record<string, CurpTargets> = {
 /**
  * CURP: uppercase as typed, checked like the server once it has 18
  * characters, and when valid it fills the birth date, the sex and the state
- * of birth that are still blank (never overwrites what the family typed;
- * a disagreement shows the server's message instead).
+ * of birth that are still blank (never overwrites what the family typed).
+ * What looks wrong (length, format, check digit, a date or sex that
+ * disagrees) is an amber WARNING, never an error: the CURP saves as typed
+ * and the ficha sends (owner points C2). Only a server error (a text too long
+ * for the column) shows in red.
  */
 function CurpField({ spec, label, className, after }: SpecProps) {
   const { form, id, error, required, helpId, errorId, optional, value } = useFieldBits(spec);
@@ -469,10 +472,12 @@ function CurpField({ spec, label, className, after }: SpecProps) {
   const [filled, setFilled] = useState(false);
   const curp = cleanCurp(String(value ?? ''));
   const targets = CURP_TARGETS[spec.name];
-  const check = checkCurp(curp);
-  const live = curp.length === 18 ? check.error : touched && curp.length > 0 ? CURP_MESSAGES.length.replace('{n}', String(curp.length)) : null;
-  const agreement = targets && !live ? curpAgreementErrors(curp, String(form.values[targets.dob] ?? ''), String(form.values[targets.sex] ?? '')) : [];
-  const shown = error || live || agreement[0] || undefined;
+  const dob = targets ? String(form.values[targets.dob] ?? '') : '';
+  const sex = targets ? String(form.values[targets.sex] ?? '') : '';
+  // A short CURP is still being typed: its length warning waits for the blur.
+  const warnings = curp.length === 18 || (touched && curp.length > 0) ? curpWarnings(curp, dob, sex) : [];
+  const warning = error ? null : warnings[0] ?? null;
+  const warnId = `${id}-warn`;
 
   const onChange = (raw: string) => {
     const next = cleanCurp(raw).slice(0, 18);
@@ -495,7 +500,7 @@ function CurpField({ spec, label, className, after }: SpecProps) {
     }
   };
 
-  const describedBy = [shown ? errorId : null, spec.help ? helpId : null, filled ? `${id}-filled` : null].filter(Boolean).join(' ') || undefined;
+  const describedBy = [error ? errorId : null, warning ? warnId : null, spec.help ? helpId : null, filled ? `${id}-filled` : null].filter(Boolean).join(' ') || undefined;
   return (
     <div className={className}>
       <Label htmlFor={id} text={label ?? spec.label} optional={optional} />
@@ -510,14 +515,21 @@ function CurpField({ spec, label, className, after }: SpecProps) {
         spellCheck={false}
         maxLength={22}
         aria-required={required || undefined}
-        aria-invalid={shown ? true : undefined}
+        aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className={clsx(inputClass(shown), 'font-mono uppercase tracking-wider')}
+        className={clsx(inputClass(error), warning && 'border-warning', 'font-mono uppercase tracking-wider')}
         value={curp}
         onBlur={() => setTouched(true)}
         onChange={(e) => onChange(e.target.value)}
       />
-      <ErrorText id={errorId} text={shown} />
+      <ErrorText id={errorId} text={error} />
+      {warning ? (
+        <p id={warnId} role="status" data-testid="curp-warning"
+          className="mt-1.5 flex items-start gap-2 rounded-sm bg-warning-bg px-3 py-2 text-sm leading-snug text-ink">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+          <span>{warning} <span className="text-muted">{CURP_CONTINUE}</span></span>
+        </p>
+      ) : null}
       <Help id={helpId} text={spec.help} />
       <p id={`${id}-filled`} aria-live="polite" className={clsx('flex items-start gap-1.5 text-sm text-success', filled ? 'mt-1.5' : 'sr-only')}>
         {filled ? <><Sparkles className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{form.copy.t('curpFilled')}</> : null}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkCurp, cleanCurp, curpAgreementErrors, curpBirthDate, curpBornAbroad, curpCheckDigit,
-  curpSex, curpState, isValidCurp, CURP_MESSAGES,
+  curpSex, curpState, curpWarnings, isValidCurp, CURP_MESSAGES,
 } from './curp';
 
 /**
@@ -50,7 +50,7 @@ describe('checkCurp', () => {
   });
 
   it('counts the characters', () => {
-    expect(checkCurp('LOHA2005').error).toBe('La CURP debe tener 18 caracteres (escribió 8).');
+    expect(checkCurp('LOHA2005').error).toBe('Revise la CURP: tiene 8 caracteres y una CURP tiene 18.');
   });
 
   it('rejects the wrong pattern, an unknown state and an impossible date', () => {
@@ -91,12 +91,27 @@ describe('curpAgreementErrors', () => {
 
   it('names the date the CURP says (dd/mm/aaaa) and the sex mismatch', () => {
     expect(curpAgreementErrors(BACKEND.girl2020, '2020-06-01', 'masculino')).toEqual([
-      'La CURP indica que la fecha de nacimiento es 01/05/2020. Revise la fecha de nacimiento o la CURP.',
+      'Revise la CURP: indica la fecha de nacimiento 01/05/2020, distinta de la que escribió.',
       CURP_MESSAGES.sex,
     ]);
   });
 
   it('says nothing about an invalid CURP (its own error covers it)', () => {
     expect(curpAgreementErrors('LOHA2005', '2020-06-01', 'masculino')).toEqual([]);
+  });
+});
+
+describe('curpWarnings (owner points C2: warnings, never errors)', () => {
+  it('gives the own problem of the CURP first, else the disagreement, else nothing', () => {
+    const wrongDigit = BACKEND.girl2020.slice(0, 17) + String((Number(BACKEND.girl2020[17]) + 1) % 10);
+    expect(curpWarnings(wrongDigit, '2020-05-01', 'femenino')).toEqual([CURP_MESSAGES.digit]);
+    expect(curpWarnings('LOHA2005', '', '')).toEqual(['Revise la CURP: tiene 8 caracteres y una CURP tiene 18.']);
+    expect(curpWarnings(BACKEND.girl2020, '2020-05-01', 'masculino')).toEqual([CURP_MESSAGES.sex]);
+    expect(curpWarnings(BACKEND.girl2020, '2020-05-01', 'femenino')).toEqual([]);
+    expect(curpWarnings('', '2020-05-01', 'femenino')).toEqual([]);
+  });
+
+  it('starts every warning with «Revise la CURP:»', () => {
+    for (const text of Object.values(CURP_MESSAGES)) expect(text.startsWith('Revise la CURP: ')).toBe(true);
   });
 });

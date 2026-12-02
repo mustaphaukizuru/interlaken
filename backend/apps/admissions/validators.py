@@ -136,21 +136,21 @@ CURP_RE = re.compile(
 )
 CURP_SEX = {"H": "masculino", "M": "femenino"}
 
-MSG_CURP_LENGTH = "La CURP debe tener 18 caracteres (escribió {n})."
+# Warnings, never errors (owner points C2, 2026-12-01): some children have two
+# or three CURPs and the right one may not pass a check, so a CURP that looks
+# wrong is saved as typed and the office reviews it («CURP con advertencia»).
+MSG_CURP_LENGTH = "Revise la CURP: tiene {n} caracteres y una CURP tiene 18."
 MSG_CURP_FORMAT = (
-    "La CURP no tiene el formato oficial. Revísela en el acta de nacimiento "
-    "o consúltela en gob.mx/curp."
+    "Revise la CURP: no tiene el formato oficial (compárela con el acta de nacimiento "
+    "o consúltela en gob.mx/curp)."
 )
-MSG_CURP_DATE = "La fecha de nacimiento que contiene la CURP no es válida. Revise la CURP."
-MSG_CURP_DIGIT = (
-    "El último dígito de la CURP no corresponde a los demás. "
-    "Revise que la haya escrito sin errores."
-)
-MSG_CURP_DOB = (
-    "La CURP indica que la fecha de nacimiento es {fecha}. "
-    "Revise la fecha de nacimiento o la CURP."
-)
-MSG_CURP_SEX = "El sexo que eligió no coincide con la CURP. Revise ambos datos."
+MSG_CURP_DATE = "Revise la CURP: la fecha de nacimiento que contiene no es válida."
+MSG_CURP_DIGIT = "Revise la CURP: el último dígito no corresponde a los demás."
+MSG_CURP_DOB = "Revise la CURP: indica la fecha de nacimiento {fecha}, distinta de la que escribió."
+MSG_CURP_SEX = "Revise la CURP: indica un sexo distinto del que eligió."
+# The longest text the CURP columns hold (a typo with extra characters still saves).
+CURP_MAX_LENGTH = 20
+MSG_CURP_TOO_LONG = "La CURP admite como máximo 20 caracteres (escribió {n})."
 
 
 def clean_curp(value: str) -> str:
@@ -188,24 +188,46 @@ def curp_sex(curp: str) -> str | None:
     return CURP_SEX.get(curp[10]) if len(curp) > 10 else None
 
 
-def normalize_curp(value: str) -> str:
-    """A valid CURP in canonical form, or ``FichaValueError``. Blank stays blank."""
+def curp_problems(value: str) -> list[str]:
+    """What looks wrong in a typed CURP (length, format, date, check digit), as
+    warnings: ``[]`` when it is valid or blank. Never blocks a save."""
     curp = clean_curp(value)
     if not curp:
-        return ""
+        return []
     if len(curp) != 18:
-        raise FichaValueError(MSG_CURP_LENGTH.format(n=len(curp)))
+        return [MSG_CURP_LENGTH.format(n=len(curp))]
     if not CURP_RE.match(curp):
-        raise FichaValueError(MSG_CURP_FORMAT)
+        return [MSG_CURP_FORMAT]
     if curp_birth_date(curp) is None:
-        raise FichaValueError(MSG_CURP_DATE)
+        return [MSG_CURP_DATE]
     if curp_check_digit(curp[:17]) != int(curp[17]):
-        raise FichaValueError(MSG_CURP_DIGIT)
+        return [MSG_CURP_DIGIT]
+    return []
+
+
+def is_valid_curp(value: str) -> bool:
+    return bool(clean_curp(value)) and not curp_problems(value)
+
+
+def store_curp(value: str) -> str:
+    """The CURP as the ficha stores it: as typed, uppercase, without spaces or
+    dashes. Only a text too long for the column is refused."""
+    curp = clean_curp(value)
+    if len(curp) > CURP_MAX_LENGTH:
+        raise FichaValueError(MSG_CURP_TOO_LONG.format(n=len(curp)))
     return curp
 
 
+def normalize_curp(value: str) -> str:
+    """A valid CURP in canonical form, or ``FichaValueError``. Blank stays blank."""
+    problems = curp_problems(value)
+    if problems:
+        raise FichaValueError(problems[0])
+    return clean_curp(value)
+
+
 def curp_agreement_errors(curp: str, dob: date | None, sex: str | None) -> list[str]:
-    """Messages for a valid CURP that disagrees with the typed birth date or sex."""
+    """Messages for a CURP that disagrees with the typed birth date or sex."""
     errors = []
     if not curp:
         return errors

@@ -475,9 +475,11 @@ def ficha_summary(lead, reg) -> dict | None:
     from .ficha_schema import completeness
 
     try:
-        complete = completeness(ficha.all_values(reg))
+        values = ficha.all_values(reg)
+        complete = completeness(values, sent=ficha.is_sent(reg))
+        curp_warnings = ficha.curp_warnings(values)
     except Exception:  # a legacy record the schema cannot read must not break the case
-        complete = None
+        complete, curp_warnings = None, {}
     student = getattr(reg, "student_profile", None)
     docs = process.documents_state(lead, reg)
     return {
@@ -489,6 +491,10 @@ def ficha_summary(lead, reg) -> dict | None:
         "invite_expires_at": reg.invite_expires_at,
         "invite_used_at": reg.invite_used_at,
         "completeness": complete,
+        # Owner points C2 / C7 (2026-12-01): the header's «CURP con advertencia»
+        # and the family's celular.
+        "curp_warnings": curp_warnings,
+        "contact_phone": reg.contact_phone,
         "documents": docs,
         "student": ({"id": student.pk, "student_id": student.student_id} if student else None),
         "created_at": reg.created_at,

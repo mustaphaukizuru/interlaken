@@ -172,6 +172,10 @@ export interface CaseFicha {
   invite_used_at: string | null;
   /** Sections of the ficha (alumno, domicilio, …) with what each still misses. */
   completeness: { complete: boolean; sections: Record<string, { complete: boolean; missing: string[] }> } | null;
+  /** CURPs that look wrong, `{section: {field: [warning]}}` (they never block: «CURP con advertencia»). */
+  curp_warnings?: Record<string, Record<string, string[]>>;
+  /** The celular of whoever filled the ficha. */
+  contact_phone?: string;
   documents: DocumentsState;
   student: { id: number; student_id: string } | null;
 }

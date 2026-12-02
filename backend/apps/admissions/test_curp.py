@@ -47,8 +47,29 @@ class TestCurpCheckDigit:
 
 class TestCurpFormat:
     def test_length(self):
-        with pytest.raises(v.FichaValueError, match="18 caracteres"):
+        with pytest.raises(v.FichaValueError, match="tiene 6 caracteres y una CURP tiene 18"):
             v.normalize_curp("ABC123")
+
+    def test_problems_are_warnings_and_the_curp_stores_as_typed(self):
+        """Owner points C2: never refused for its format, only too long for the column."""
+        good = make_curp(date(2019, 5, 1), "M", initials="LOHA")
+        assert v.curp_problems(good) == [] and v.curp_problems("") == []
+        assert v.curp_problems("abc123") == [v.MSG_CURP_LENGTH.format(n=6)]
+        wrong = good[:17] + str((int(good[17]) + 1) % 10)
+        assert v.curp_problems(wrong) == [v.MSG_CURP_DIGIT]
+        assert v.store_curp(f" {wrong[:9].lower()}-{wrong[9:]} ") == wrong
+        assert v.store_curp("abc 123") == "ABC123"
+        with pytest.raises(v.FichaValueError, match="20 caracteres"):
+            v.store_curp("A" * 21)
+        for msg in (
+            v.MSG_CURP_LENGTH,
+            v.MSG_CURP_FORMAT,
+            v.MSG_CURP_DATE,
+            v.MSG_CURP_DIGIT,
+            v.MSG_CURP_DOB,
+            v.MSG_CURP_SEX,
+        ):
+            assert msg.startswith("Revise la CURP: ")
 
     def test_unknown_state_code(self):
         good = make_curp(date(2019, 5, 1), "M", initials="LOHA")

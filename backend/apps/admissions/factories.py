@@ -60,7 +60,7 @@ def alumno_data(**over) -> dict:
         "child_given_names": "Ana Sofía",
         "grade_applying": "1° Primaria",
         "cycle": running_cycle(),
-        "previous_school": "",
+        "previous_school": "Jardín de Niños Arcoíris",
         "child_sex": "femenino",
         "child_dob": CHILD_DOB.isoformat(),
         "child_birth_country": "México",

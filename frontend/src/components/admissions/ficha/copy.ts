@@ -82,7 +82,7 @@ export const FICHA_TEXT = {
   curpHint: '¿No tiene la CURP a la mano?',
   curpFilled: 'Llenamos la fecha de nacimiento, el sexo y el estado con la CURP. Revíselos.',
   levelLabel: 'Nivel',
-  ageHint: 'Para {grado} el alumno debe tener {edad} años cumplidos al 31 de diciembre de {anio} (tendrá {tiene}). Revise el grado y la fecha de nacimiento, o llame a admisiones.',
+  ageHint: 'Para {grado} el alumno debe tener al menos {edad} años cumplidos al 31 de diciembre de {anio} (tendrá {tiene}). Revise el grado y la fecha de nacimiento, o llame a admisiones.',
   countryMexico: 'México',
   countryOther: 'Otro país',
   countryOtherLabel: 'Escriba el país',
@@ -242,6 +242,8 @@ export const RETIRED_DEFAULTS: Partial<Record<TextKey, readonly string[]>> = {
   inviteErrorText: ['El enlace ya se usó o venció. Escriba su correo y le enviamos uno nuevo; lo que ya guardó sigue ahí.'],
   laterText: ['Le enviamos a {correo} un enlace para continuar cuando guste. Si no lo ve en unos minutos, revise la carpeta de correo no deseado.'],
   doneText: ['Gracias. La ficha de {nombre} ya está con el equipo de Admisiones. Le enviamos la confirmación a su correo.'],
+  // 2026-12-01 (owner points C3): the age is a minimum, for Maternal and Preescolar only.
+  ageHint: ['Para {grado} el alumno debe tener {edad} años cumplidos al 31 de diciembre de {anio} (tendrá {tiene}). Revise el grado y la fecha de nacimiento, o llame a admisiones.'],
 };
 
 /**

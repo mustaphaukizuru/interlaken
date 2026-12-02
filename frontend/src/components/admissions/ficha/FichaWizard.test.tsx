@@ -527,8 +527,8 @@ describe('FichaWizard · headings, autofill and leaving with unsaved edits (UX 2
     await screen.findByRole('heading', { name: 'Paso 4 de 7: Información del padre' });
     expect(container.querySelector('input[name="email"]')).toHaveAttribute('autocomplete', 'off');
     expect(container.querySelector('input[name="mobile"]')).toHaveAttribute('autocomplete', 'off');
-    // A required radio group that is not a text box still says it is required.
-    expect(screen.getAllByRole('radiogroup').some((g) => g.getAttribute('aria-required') === 'true')).toBe(true);
+    // Owner points C1: a parent's sex, civil status, studies and occupation are optional now.
+    expect(screen.getAllByRole('radiogroup').some((g) => g.getAttribute('aria-required') === 'true')).toBe(false);
   });
 
   it('the privacy acceptance says it is required; the confirmation has one primary action and an h1', async () => {

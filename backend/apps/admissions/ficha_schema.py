@@ -260,6 +260,8 @@ def is_blank(value) -> bool:
 
 
 BORN_IN_MEXICO = {"field": "child_birth_country", "equals": MEXICO}
+# «Escuela anterior» is required unless «Primer ingreso escolar» is checked.
+HAS_PREVIOUS_SCHOOL = {"field": "no_previous_school", "not_in": [True]}
 # A parent's country defaults to México: only a country typed in explicitly
 # lifts the CURP requirement.
 GUARDIAN_BORN_IN_MEXICO = {"field": "birth_country", "in": [MEXICO, ""]}
@@ -310,7 +312,18 @@ ALUMNO = SectionSpec(
             "level", "Nivel", read_only=True, choices="niveles", help="Se calcula con el grado."
         ),
         FieldSpec("cycle", "Ciclo escolar", type="cycle", choices="ciclo", required=True),
-        FieldSpec("previous_school", "Escuela anterior", max_length=200, help="Sólo si aplica."),
+        FieldSpec(
+            "previous_school",
+            "Escuela anterior",
+            max_length=200,
+            required_if=HAS_PREVIOUS_SCHOOL,
+            help="Escriba el nombre de la escuela o guardería anterior.",
+        ),
+        FieldSpec(
+            "no_previous_school",
+            "Primer ingreso escolar (no tiene escuela anterior)",
+            type="boolean",
+        ),
         FieldSpec("child_sex", "Sexo", type="select", choices="sexo", required=True),
         FieldSpec("child_dob", "Fecha de nacimiento", type="date", required=True),
         FieldSpec(
@@ -335,7 +348,7 @@ ALUMNO = SectionSpec(
             "CURP",
             type="curp",
             required_if=BORN_IN_MEXICO,
-            help="Obligatoria si nació en México. Debe coincidir con la fecha de nacimiento y el sexo.",
+            help="Obligatoria si nació en México. Revise que coincida con la fecha de nacimiento y el sexo.",
         ),
     ),
 )
@@ -347,7 +360,7 @@ DOMICILIO = SectionSpec(
         FieldSpec("address_street", "Calle", required=True, max_length=150),
         FieldSpec("address_ext_number", "Núm. exterior", required=True, max_length=20),
         FieldSpec("address_int_number", "Núm. interior", max_length=20),
-        FieldSpec("address_between_streets", "Entre calles", max_length=200),
+        FieldSpec("address_between_streets", "Entre calles", required=True, max_length=200),
         FieldSpec(
             "address_state", "Estado", type="state", choices="estados", required=True, max_length=60
         ),
@@ -371,8 +384,19 @@ SALUD = SectionSpec(
             medical=True,
             help="Si no lo sabe, elija «No lo sé».",
         ),
-        FieldSpec("estatura", "Estatura", type="number", unit="cm", min=30, max=230, medical=True),
-        FieldSpec("peso", "Peso", type="number", unit="kg", min=2, max=250, medical=True),
+        FieldSpec(
+            "estatura",
+            "Estatura",
+            type="number",
+            unit="cm",
+            min=30,
+            max=230,
+            medical=True,
+            required=True,
+        ),
+        FieldSpec(
+            "peso", "Peso", type="number", unit="kg", min=2, max=250, medical=True, required=True
+        ),
         FieldSpec(
             "has_allergies",
             "¿Tiene alergias?",
@@ -431,8 +455,8 @@ def _guardian(key: str, title: str) -> SectionSpec:
             FieldSpec("paternal_surname", "Apellido paterno", required=True, max_length=100),
             FieldSpec("maternal_surname", "Apellido materno", max_length=100),
             FieldSpec("given_names", "Nombre(s)", required=True, max_length=100),
-            FieldSpec("sex", "Sexo", type="select", choices="sexo", required=True),
-            FieldSpec("dob", "Fecha de nacimiento", type="date", required=True),
+            FieldSpec("sex", "Sexo", type="select", choices="sexo"),
+            FieldSpec("dob", "Fecha de nacimiento", type="date"),
             FieldSpec(
                 "birth_country", "País de nacimiento", type="country", max_length=60, default=MEXICO
             ),
@@ -444,38 +468,22 @@ def _guardian(key: str, title: str) -> SectionSpec:
                 choices_if=GUARDIAN_BORN_IN_MEXICO,
                 max_length=60,
             ),
+            FieldSpec("curp", "CURP", type="curp"),
+            FieldSpec("marital_status", "Estado civil", type="select", choices="estado_civil"),
             FieldSpec(
-                "curp",
-                "CURP",
-                type="curp",
-                required_if=GUARDIAN_BORN_IN_MEXICO,
-                help="Obligatoria si nació en México.",
+                "education_level", "Grado académico", type="select", choices="grado_academico"
             ),
-            FieldSpec(
-                "marital_status",
-                "Estado civil",
-                type="select",
-                choices="estado_civil",
-                required=True,
-            ),
-            FieldSpec(
-                "education_level",
-                "Grado académico",
-                type="select",
-                choices="grado_academico",
-                required=True,
-            ),
-            FieldSpec("occupation", "Ocupación", type="select", choices="ocupacion", required=True),
+            FieldSpec("occupation", "Ocupación", type="select", choices="ocupacion"),
             FieldSpec(
                 "occupation_other",
                 "¿Cuál ocupación?",
                 max_length=100,
                 required_if={"field": "occupation", "equals": OCCUPATION_OTHER},
             ),
-            FieldSpec("mobile", "Celular", type="phone", required=True, help="10 dígitos."),
+            FieldSpec("mobile", "Celular", type="phone", help="10 dígitos."),
             FieldSpec("office_phone", "Teléfono de oficina", type="phone"),
             FieldSpec("office_ext", "Extensión", type="extension"),
-            FieldSpec("email", "Correo electrónico", type="email", required=True, max_length=254),
+            FieldSpec("email", "Correo electrónico", type="email", max_length=254),
         ),
         target="guardian",
         skip_if={"field": "not_applicable", "equals": True},
@@ -615,18 +623,37 @@ def global_missing(values_by_section: dict[str, dict]) -> dict[str, dict[str, st
     return out
 
 
-def missing_by_section(values_by_section: dict[str, dict]) -> dict[str, dict[str, str]]:
-    """Every patchable section → ``{field: message}`` (empty dict when complete)."""
+# Fields that became required on 2026-12-01 (owner points C4-C6). A ficha the
+# family already sent is never reopened by a later rule: for it these still
+# read as optional (``sent=True``).
+REQUIRED_SINCE_2026_12 = frozenset(
+    {"address_between_streets", "estatura", "peso", "previous_school"}
+)
+
+
+def missing_by_section(
+    values_by_section: dict[str, dict], *, sent: bool = False
+) -> dict[str, dict[str, str]]:
+    """Every patchable section → ``{field: message}`` (empty dict when complete).
+
+    ``sent``: the ficha was already sent, so the requirements added after it
+    (``REQUIRED_SINCE_2026_12``) do not count.
+    """
     out = {k: section_missing(SECTIONS[k], values_by_section.get(k, {})) for k in PATCH_SECTIONS}
     for key, extra in global_missing(values_by_section).items():
         for name, msg in extra.items():
             out[key].setdefault(name, msg)
+    if sent:
+        out = {
+            k: {n: m for n, m in fields.items() if n not in REQUIRED_SINCE_2026_12}
+            for k, fields in out.items()
+        }
     return out
 
 
-def completeness(values_by_section: dict[str, dict]) -> dict:
+def completeness(values_by_section: dict[str, dict], *, sent: bool = False) -> dict:
     """``{'sections': {key: {'complete', 'missing': [...]}}, 'complete': bool}``."""
-    missing = missing_by_section(values_by_section)
+    missing = missing_by_section(values_by_section, sent=sent)
     sections = {k: {"complete": not m, "missing": list(m)} for k, m in missing.items()}
     return {"sections": sections, "complete": all(s["complete"] for s in sections.values())}
 
