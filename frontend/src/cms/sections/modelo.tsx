@@ -162,7 +162,7 @@ export const sections = [
     component: ModeloHeroView,
     fields: [f.text('label', 'Etiqueta superior'), f.textarea('title', 'Título', { required: true }), f.textarea('subtitle', 'Texto'), f.image('image', 'Foto de fondo')],
     defaults: {
-      label: 'El Colegio', title: 'Modelo Educativo', image: '/assets/campus-mural.webp',
+      label: 'El Colegio', title: 'Modelo educativo', image: '/assets/campus-mural.webp',
       subtitle: 'Un modelo propio orientado a una formación de calidad: los alumnos adquieren conocimientos y desarrollan habilidades y actitudes que los hacen competentes en la vida diaria y los preparan para su siguiente nivel educativo.',
     },
   }),
@@ -185,7 +185,7 @@ export const sections = [
       items: [
         { icon: 'Globe2', illustration: 'bilingue', color: PILLAR_COLORS[0], title: 'Educación bilingüe', text: 'Español–Inglés en los tres niveles, con preparación para el First Certificate de la Universidad de Cambridge en Secundaria.' },
         { icon: 'BookOpenCheck', illustration: 'academico', color: PILLAR_COLORS[1], title: 'Alto nivel académico', text: 'Planes y Programas de la SEP enriquecidos con horas clase adicionales, Proyecto de Activación a la Inteligencia y Taller de Lectura y Redacción.' },
-        { icon: 'HeartHandshake', illustration: 'valores', color: PILLAR_COLORS[2], title: 'Educación en Valores', text: 'Formamos mejores seres humanos: valores en el quehacer diario, ayuda y servicio a la comunidad, ceremonias y convivencia.' },
+        { icon: 'HeartHandshake', illustration: 'valores', color: PILLAR_COLORS[2], title: 'Educación en valores', text: 'Formamos mejores seres humanos: valores en el quehacer diario, ayuda y servicio a la comunidad, ceremonias y convivencia.' },
         { icon: 'Laptop', illustration: 'tecnologia', color: PILLAR_COLORS[3], title: 'Tecnología en el aula', text: 'iPad integrado al salón de clases (de 4º de Primaria en adelante) y Educación Tecnológica con certificación en Word, Excel y PowerPoint.' },
         { icon: 'Leaf', illustration: 'ecologia', color: PILLAR_COLORS[4], title: 'Cultura Ecológica', text: 'Conciencia ambiental transversal en actividades, campañas y proyectos escolares.' },
         { icon: 'Trophy', illustration: 'actividades', color: PILLAR_COLORS[5], title: 'Actividades que complementan', text: 'Visitas, concursos, exposiciones, festivales, ExpoInterlaken · Maratón de Conocimientos y actividades extraescolares deportivas y culturales.' },

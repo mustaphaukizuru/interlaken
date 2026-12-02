@@ -396,7 +396,7 @@
         {
           "type": "nivel.hero",
           "props": {
-            "label": "Niveles Educativos",
+            "label": "Niveles educativos",
             "title": "Preescolar",
             "headline": "Aprender también es jugar, descubrir y disfrutar",
             "text": "Cuando un niño se divierte, se emociona y siente curiosidad, aprender sucede de manera natural.",
@@ -565,7 +565,7 @@
         {
           "type": "nivel.hero",
           "props": {
-            "label": "Niveles Educativos",
+            "label": "Niveles educativos",
             "title": "Primaria",
             "headline": "Aprender tiene sentido",
             "text": "Queremos que nuestros alumnos no solo sepan más. Queremos que sepan qué hacer con lo que aprenden.",
@@ -753,7 +753,7 @@
         {
           "type": "nivel.hero",
           "props": {
-            "label": "Niveles Educativos",
+            "label": "Niveles educativos",
             "title": "Secundaria",
             "headline": "Formación integral para la vida",
             "text": "La Secundaria es una etapa de grandes cambios, descubrimientos y decisiones. Por eso, para nosotros educar va mucho más allá de enseñar contenidos.",

@@ -579,8 +579,8 @@ export function PublicLayout() {
         </div>
       )}
 
-      {/* Floating WhatsApp bubble — right side, every public page (phones: only
-          where the bottom bar is not) — with «Volver arriba» in its column, right
+      {/* Floating WhatsApp bubble on the right of every public page (phones: only
+          where the bottom bar is not), with «Volver arriba» in its column, right
           edges aligned (owner, 2026-11-23). It steps aside while the page is read
           below 1280 px (WhatsAppFloat). */}
       <WhatsAppFloat stickyCtaVisible={showStickyCta} above={<BackToTop inline />} />

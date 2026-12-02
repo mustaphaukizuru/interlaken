@@ -472,7 +472,7 @@ const HERO_MEDIA: Record<LevelData['slug'], { poster: string; video: string }> =
 };
 
 const heroProps = (l: LevelData) => ({
-  label: 'Niveles Educativos', title: l.name, headline: l.headline, text: l.intro, image: HERO_MEDIA[l.slug].poster, video: HERO_MEDIA[l.slug].video, accent: l.accent, color: levelColor(l),
+  label: 'Niveles educativos', title: l.name, headline: l.headline, text: l.intro, image: HERO_MEDIA[l.slug].poster, video: HERO_MEDIA[l.slug].video, accent: l.accent, color: levelColor(l),
   primary: VISIT_CTA,
   secondary: INFORMES_CTA,
 });

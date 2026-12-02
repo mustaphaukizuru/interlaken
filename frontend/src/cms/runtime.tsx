@@ -27,7 +27,7 @@ export function applyTokens(text: string, s: TokenSettings, over?: Partial<Recor
     telefono: s.phone_display ?? '',
     correo: s.contact_email ?? '',
     direccion: s.address ?? '',
-    horario: s.office_hours ?? '',
+    horario: keepTimesTogether(s.office_hours ?? ''),
     whatsapp: s.whatsapp_number ?? '',
     ...over,
   };
@@ -69,6 +69,17 @@ export function useCmsImage(ref: unknown, fallbackAlt = '', opts: { full?: boole
 export function useMediaAlt(): (ref: unknown, fallback?: string) => string {
   const meta = useContext(MediaMetaContext);
   return useCallback((ref: unknown, fallback = '') => (typeof ref === 'number' ? meta[String(ref)]?.alt || fallback : fallback), [meta]);
+}
+
+/** «7:30 - 15:00» never splits over two lines (live check 12-02, E17: «7:30 - / 15:00»):
+ *  the spaces around the dash of a time range become non-breaking. */
+export function keepTimesTogether(text: string): string {
+  return text.replace(
+    /(\d{1,2}(?::\d{2})?)(\s*)([-\u2013])(\s*)(\d{1,2}(?::\d{2})?)(?=\s|$|[^\d:])/g,
+    // No spaces: a word joiner after an en dash (a line may break there); \u00ab7-15\u00bb already holds.
+    (_, from: string, before: string, dash: string, after: string, to: string) =>
+      `${from}${before ? '\u00a0' : ''}${dash}${after ? '\u00a0' : dash === '-' ? '' : '\u2060'}${to}`,
+  );
 }
 
 /* ── Colours (icons: ./icons, so pages without icons do not ship the set) ── */

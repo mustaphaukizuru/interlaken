@@ -216,7 +216,7 @@ export const sections = [
     component: lazySection(below, 'HomeLevels'),
     fields: [...headingFields({ text: true }), f.items('items', 'Niveles', levelItem), f.link('cta', 'Botón final')],
     defaults: {
-      eyebrow: 'Niveles Educativos', title: 'Un camino de excelencia',
+      eyebrow: 'Niveles educativos', title: 'Un camino de excelencia',
       text: 'De preescolar a secundaria, un mismo campus y un mismo compromiso con cada etapa.',
       items: [
         { name: 'Preescolar', href: '/niveles/preescolar', image: '/assets/hopscotch.webp', color: 'var(--nivel-preescolar)', text: 'Aprendizaje lúdico y desarrollo socioemocional en un entorno seguro y estimulante.', linkLabel: '' },

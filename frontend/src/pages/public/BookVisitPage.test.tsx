@@ -70,7 +70,7 @@ describe('BookVisitPage', () => {
     mockedAvail.mockResolvedValue({ data: { results: [] } } as never);
     renderPage();
 
-    expect(await screen.findByRole('heading', { name: 'Agendar Visita' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Agendar visita' })).toBeInTheDocument();
     expect(screen.getByText('Visita')).toBeInTheDocument();
     expect(await screen.findByText('Sin horarios disponibles')).toBeInTheDocument();
   });

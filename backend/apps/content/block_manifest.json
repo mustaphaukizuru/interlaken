@@ -494,7 +494,7 @@
             "label": "Aprovechamiento"
           }
         ],
-        "heading": "Iniciar Sesión",
+        "heading": "Iniciar sesión",
         "subheading": "Acceso para familias y personal del colegio",
         "googleButton": "Continuar con Google",
         "googleBusy": "Completando acceso con Google…",
@@ -2630,7 +2630,7 @@
         "cta": "link"
       },
       "defaults": {
-        "eyebrow": "Niveles Educativos",
+        "eyebrow": "Niveles educativos",
         "title": "Un camino de excelencia",
         "text": "De preescolar a secundaria, un mismo campus y un mismo compromiso con cada etapa.",
         "items": [
@@ -3015,7 +3015,7 @@
       },
       "defaults": {
         "label": "El Colegio",
-        "title": "Modelo Educativo",
+        "title": "Modelo educativo",
         "image": "/assets/campus-mural.webp",
         "subtitle": "Un modelo propio orientado a una formación de calidad: los alumnos adquieren conocimientos y desarrollan habilidades y actitudes que los hacen competentes en la vida diaria y los preparan para su siguiente nivel educativo."
       }
@@ -3074,7 +3074,7 @@
             "icon": "HeartHandshake",
             "illustration": "valores",
             "color": "var(--pink)",
-            "title": "Educación en Valores",
+            "title": "Educación en valores",
             "text": "Formamos mejores seres humanos: valores en el quehacer diario, ayuda y servicio a la comunidad, ceremonias y convivencia."
           },
           {
@@ -3341,7 +3341,7 @@
         "secondary": "link"
       },
       "defaults": {
-        "label": "Niveles Educativos",
+        "label": "Niveles educativos",
         "title": "Preescolar",
         "headline": "Aprender también es jugar, descubrir y disfrutar",
         "text": "Cuando un niño se divierte, se emociona y siente curiosidad, aprender sucede de manera natural.",
@@ -4576,7 +4576,7 @@
       },
       "defaults": {
         "label": "Ciclo Escolar {{ciclo}} · Admisiones",
-        "title": "Agendar Visita",
+        "title": "Agendar visita",
         "subtitle": "Un recorrido personalizado para su familia: elija la fecha que le convenga y confirme su cita. Es el primer paso del proceso de admisión.",
         "image": "/assets/facade.webp"
       }

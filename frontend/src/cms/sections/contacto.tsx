@@ -24,7 +24,7 @@ import { waHref } from '@/lib/siteContact';
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { Illustration, wash } from '@/components/ui/Illustration';
 import { isIllustration, type IllustrationName } from '@/lib/illustrations';
-import { useCmsImage, useTokens } from '../runtime';
+import { keepTimesTogether, useCmsImage, useTokens } from '../runtime';
 import { asList, defineModule, f, grouped, headingFields, Lines, sectionsOf } from './kit';
 
 const section = sectionsOf('contacto');
@@ -92,7 +92,7 @@ function ContactMainView(p: MainProps) {
   // por eso no se repite aquí.
   const INFO = [
     { icon: Phone,  label: t(p.phoneLabel), value: settings.phone_display, href: `tel:${settings.phone_e164}` },
-    { icon: Clock,  label: t(p.hoursLabel), value: settings.office_hours },
+    { icon: Clock,  label: t(p.hoursLabel), value: keepTimesTogether(settings.office_hours ?? '') },
   ].filter((item) => item.value);
 
   // react-hook-form focuses the first invalid field on submit (shouldFocusError).

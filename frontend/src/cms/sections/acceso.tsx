@@ -429,7 +429,7 @@ export const sections = [
       text: 'Acceda al portal de Colegio Interlaken para consultar cafetería y pagos en línea.',
       image: '/assets/facade.webp', illustration: 'none',
       stats: [{ value: '{{anios}}', label: 'Años' }, { value: '1,200+', label: 'Alumnos' }, { value: '95%', label: 'Aprovechamiento' }],
-      heading: 'Iniciar Sesión', subheading: 'Acceso para familias y personal del colegio',
+      heading: 'Iniciar sesión', subheading: 'Acceso para familias y personal del colegio',
       googleButton: 'Continuar con Google', googleBusy: 'Completando acceso con Google…', divider: 'O CON CORREO',
       emailLabel: 'Correo electrónico', emailPlaceholder: 'correo@interlaken.com.mx',
       passwordLabel: 'Contraseña', passwordPlaceholder: '••••••••',

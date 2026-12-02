@@ -206,6 +206,14 @@
 /* Projected balance (paid top-ups on their way): a quiet fade, used with motion-safe: only. */
 @keyframes balance-in { from { opacity: 0; } to { opacity: 1; } }
 
+@layer base {
+  /* Headings break into lines of even length and paragraphs avoid a lone last word
+     («Interlaken en / video», «a su / familia»; live check 12-02, E17). Browsers
+     without these values keep the normal wrap. */
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+}
+
 @layer components {
   /* Two-column card grids from 640 to 1023 px (three or more from 1024): an odd last card no
      longer sits alone beside an empty half (live check 12-02, E13). `grid-odd-span`: it takes
