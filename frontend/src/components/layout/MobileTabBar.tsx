@@ -64,7 +64,7 @@ export default function MobileTabBar({ role }: { role: Role }) {
       aria-label="Navegación principal"
       // data-bottom-bar: the cookie banner lifts itself above this bar (CookieBanner.tsx).
       data-bottom-bar=""
-      className={`fixed inset-x-2 bottom-[max(8px,env(safe-area-inset-bottom))] z-sticky mx-auto max-w-[560px] rounded-md bg-white px-1 shadow-[0_14px_34px_-12px_rgba(26,17,48,0.34),0_-2px_14px_-6px_rgba(26,17,48,0.14)] min-[360px]:px-2 print:hidden lg:hidden ${consoleTablet}`}
+      className={`fixed inset-x-2 bottom-[max(8px,env(safe-area-inset-bottom))] z-sticky mx-auto max-w-[560px] rounded-md bg-white px-1 shadow-[0_14px_34px_-12px_rgba(26,17,48,0.34),0_-2px_14px_-6px_rgba(26,17,48,0.14)] min-[360px]:px-1.5 print:hidden lg:hidden ${consoleTablet}`}
     >
       {/* Equal columns: every destination gets the same width and tap area (no label decides the layout). */}
       <div className="relative grid" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
@@ -107,8 +107,8 @@ export default function MobileTabBar({ role }: { role: Role }) {
                       </span>
                     )}
                   </span>
-                  {/* 10.5 px on the narrowest phones, 11 px from 375 px (B6): «Comunicados» and «Admisiones» fit whole. */}
-                  <span className={`w-full truncate px-px text-center text-[10.5px] leading-tight tracking-[-0.03em] min-[375px]:text-[11px] min-[375px]:tracking-[-0.02em] [@media(orientation:landscape)_and_(max-height:500px)]:sr-only ${isActive ? 'font-bold text-purple' : 'font-medium text-muted group-hover:text-ink'}`}>{label}</span>
+                  {/* 10 px under 375 px, 10.5 px to 389 px, 11 px from 390 px (B6): «Comunicados» fits whole at every width. */}
+                  <span className={`w-full truncate px-px text-center text-[10px] leading-tight tracking-[-0.03em] min-[375px]:text-[10.5px] min-[375px]:tracking-[-0.035em] min-[390px]:text-[11px] [@media(orientation:landscape)_and_(max-height:500px)]:sr-only ${isActive ? 'font-semibold text-purple' : 'font-medium text-muted group-hover:text-ink'}`}>{label}</span>
                 </>
               )}
             </NavLink>
