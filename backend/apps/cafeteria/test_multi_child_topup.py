@@ -373,7 +373,7 @@ class TestBanorteFields:
 
     def test_a_long_matricula_is_cut_to_fit_30_characters(self):
         parent, (ana,) = family(1)
-        ana.student_id = "Nombre-Muy-Largo-1PRI-Extra"
+        ana.student_id = "Nombre-Muy-Largo-1PR"  # 20 = the longest matrícula the column holds
         ana.save(update_fields=["student_id"])
         topup = TopUpRequest.objects.create(
             student=ana, amount=Decimal("100"), method=TopUpRequest.Method.ONLINE
