@@ -369,6 +369,12 @@ def test_migration_moves_the_nine_production_files():
     files = _prod_shape()
     make_payment(files["doc_ok_1"])
     make_registration(files["doc_ok_1"])
+    # Production's 3 becas and its visits (bookings) are not touched.
+    for key in ("doc_ok_1", "doc_moved", "examen_1"):
+        make_discount(files[key])
+    make_booking(
+        files["examen_2"], status=Booking.Status.ATTENDED, outcome=Booking.Outcome.ENROLLING
+    )
     before = AuditLog.objects.count()
     migration = import_module("apps.admissions.migrations.0015_admissions_steps_v2")
     migration.forwards(django_apps, None)
@@ -390,6 +396,8 @@ def test_migration_moves_the_nine_production_files():
     assert files["doc_ok_1"].exam_result == "aceptado"
     assert files["doc_ok_1"].enrollment_payments.count() == 1
     assert files["doc_ok_1"].registrations.count() == 1
+    assert sum(lead.discounts.count() for lead in files.values()) == 3
+    assert Booking.objects.get(pre_registration=files["examen_2"]).outcome == "enrolling"
     # Each change is audited as the migration (5 visit results + 2 moves).
     rows = AuditLog.objects.order_by("pk")[before:]
     assert len(rows) == 7 and {r.actor_label for r in rows} == {"system:migration"}
