@@ -45,7 +45,7 @@ class TestBookingsExport:
         content = b''.join(resp.streaming_content).decode('utf-8')
         assert content.startswith('﻿')
         assert ('Fecha,Hora,Tipo,Tutor,Correo,Teléfono,'
-                'Alumno,Grado de interés,Asistentes,Estado,Origen,Resultado,Creada') in content
+                'Alumno,Grado de interés,Nacimiento,Asistentes,Estado,Origen,Resultado,Creada') in content
         assert 'Ana Tutor' in content and 'Beto Tutor' in content
 
     def test_respects_type_filter(self, admin_client, bookings):

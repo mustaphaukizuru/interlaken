@@ -88,7 +88,7 @@ export interface CaseBooking {
   created_at: string;
 }
 
-export type DiscountKind = 'inscripcion' | 'beca_colegiatura' | 'descuento_colegiatura';
+export type DiscountKind = 'inscripcion' | 'beca_colegiatura' | 'descuento_colegiatura' | 'beca_gastos_admin';
 export type DiscountDuration = '' | '3_meses' | '6_meses' | 'ciclo' | 'permanente' | 'personalizado';
 
 export interface CaseDiscount {
@@ -342,7 +342,19 @@ export const casesApi = {
   exams: (from: string, to: string) => api.get<ExamsWeek>('/admissions/admin/exams/', { params: { from, to } }),
   /** The «Expedientes» tab exports through the pre-registro export (same rows, stage filter + Etapa column). */
   export: (params: ExportParams) => api.get<Blob>('/admissions/pre-register/export/', { params, responseType: 'blob' }),
+  /** «Becas y descuentos» report (owner points B4): every agreement, voided ones marked. */
+  becasExport: (params: BecasExportParams) =>
+    api.get<Blob>('/admissions/becas/export/', { params, responseType: 'blob' }),
 };
+
+export interface BecasExportParams {
+  fmt: 'xlsx' | 'pdf' | 'csv';
+  ciclo?: string;
+  tipo?: DiscountKind;
+  estado?: 'vigente' | 'anulada';
+  desde?: string;
+  hasta?: string;
+}
 
 /** Staff preview of «Cuotas por nivel» (never cached). */
 export const cuotasPreviewPath = (level: string) => `/admissions/admin/cuotas/${level || 'todos'}.pdf`;

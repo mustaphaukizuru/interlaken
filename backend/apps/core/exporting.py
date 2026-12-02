@@ -281,8 +281,8 @@ def render_export(rows: Iterable, spec: ExportSpec, fmt: str) -> HttpResponse:
 
 
 # ── request helpers ───────────────────────────────────────
-def parse_fmt(request, allowed=FORMATS) -> str:
-    fmt = (request.query_params.get("fmt") or "csv").strip().lower()
+def parse_fmt(request, allowed=FORMATS, default="csv") -> str:
+    fmt = (request.query_params.get("fmt") or default).strip().lower()
     if fmt not in allowed:
         raise ValidationError({"fmt": [f'Use {", ".join(allowed)}.']})
     return fmt
@@ -344,6 +344,8 @@ class AdminExportMixin:
 
     export_spec: ExportSpec | None = None
     export_formats = FORMATS
+    #: The file a request without ``fmt`` gets.
+    default_export_format = "csv"
     throttle_classes = [SharedScopedRateThrottle]
     throttle_scope = "admin-export"
     pagination_class = None
@@ -357,7 +359,7 @@ class AdminExportMixin:
         return self.filter_queryset(self.get_queryset())
 
     def list(self, request, *args, **kwargs):
-        fmt = parse_fmt(request, self.export_formats)
+        fmt = parse_fmt(request, self.export_formats, self.default_export_format)
         spec = self.get_export_spec()
         qs = self.get_export_queryset()
         ids = parse_ids(request)

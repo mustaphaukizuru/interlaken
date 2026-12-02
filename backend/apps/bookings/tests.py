@@ -31,6 +31,8 @@ class BookingCapacityTests(APITestCase):
             'parent_name': name,
             'parent_email': 'ana@example.com',
             'parent_phone': '5512345678',
+            'child_name': 'Pedro',
+            'child_grade': '3° Primaria',
             'num_attendees': 1,
         }, format='json')
 
@@ -247,7 +249,8 @@ class OpenSchoolSignupTests(APITestCase):
             codes = [self.client.post(
                 reverse('open-school-signup'),
                 # Twelve different families (one visit each: a repeated phone is the same family).
-                {'slot': slot.id, 'name': f'P{i}', 'email': f'p{i}@x.mx', 'phone': f'55123456{i:02d}'},
+                {'slot': slot.id, 'name': f'P{i}', 'email': f'p{i}@x.mx', 'phone': f'55123456{i:02d}',
+                 'child': 'Pedro', 'grade': '1° Primaria'},
             ).status_code for i in range(12)]
         self.assertIn(429, codes)                 # the shared limit engaged
         self.assertEqual(codes[:10], [201] * 10)  # first 10 allowed

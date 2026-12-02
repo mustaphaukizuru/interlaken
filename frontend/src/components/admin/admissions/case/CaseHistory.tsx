@@ -82,7 +82,10 @@ const VALUE: Record<string, Record<string, string>> = {
   },
   becas_outcome: { con_beca: 'Con becas o acuerdos', sin_beca: 'Sin beca' },
   exam_result: { aceptado: 'Aceptado', no_aceptado: 'No aceptado' },
-  kind: { inscripcion: 'Descuento en inscripción', beca_colegiatura: 'Beca en colegiatura', descuento_colegiatura: 'Descuento en colegiatura' },
+  kind: {
+    inscripcion: 'Descuento en inscripción', beca_colegiatura: 'Beca en colegiatura', descuento_colegiatura: 'Descuento en colegiatura',
+    beca_gastos_admin: 'Beca en gastos administrativos',
+  },
   duration: { '3_meses': '3 meses', '6_meses': '6 meses', ciclo: '1 ciclo', permanente: 'Permanente', personalizado: 'Meses a la medida' },
   method: { efectivo: 'Efectivo', transferencia: 'Transferencia', tarjeta: 'Tarjeta', otro: 'Otro' },
   status: {

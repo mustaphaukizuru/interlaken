@@ -120,6 +120,8 @@ def details(booking) -> list[tuple[str, str]]:
         rows.append(
             ("Alumno", f"{child} ({booking.child_grade})" if booking.child_grade else child)
         )
+    if booking.child_dob:
+        rows.append(("Fecha de nacimiento", long_date(booking.child_dob)))
     rows.append(("Origen", _source_label(booking)))
     notes = (booking.notes or "").strip()
     if notes:

@@ -96,7 +96,7 @@ class BookingSerializer(serializers.ModelSerializer):
             'id', 'slot', 'visit_type',
             'slot_date', 'slot_start_time', 'slot_end_time', 'slot_location',
             'parent_name', 'parent_email', 'parent_phone',
-            'child_name', 'child_grade', 'num_attendees',
+            'child_name', 'child_grade', 'child_dob', 'num_attendees',
             'status', 'source', 'confirmation_sent', 'created_at',
             'outcome', 'outcome_note', 'notes',
         ]
@@ -122,18 +122,94 @@ class AdminBookingSerializer(BookingSerializer):
         return {'id': lead.pk, 'stage': lead.stage, 'stage_label': stage_label(lead.stage)}
 
 
+# Owner points A1/A2 (2026-12-01): admissions must know who is coming and for
+# which grade; Maternal and Preescolar also need the birth date.
+MSG_CHILD_NAME = 'Escriba el nombre del alumno.'
+MSG_CHILD_GRADE = 'Elija el grado de interés.'
+MSG_CHILD_GRADE_LIST = 'Elija un grado de la lista.'
+MSG_CHILD_DOB = 'Escriba la fecha de nacimiento del alumno.'
+
+
+def grade_needs_birth_date(grade: str) -> bool:
+    """Maternal and 1° a 3° de Preescolar (the grades with a minimum age)."""
+    from apps.admissions.ficha_schema import GRADE_LEVEL
+
+    return GRADE_LEVEL.get(grade) == 'preescolar'
+
+
+class _BlankableDateField(serializers.DateField):
+    """A date the form may leave empty ("" or null → None)."""
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault('required', False)
+        kwargs.setdefault('allow_null', True)
+        super().__init__(**kwargs)
+
+    def to_internal_value(self, value):
+        if value in ('', None):
+            return None
+        return super().to_internal_value(value)
+
+
 class BookingCreateSerializer(serializers.ModelSerializer):
-    """Public booking payload. Capacity is enforced in the view under a lock."""
+    """Public booking payload. Capacity is enforced in the view under a lock.
+
+    The child's name and grade are required, and the grade is stored in its
+    canonical form («4° Primaria»): a value of the list, or a text the
+    admissions normaliser reads («4 PRIM») from an older page. Maternal and
+    Preescolar also require the birth date; the age note it feeds is only
+    information and never blocks the booking."""
     slot = serializers.PrimaryKeyRelatedField(
         queryset=AvailabilitySlot.objects.filter(is_active=True)
     )
+    child_name = serializers.CharField(
+        max_length=200,
+        error_messages={'required': MSG_CHILD_NAME, 'blank': MSG_CHILD_NAME, 'null': MSG_CHILD_NAME},
+    )
+    child_grade = serializers.CharField(
+        max_length=50,
+        error_messages={'required': MSG_CHILD_GRADE, 'blank': MSG_CHILD_GRADE, 'null': MSG_CHILD_GRADE},
+    )
+    child_dob = _BlankableDateField()
 
     class Meta:
         model = Booking
         fields = [
             'slot', 'parent_name', 'parent_email', 'parent_phone',
-            'child_name', 'child_grade', 'num_attendees',
+            'child_name', 'child_grade', 'child_dob', 'num_attendees',
         ]
+
+    def validate_child_name(self, value):
+        value = ' '.join(value.split())
+        if not value:
+            raise serializers.ValidationError(MSG_CHILD_NAME)
+        return value
+
+    def validate_child_grade(self, value):
+        from apps.admissions.ficha_schema import GRADE_LEVEL, normalize_grade
+
+        value = ' '.join(value.split())
+        grade = value if value in GRADE_LEVEL else normalize_grade(value)
+        if not grade:
+            raise serializers.ValidationError(MSG_CHILD_GRADE_LIST)
+        return grade
+
+    def validate_child_dob(self, value):
+        if value is not None:
+            from apps.admissions.serializers import _validate_child_dob
+
+            _validate_child_dob(value)
+        return value
+
+    def validate(self, attrs):
+        grade = attrs.get('child_grade') or ''
+        if grade_needs_birth_date(grade):
+            if not attrs.get('child_dob'):
+                raise serializers.ValidationError({'child_dob': [MSG_CHILD_DOB]})
+        else:
+            # Asked only for Maternal and Preescolar: nothing else is kept.
+            attrs['child_dob'] = None
+        return attrs
 
     def validate_num_attendees(self, value):
         if value < 1:

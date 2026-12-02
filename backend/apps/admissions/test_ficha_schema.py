@@ -113,6 +113,55 @@ class TestGrades:
     def test_normalize_grade(self, raw, expected):
         assert fs.normalize_grade(raw) == expected
 
+    # Owner points A3 (2026-12-01): every grade text the families typed in
+    # production's bookings, plus the abbreviations and ordinals families use.
+    @pytest.mark.parametrize(
+        "raw,expected",
+        [
+            ("4 PRIM", "4° Primaria"),
+            ("1 sec", "1° Secundaria"),
+            ("KINDER2", "2° Preescolar"),
+            ("4to de primaria", "4° Primaria"),
+            ("4to primaria", "4° Primaria"),
+            ("4 primaria", "4° Primaria"),
+            ("2 SECUNDARIA", "2° Secundaria"),
+            ("1 PRIMARIA", "1° Primaria"),
+            ("Preescolar", None),
+            ("", None),
+            ("cuarto de primaria", "4° Primaria"),
+            ("primero de secundaria", "1° Secundaria"),
+            ("primer grado de primaria", "1° Primaria"),
+            ("segundo de secundaria", "2° Secundaria"),
+            ("2 de kinder", "2° Preescolar"),
+            ("Kínder 3", "3° Preescolar"),
+            ("k1", "1° Preescolar"),
+            ("3ro de kinder", "3° Preescolar"),
+            ("pre 1", "1° Preescolar"),
+            ("prees 2", "2° Preescolar"),
+            ("5° prim.", "5° Primaria"),
+            ("6 pri", "6° Primaria"),
+            ("3 secu", "3° Secundaria"),
+            ("1ero secundaria", "1° Secundaria"),
+            ("Mat", "Maternal"),
+            ("maternal 2", "Maternal"),
+            ("1° Primaria, cumple 7 en marzo", "1° Primaria"),
+            ("4 sec", None),
+            ("4 kinder", None),
+            ("kinder", None),
+            ("1 prepa", None),
+            ("preparatoria 2", None),
+            ("primaria o secundaria 1", None),
+            ("6to grado", None),
+            ("2026", None),
+        ],
+    )
+    def test_normalize_grade_production_texts(self, raw, expected):
+        assert fs.normalize_grade(raw) == expected
+
+    @pytest.mark.parametrize("grade", [g for g, _lvl in fs.GRADES])
+    def test_every_canonical_grade_maps_to_itself(self, grade):
+        assert fs.normalize_grade(grade) == grade
+
     def test_level_for_grade(self):
         assert fs.level_for_grade("Maternal") == "preescolar"
         assert fs.level_for_grade("3° Preescolar") == "preescolar"

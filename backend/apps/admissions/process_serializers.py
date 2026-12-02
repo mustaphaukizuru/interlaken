@@ -323,7 +323,7 @@ class DiscountSerializer(serializers.ModelSerializer):
         return getattr(obj.created_by, "email", "") if obj.created_by_id else ""
 
     def validate(self, attrs):
-        K, D = AdmissionDiscount.Kind, AdmissionDiscount.Duration
+        D = AdmissionDiscount.Duration
         inst = self.instance
 
         def value(name):
@@ -339,7 +339,8 @@ class DiscountSerializer(serializers.ModelSerializer):
         if amount is not None and amount <= 0:
             raise serializers.ValidationError({"amount": ["El monto debe ser mayor que cero."]})
         kind, duration = value("kind"), value("duration") or ""
-        if kind == K.INSCRIPCION:
+        one_time = kind in AdmissionDiscount.ONE_TIME_KINDS
+        if one_time:
             attrs["duration"], attrs["start_month"], attrs["end_month"] = "", None, None
         elif not duration:
             raise serializers.ValidationError(
@@ -350,7 +351,7 @@ class DiscountSerializer(serializers.ModelSerializer):
             attrs["start_month"] = start.replace(day=1)
         if end:
             attrs["end_month"] = end.replace(day=1)
-        if kind != K.INSCRIPCION and duration == D.PERSONALIZADO:
+        if not one_time and duration == D.PERSONALIZADO:
             if not start or not end:
                 raise serializers.ValidationError(
                     {"start_month": ["Indique el primer y el último mes."]}
@@ -363,7 +364,7 @@ class DiscountSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"end_month": ["El periodo no puede pasar de 36 meses."]}
                 )
-        elif kind != K.INSCRIPCION and duration != D.PERSONALIZADO:
+        elif not one_time and duration != D.PERSONALIZADO:
             attrs["end_month"] = None
         if "authorized_by" in attrs:
             attrs["authorized_by"] = clean_text(attrs["authorized_by"])

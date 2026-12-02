@@ -212,8 +212,9 @@ class BookingCreateView(APIView):
                 parent_name=data['parent_name'],
                 parent_email=data['parent_email'],
                 parent_phone=data['parent_phone'],
-                child_name=data.get('child_name', ''),
-                child_grade=data.get('child_grade', ''),
+                child_name=data['child_name'],
+                child_grade=data['child_grade'],
+                child_dob=data.get('child_dob'),
                 num_attendees=data['num_attendees'],
                 source=Booking.Source.WEB,
                 pre_registration=lead,
@@ -517,6 +518,7 @@ def _booking_prefill(booking) -> dict:
         'child_name': booking.child_name,
         'grade_applying': normalize_grade(booking.child_grade) or '',
         'child_grade_text': booking.child_grade,
+        'child_dob': booking.child_dob.isoformat() if booking.child_dob else '',
         'parent_name': booking.parent_name,
         'parent_email': booking.parent_email,
         'parent_phone': booking.parent_phone,
@@ -606,11 +608,19 @@ class AdminBookingAdmissionsView(APIView):
             booking.pre_registration = lead
             booking.save(update_fields=['pre_registration', 'updated_at'])
             via = f'visitas: pasar a admisiones (visita #{booking.pk})'
+            # The birth date the family gave when booking (Maternal and
+            # Preescolar, owner points A2) fills the Expediente's; a date the
+            # office already has is never replaced.
+            dob_change = {}
+            if booking.child_dob and not lead.child_dob:
+                lead.child_dob = booking.child_dob
+                lead.save(update_fields=['child_dob', 'updated_at'])
+                dob_change = {'child_dob': [None, booking.child_dob.isoformat()]}
             if created:
-                record('create', lead, {'via': via, 'booking': booking.pk, 'stage': lead.stage},
+                record('create', lead, {'via': via, 'booking': booking.pk, 'stage': lead.stage, **dob_change},
                        actor=request.user, context=f'{process.CASE_CONTEXT}: {via}')
             else:
-                record('update', lead, {'via': via, 'booking': booking.pk},
+                record('update', lead, {'via': via, 'booking': booking.pk, **dob_change},
                        actor=request.user, context=f'{process.CASE_CONTEXT}: {via}')
 
             # Forward only: never pulls a case back, never moves a closed one.

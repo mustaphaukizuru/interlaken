@@ -467,6 +467,8 @@ export interface Booking {
   parent_phone: string;
   child_name: string;
   child_grade: string;
+  /** Maternal and Preescolar bookings (owner points A2); null otherwise. */
+  child_dob?: string | null;
   num_attendees: number;
   status: 'pending' | 'confirmed' | 'cancelled' | 'attended' | 'no_show';
   source: 'web' | 'whatsapp' | 'admin';

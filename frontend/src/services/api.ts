@@ -980,8 +980,10 @@ export const bookingsApi = {
     parent_name: string;
     parent_email: string;
     parent_phone: string;
-    child_name?: string;
-    child_grade?: string;
+    child_name: string;
+    child_grade: string;
+    /** Maternal and Preescolar only (owner points A2), «AAAA-MM-DD». */
+    child_dob?: string;
     num_attendees?: number;
     /** Signed token of the Expediente's visit link (`/agendar-visita?lead=…`). */
     lead_token?: string;
@@ -1065,6 +1067,8 @@ export interface BookingAdmissions {
     grade_applying: string;
     /** What the family wrote when booking («1 de primaria»). */
     child_grade_text: string;
+    /** Maternal / Preescolar bookings: «AAAA-MM-DD», '' otherwise; saved into the case. */
+    child_dob?: string;
     parent_name: string;
     parent_email: string;
     parent_phone: string;

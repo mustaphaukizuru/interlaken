@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import ficha_views, process_views, required_docs_views, views
+from .becas_report import BecasExportView
 from .bulk import DocumentBulkView, PreRegistrationBulkView, RegistrationBulkView
 from .exports import PreRegistrationExportView, RegistrationExportView
 from .ficha_export import views as ficha_export
@@ -9,6 +10,8 @@ from .pipeline import ConvertView, PipelineView, RequestDocsView, TemplatesView
 
 urlpatterns = [
     path('pre-register/export/',       PreRegistrationExportView.as_view(),          name='pre-register-export'),
+    # «Becas y descuentos» report (owner points B4, 2026-12-01).
+    path('becas/export/',              BecasExportView.as_view(),                    name='becas-export'),
     path('pre-register/',              views.PreRegistrationListCreateView.as_view(), name='pre-register'),
     path('pre-register/<int:pk>/',     views.PreRegistrationDetailView.as_view(),     name='pre-register-detail'),
     path('pre-register/<int:pk>/invite/', views.PreRegistrationInviteView.as_view(),  name='pre-register-invite'),

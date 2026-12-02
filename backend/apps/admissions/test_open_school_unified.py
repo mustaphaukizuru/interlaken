@@ -65,6 +65,8 @@ class TestOpenSchoolListAndSignup:
             'email': 'maria@test.mx',
             'phone': '5551234567',
             'children_count': 2,
+            'child': 'Lucía López',
+            'grade': '2° Primaria',
         }, format='json')
         assert resp.status_code == 201, resp.content
         booking = Booking.objects.get()
@@ -109,6 +111,7 @@ class TestOpenSchoolListAndSignup:
         resp = api_client.post(self.url_signup, {
             'slot': str(slot.id), 'parent_name': 'Ana', 'parent_email': 'ana@test.mx',
             'parent_phone': '5551234567', 'num_attendees': 99,
+            'child_name': 'Lucía López', 'child_grade': '2° Primaria',
         }, format='json')
         assert resp.status_code == 201, resp.content
         assert Booking.objects.get().num_attendees == 20   # still clamped
