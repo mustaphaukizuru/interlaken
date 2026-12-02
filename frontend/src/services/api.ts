@@ -219,15 +219,67 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+/** The status of a failed request's answer; undefined when there was no answer. */
+function statusOf(error: unknown): number | undefined {
+  return axios.isAxiosError(error) ? error.response?.status : undefined;
+}
+
+/**
+ * The refresh's answer says the session is over (expired, revoked, signed out
+ * in another tab): the only case that signs the person out. A 429, a server
+ * error or no signal at all keep the session (live check 2026-12-02, A5).
+ */
+export function isSessionGone(error: unknown): boolean {
+  const status = statusOf(error);
+  return status === 401 || status === 403;
+}
+
+// A rate-limited refresh (429) is tried again, after the server's Retry-After
+// (capped, so a page never waits long), a few times before giving up quietly.
+export const REFRESH_RETRIES = 3;
+const REFRESH_RETRY_CAP_MS = 10_000;
+
+function retryAfterHeader(error: unknown): string | undefined {
+  if (!axios.isAxiosError(error)) return undefined;
+  const headers = error.response?.headers as
+    | (Record<string, unknown> & { get?: (name: string) => unknown })
+    | undefined;
+  const value = typeof headers?.get === 'function'
+    ? headers.get('retry-after')
+    : headers?.['retry-after'] ?? headers?.['Retry-After'];
+  return value == null ? undefined : String(value);
+}
+
+function refreshRetryDelay(error: unknown, attempt: number): number {
+  const header = retryAfterHeader(error);
+  const seconds = Number(header);
+  const fromDate = header ? Date.parse(header) - Date.now() : NaN;
+  const wanted = Number.isFinite(seconds) && seconds > 0
+    ? seconds * 1000
+    : Number.isFinite(fromDate) && fromDate > 0 ? fromDate : 1000 * 2 ** attempt;
+  // A little jitter so the tabs and devices behind one school IP do not retry in step.
+  return Math.min(wanted, REFRESH_RETRY_CAP_MS) + Math.floor(Math.random() * 250);
+}
+
+const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+
 /** Exchange the httpOnly refresh cookie for a new access token (no body token). */
 async function refreshAccess(): Promise<string> {
-  const csrf = getCookie(CSRF_COOKIE);
-  const { data } = await axios.post(
-    `${BASE_URL}/accounts/token/refresh/`,
-    {},
-    { withCredentials: true, headers: csrf ? { 'X-CSRF-Token': csrf } : {} },
-  );
-  return data.access as string;
+  for (let attempt = 0; ; attempt += 1) {
+    // Read at the moment of each try: a refresh in another tab rotates it.
+    const csrf = getCookie(CSRF_COOKIE);
+    try {
+      const { data } = await axios.post(
+        `${BASE_URL}/accounts/token/refresh/`,
+        {},
+        { withCredentials: true, headers: csrf ? { 'X-CSRF-Token': csrf } : {} },
+      );
+      return data.access as string;
+    } catch (err) {
+      if (statusOf(err) !== 429 || attempt >= REFRESH_RETRIES) throw err;
+      await pause(refreshRetryDelay(err, attempt));
+    }
+  }
 }
 
 // Coalesce concurrent refreshes so a burst of 401s — or a StrictMode/boot double
@@ -286,10 +338,15 @@ api.interceptors.response.use(
         useAuthStore.getState().setAccess(access);
         original.headers.Authorization = `Bearer ${access}`;
         return api(original);
-      } catch {
-        useAuthStore.getState().logout();
-        if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-          window.location.href = '/login';
+      } catch (refreshError) {
+        // Only a refused refresh ends the session. Rate-limited past the retries
+        // (429), a server error or no signal: this request fails as usual and the
+        // person stays signed in; the next one tries the refresh again.
+        if (isSessionGone(refreshError)) {
+          useAuthStore.getState().logout();
+          if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+            window.location.href = '/login';
+          }
         }
       }
     }
@@ -297,35 +354,116 @@ api.interceptors.response.use(
   }
 );
 
+/**
+ * Tell the server to close this browser's session: the refresh cookie is
+ * blacklisted and both cookies cleared. Resolves true once the server has
+ * answered for good (signed out, or nothing left to sign out), false when it
+ * could not be reached (no signal, a server error) and it must be tried again.
+ *
+ * No Authorization header: the server identifies the session by its cookie,
+ * and a Bearer that expired on an idle tab used to make it answer 401 before
+ * revoking anything (live check 2026-12-02, A1). The CSRF cookie is read for
+ * each try, never before an await: a refresh rotates it.
+ */
+async function closeServerSession(): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const csrf = getCookie(CSRF_COOKIE);
+    try {
+      await axios.post(`${API_BASE}/auth/logout/`, {}, {
+        withCredentials: true,
+        timeout: 10_000,
+        headers: csrf ? { 'X-CSRF-Token': csrf } : {},
+      });
+      return true;
+    } catch (err) {
+      const status = statusOf(err);
+      // The CSRF cookie changed between reading and sending (another tab
+      // refreshed): once more with the current one.
+      if (status === 403 && attempt === 0) continue;
+      return status !== undefined && status < 500 && status !== 429;
+    }
+  }
+  return true;
+}
+
+// One close at a time, shared by the page load and the Google button.
+let closingPending: Promise<void> | null = null;
+
+/**
+ * A «Salir» that never reached the server (pendingLogout): close that session
+ * there now, before anything may restore it from the cookie. Otherwise
+ * /login?login=ok or a reload would bring the account back on a shared PC.
+ */
+export function finishPendingLogout(): Promise<void> {
+  if (!useAuthStore.getState().pendingLogout) return Promise.resolve();
+  if (!closingPending) {
+    closingPending = closeServerSession()
+      .then((done) => { if (done) useAuthStore.getState().setPendingLogout(false); })
+      .finally(() => { closingPending = null; });
+  }
+  return closingPending;
+}
+
 /** Restore a session on page load from the httpOnly refresh cookie. */
 export async function bootstrapSession(): Promise<boolean> {
+  await finishPendingLogout();
+  // Still unconfirmed (no signal): never revive the session that was closed.
+  if (useAuthStore.getState().pendingLogout) return false;
   try {
     useAuthStore.getState().setAccess(await coalescedRefresh());
   } catch (err) {
-    // No answer at all (no signal): keep the saved session, so the card and the
-    // other pages the phone keeps open offline; the first request back online
-    // gets a 401 and refreshes as usual. A real answer (expired, revoked) logs out.
-    if (axios.isAxiosError(err) && !err.response) return false;
-    useAuthStore.getState().logout();
+    // A definite answer (expired, revoked) logs out. No answer at all (no
+    // signal) keeps the saved session, so the card and the other pages the
+    // phone keeps open work offline; so does a 429 past the retries or a
+    // server error (A5). The first request back gets a 401 and refreshes.
+    if (isSessionGone(err)) useAuthStore.getState().logout();
     return false;
   }
   // The persisted user can be stale (an admin changed this account's role or
   // console areas): refresh it, best-effort. The API enforces access anyway.
   try {
     const { data } = await api.get('/accounts/me/');
-    if (data && typeof data === 'object' && 'role' in data) useAuthStore.getState().setUser(data);
+    // Not if «Salir» was pressed meanwhile: the user would come back signed out.
+    const { isAuthenticated, setUser } = useAuthStore.getState();
+    if (isAuthenticated && data && typeof data === 'object' && 'role' in data) setUser(data);
   } catch {
     /* keep the persisted user; the next request re-checks */
   }
   return true;
 }
 
+let restoring: Promise<boolean> | null = null;
+let restoreSettled = false;
+
+/**
+ * The page-load restore of a remembered sign-in, once per load (live check
+ * 2026-12-02, A4). App starts it at once; ProtectedRoute (useSessionReady)
+ * holds the console until it settles, so the first data requests carry the
+ * access token instead of each getting a 401, waiting for the refresh and
+ * trying again.
+ */
+export function restoreSession(): Promise<boolean> {
+  if (!restoring) {
+    restoring = bootstrapSession()
+      .catch(() => false)
+      .finally(() => { restoreSettled = true; });
+  }
+  return restoring;
+}
+
+/** True once the page-load restore has finished, whatever its outcome. */
+export const sessionRestoreSettled = (): boolean => restoreSettled;
+
 // ── AUTH ──────────────────────────────────────────────────
 export interface SessionsInfo { active_sessions: number; totp_enabled: boolean; history: { at: string; method: string; success: boolean; reason: string; ip: string | null; device: string }[] }
 const csrfHeader = () => { const c = getCookie(CSRF_COOKIE); return c ? { 'X-CSRF-Token': c } : {}; };
 
 export const authApi = {
-  googleLogin: () => {
+  googleLogin: async () => {
+    // Close a «Salir» the server never heard first; then the flag goes, so the
+    // new Google session restores on its way back (/login?login=ok).
+    await finishPendingLogout();
+    useAuthStore.getState().setPendingLogout(false);
     window.location.href = `${API_BASE}/auth/google/`;
   },
   me: () => api.get('/accounts/me/'),
@@ -354,25 +492,16 @@ export const authApi = {
   updateNotifPrefs: (data: Partial<{ email_enabled: boolean; in_app_enabled: boolean; push_enabled: boolean; cat_cafeteria: boolean; cat_payment: boolean; cat_info: boolean }>) =>
     api.patch('/accounts/notification-preferences/', data),
   logout: async () => {
-    const csrf = getCookie(CSRF_COOKIE);
-    const post = (token: string | null) => axios.post(`${API_BASE}/auth/logout/`, {}, {
-      withCredentials: true,
-      headers: {
-        ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    });
-    try {
-      await post(useAuthStore.getState().accessToken);
-    } catch (err) {
-      // The in-memory access token outlives its 15-min lifetime on an idle
-      // tab; mint a fresh one so the server actually revokes the refresh
-      // cookie instead of just clearing local state.
-      if ((err as { response?: { status?: number } })?.response?.status === 401) {
-        try { await post(await coalescedRefresh()); } catch { /* best-effort */ }
-      }
-    }
-    useAuthStore.getState().logout();
+    // A refresh in flight would rotate the cookies under this call: let it land.
+    if (refreshing) await refreshing.catch(() => undefined);
+    // No refresh first and no Bearer (closeServerSession): the old code sent
+    // the expired token (401), refreshed, then resent the CSRF value read
+    // before the refresh had rotated it (403), so the session stayed alive.
+    const closed = await closeServerSession();
+    const store = useAuthStore.getState();
+    store.logout();
+    // Not confirmed (no signal): closed on the next page load instead.
+    store.setPendingLogout(!closed);
     // Runtime caches keyed by URL only: a later login on the same device must
     // never be served this account's JSON while offline/slow.
     if (typeof caches !== 'undefined') {

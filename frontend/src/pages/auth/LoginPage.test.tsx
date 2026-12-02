@@ -15,6 +15,9 @@ vi.mock('@/services/api', () => ({
   api: { post: vi.fn() },
   authApi: { me: vi.fn(), googleLogin: vi.fn() },
   bootstrapSession: vi.fn(),
+  // ProtectedRoute's page-load restore (A4): a sign-in already has its token.
+  restoreSession: vi.fn(() => Promise.resolve(true)),
+  sessionRestoreSettled: vi.fn(() => true),
 }));
 
 // Silence toast side-effects.
