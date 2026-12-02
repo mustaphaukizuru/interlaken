@@ -257,12 +257,14 @@ class DashboardView(APIView):
 
             from apps.accounts.models import PasswordRequest
             from apps.bookings.models import Booking
+            from apps.cafeteria.ingresos import report as income_report
             from apps.core.models import AuditLog, ContactMessage
 
             now = tz.localtime()
-            month_revenue = Payment.objects.filter(
-                status=Payment.Status.SUCCESS, created_at__year=now.year, created_at__month=now.month,
-            ).aggregate(total=Sum('amount'))['total'] or 0
+            # A14 (2026-12-02): «Ingresos este mes» is the «Ingresos» report
+            # for this month (portal, front desk and cafetería POS, each load
+            # once), not online card payments only.
+            month_revenue = income_report(now.date().replace(day=1), now.date())['totals']['total']
             active_balances = CafeteriaBalance.objects.filter(student__is_active=True)
             # One query for both wallet totals (2026-11-18): the staff wallets
             # (three institutional ones hold over $20,000) would distort the
@@ -297,7 +299,8 @@ class DashboardView(APIView):
                 'open_password_requests': PasswordRequest.objects.filter(status=PasswordRequest.Status.OPEN).count(),
                 'unhandled_messages': ContactMessage.objects.filter(is_handled=False).count(),
                 'recent_activity': [
-                    {'id': a.id, 'when': a.created_at, 'actor': a.actor_label or (a.actor.email if a.actor else 'sistema'),
+                    # C32: an automated row sends '' and the console says «Sistema».
+                    {'id': a.id, 'when': a.created_at, 'actor': a.actor_label or (a.actor.email if a.actor else ''),
                      'action': a.action, 'object_type': a.object_type, 'object_id': a.object_id, 'context': a.context}
                     for a in AuditLog.objects.select_related('actor').order_by('-created_at')[:8]
                 ],

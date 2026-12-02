@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { CheckCircle2, CircleAlert, CircleDashed, Send } from 'lucide-react';
 import { clsx } from 'clsx';
 import { GRADES } from '@/lib/grades';
@@ -39,14 +39,18 @@ export function relationshipOptionsWith(current: string) {
 }
 
 /** «Cuotas enviadas el 7 dic 2026, 09:30» or «Sin enviar», with its send button. */
-export function SentRow({ label, sentAt, buttonLabel, onSend, disabled, hint }: {
+export function SentRow({ label, sentAt, buttonLabel, onSend, disabled, hint, disabledReason }: {
   label: string;
   sentAt: string | null | undefined;
   buttonLabel: string;
   onSend: () => void;
   disabled?: boolean;
   hint?: string;
+  /** Why the button is off, shown under the row and read with the button. */
+  disabledReason?: string;
 }) {
+  const reasonId = useId();
+  const why = disabled && disabledReason ? disabledReason : '';
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-cream-2 px-3.5 py-3">
       <div className="min-w-0">
@@ -57,11 +61,13 @@ export function SentRow({ label, sentAt, buttonLabel, onSend, disabled, hint }: 
           {label}
         </p>
         <p className="mt-0.5 pl-6 text-xs text-muted">{sentAt ? `Enviado el ${fmtDayTime(sentAt)}` : hint || 'Sin enviar'}</p>
+        {why && <p id={reasonId} className="mt-0.5 pl-6 text-xs font-medium text-ink">{why}</p>}
       </div>
       <button
         type="button"
         onClick={onSend}
         disabled={disabled}
+        aria-describedby={why ? reasonId : undefined}
         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-sm border-2 border-purple bg-white px-4 text-sm font-semibold text-purple transition hover:bg-purple hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <Send size={15} aria-hidden="true" /> {sentAt ? `${buttonLabel} de nuevo` : buttonLabel}
@@ -79,6 +85,13 @@ export function InfoRow({ label, children, className }: { label: string; childre
       <dd className={clsx('break-words text-sm', empty ? 'text-subtle' : 'text-ink')}>{empty ? 'Sin dato' : children}</dd>
     </div>
   );
+}
+
+/** Why a «send» button is off on a case that is no longer open ('' while it is open). */
+export function notOpenReason(stage: string): string {
+  if (stage === 'cerrado') return 'No se envía: el expediente está cerrado. Reábralo para enviar.';
+  if (stage === 'inscrito') return 'No se envía: el alumno ya está inscrito.';
+  return '';
 }
 
 /** «El expediente está cerrado…» note shown over the controls of a read-only card. */

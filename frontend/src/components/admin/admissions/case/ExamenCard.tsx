@@ -5,7 +5,7 @@ import type { FieldErrorMap } from '@/lib/apiErrors';
 import { fmtDayTime, fromLocalInput, toLocalInput } from '@/lib/caseStages';
 import { casesApi, useCaseWrite, type CaseAction, type CaseDetail } from '@/hooks/queries/cases';
 import { ChoiceGroup, ErrorSummary, SaveStatus, TextareaField, errorsFrom } from './formKit';
-import { ReadOnlyNote, SentRow } from './caseBits';
+import { ReadOnlyNote, SentRow, notOpenReason } from './caseBits';
 import { StageCard } from './StageCard';
 import type { StepState } from './StageBar';
 
@@ -127,7 +127,8 @@ export function ExamenCard({ detail, state, open, onToggle, onSend }: {
 
       <div className="grid gap-3 lg:grid-cols-2">
         <SentRow label="Fecha del examen a la familia" sentAt={detail.examen.date_sent_at} buttonLabel="Enviar fecha"
-          onSend={() => onSend('send-exam-date')} disabled={!scheduled || !openCase} hint={scheduled ? 'Sin enviar' : 'Agende primero el examen'} />
+          onSend={() => onSend('send-exam-date')} disabled={!scheduled || !openCase} hint={scheduled ? 'Sin enviar' : 'Agende primero el examen'}
+          disabledReason={notOpenReason(detail.stage)} />
         <SentRow label={resultWithFicha ? 'Resultado y ficha a la familia' : 'Resultado a la familia'} sentAt={detail.examen.result_sent_at}
           buttonLabel={resultWithFicha ? 'Enviar resultado y ficha' : 'Enviar resultado'}
           onSend={() => onSend('send-exam-result')} disabled={!detail.examen.result}

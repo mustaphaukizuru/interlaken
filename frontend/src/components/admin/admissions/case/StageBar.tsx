@@ -1,8 +1,9 @@
-import { Check, X } from 'lucide-react';
+import { Check, Minus, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { PROCESS_STAGES, STAGE_META, stageIndex, type StageKey } from '@/lib/caseStages';
 
-export type StepState = 'done' | 'current' | 'pending' | 'closed';
+/** `skipped`: a step after the one where a closed case stopped (it never happened). */
+export type StepState = 'done' | 'current' | 'pending' | 'closed' | 'skipped';
 
 /** Short words under each step (tablet and up) and on a 360 px phone. */
 const SHORT: Record<string, string> = {
@@ -17,6 +18,7 @@ const STATE_TEXT: Record<StepState, string> = {
   current: 'etapa actual',
   pending: 'pendiente',
   closed: 'aquí se cerró',
+  skipped: 'no aplica, el expediente se cerró antes',
 };
 
 /** Where each step stands for a case on `stage` (closed in `closedFrom`). */
@@ -25,7 +27,8 @@ export function stepStates(stage: StageKey, closedFrom?: string | null): Record<
   const closed = stage === 'cerrado';
   const at = closed ? stageIndex(closedFrom || 'informes') : stageIndex(stage);
   PROCESS_STAGES.forEach((s, i) => {
-    if (closed) out[s] = i < at ? 'done' : i === at ? 'closed' : 'pending';
+    // A13: the steps after the closing one are not «pendiente»: nothing is left to do.
+    if (closed) out[s] = i < at ? 'done' : i === at ? 'closed' : 'skipped';
     else if (stage === 'inscrito') out[s] = 'done';
     else out[s] = i < at ? 'done' : i === at ? 'current' : 'pending';
   });
@@ -58,7 +61,7 @@ export function StageBar({ stage, closedFrom, onJump }: {
                   aria-hidden="true"
                   className={clsx(
                     'absolute right-1/2 top-[18px] z-0 h-0.5 w-full -translate-y-1/2 sm:top-[22px]',
-                    state === 'pending' || state === 'closed' ? 'bg-line' : meta.dot,
+                    state === 'pending' || state === 'closed' || state === 'skipped' ? 'bg-line' : meta.dot,
                   )}
                 />
               )}
@@ -76,10 +79,12 @@ export function StageBar({ stage, closedFrom, onJump }: {
                     state === 'current' && clsx('bg-white ring-[3px] sm:ring-4', meta.text, 'ring-current'),
                     state === 'pending' && 'bg-white text-subtle ring-line',
                     state === 'closed' && 'bg-coral-50 text-coral-700 ring-coral-600/40',
+                    state === 'skipped' && 'bg-cream text-subtle ring-line',
                   )}
                 >
                   {state === 'done' ? <Check className="h-5 w-5" aria-hidden="true" />
                     : state === 'closed' ? <X className="h-5 w-5" aria-hidden="true" />
+                      : state === 'skipped' ? <Minus className="h-5 w-5" aria-hidden="true" />
                       : state === 'current' ? <Icon className="h-5 w-5" aria-hidden="true" />
                         : meta.step}
                 </span>

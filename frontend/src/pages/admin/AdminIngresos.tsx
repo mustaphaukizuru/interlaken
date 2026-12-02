@@ -1,7 +1,9 @@
 import { PageHeader } from '@/components/layout/PageHeader';
 import { ExportMenu } from '@/components/admin/ExportMenu';
 import { IngresosReport } from '@/components/admin/IngresosReport';
+import { useSearchParams } from 'react-router-dom';
 import { ingresosApi } from '@/services/ingresos';
+import { PERIOD_PRESETS, type PeriodPreset } from '@/lib/reportPeriod';
 
 /**
  * /admin/ingresos: «Ingresos de cafetería» (owner 2026-11-27, Caja Part 2).
@@ -12,6 +14,9 @@ import { ingresosApi } from '@/services/ingresos';
  * anterior» and a printed version on Letter.
  */
 export default function AdminIngresos() {
+  // «?periodo=mes» from the Inicio and Analítica «Ingresos este mes» cards (A14).
+  const asked = useSearchParams()[0].get('periodo');
+  const initialPreset = PERIOD_PRESETS.find((p) => p.value === asked)?.value as PeriodPreset | undefined;
   return (
     <>
       <div data-print="hide">
@@ -23,6 +28,7 @@ export default function AdminIngresos() {
       <IngresosReport
         title="Ingresos de cafetería"
         queryKey={['cafeteria', 'ingresos']}
+        initialPreset={initialPreset}
         load={async (period) => (await ingresosApi.report(period)).data}
         actions={(period) => (
           <ExportMenu

@@ -153,6 +153,18 @@ def test_send_costs_without_email_is_a_whatsapp_text(admin_client):
     assert forced.status_code == 400 and "channel" in forced.data
 
 
+@pytest.mark.parametrize("stage", [Stage.CERRADO, Stage.INSCRITO])
+def test_closed_or_enrolled_cases_never_get_the_costs(admin_client, stage):
+    """A13: the fees go to prospects only, like the visit link."""
+    lead = at_stage(make_lead(), stage)
+    draft = admin_client.get(action(lead, "send-costs"))
+    assert draft.status_code == 409 and draft.data["code"] == stage
+    sent = admin_client.post(action(lead, "send-costs"), {}, format="json")
+    assert sent.status_code == 409 and sent.data["code"] == stage
+    lead.refresh_from_db()
+    assert lead.costs_sent_at is None and not mail.outbox
+
+
 def test_unknown_action_is_404(admin_client):
     lead = make_lead()
     assert admin_client.post(action(lead, "send-nothing"), {}, format="json").status_code == 404

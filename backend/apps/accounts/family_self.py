@@ -119,13 +119,17 @@ def _bad(message: str, code: str = 'invalid', http=status.HTTP_400_BAD_REQUEST) 
     return Response(error_body(message, code=code), status=http)
 
 
+# One answer for «no such pupil» and «pupil not active» (security review
+# 2026-11-24): any signed-in family can type matrículas here, and two different
+# messages told them which numbers belong to a pupil who left the school.
+CHILD_NOT_FOUND = ('No encontramos a un alumno activo con ese correo o matrícula. '
+                   'Revíselo o pida ayuda al colegio.')
+
+
 def _check_child(user, child: StudentProfile | None):
     """``(child, error Response | None)``: may this login add this child?"""
-    if child is None:
-        return None, _bad('No encontramos a ningún alumno con ese correo o matrícula. '
-                          'Revíselo o pida ayuda al colegio.', 'not_found')
-    if child.user.archived_at or child.status != StudentProfile.Status.ACTIVE:
-        return None, _bad('Ese alumno no está activo en el colegio. Pida ayuda al colegio.', 'inactive')
+    if child is None or child.user.archived_at or child.status != StudentProfile.Status.ACTIVE:
+        return None, _bad(CHILD_NOT_FOUND, 'not_found')
     mine = list(family_students(user).values_list('pk', flat=True))
     if child.pk in mine:
         return None, _bad(f'{child.user.first_name or child.user.full_name} ya aparece en su cuenta.',
