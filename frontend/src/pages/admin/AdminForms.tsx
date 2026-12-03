@@ -16,7 +16,7 @@ import { ExportMenu } from '@/components/admin/ExportMenu';
 import { FilterBar } from '@/components/admin/FilterBar';
 import { BulkActionBar } from '@/components/admin/BulkActionBar';
 import { BulkConfirmDialog } from '@/components/admin/BulkConfirmDialog';
-import { useUrlFilters, useUrlPage } from '@/hooks/useUrlFilters';
+import { useActiveFilters, useUrlFilters, useUrlPage } from '@/hooks/useUrlFilters';
 import { useRowSelection } from '@/hooks/useRowSelection';
 import { useDirtyCloseGuard, valuesDiffer } from '@/hooks/useDirtyCloseGuard';
 import {
@@ -72,6 +72,8 @@ export default function AdminForms() {
   const rows = data?.results;
   const count = data?.count ?? 0;
   const selection = useRowSelection(count, JSON.stringify(filters));
+  // A search or the «publicado» filter with no match is not «no forms yet» (C25).
+  const formsFiltered = useActiveFilters(['q', 'publicado']);
 
   const [editing, setEditing] = useState<Partial<FormDefinitionAdmin> | null>(null);
   // Staff with the Mensajes area answer submissions; building, editing,
@@ -184,7 +186,15 @@ export default function AdminForms() {
               exportMenu={<ExportMenu label="Exportar seleccionados" filenamePrefix="formularios" selectedCount={selection.count} forceSelected fetch={fetchExport} />}
             />
           )}
-          empty={{ icon: ClipboardList, title: 'Sin formularios', description: 'Cree el primero y colóquelo en una página con el bloque Formulario.' }}
+          noResults={formsFiltered.active ? { onClear: formsFiltered.clear, description: 'Ningún formulario coincide con la búsqueda o el filtro.' } : undefined}
+          empty={{
+            icon: ClipboardList,
+            title: 'Sin formularios',
+            description: canEdit
+              ? 'Cree el primero y colóquelo en una página con el bloque Formulario.'
+              : 'Todavía no hay formularios. Un administrador los crea aquí.',
+            action: canEdit ? <Button size="sm" onClick={() => setEditing(EMPTY)}><Plus size={16} aria-hidden="true" /> Nuevo formulario</Button> : undefined,
+          }}
         />
       </Card>
       {editing && <FormBuilderModal initial={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); invalidate(); }} />}

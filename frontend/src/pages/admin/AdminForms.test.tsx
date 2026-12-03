@@ -17,6 +17,7 @@ import { contentApi } from '@/services/api';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { stubViewport } from '@/test/viewport';
 import AdminForms from './AdminForms';
+import { useAuthStore } from '@/store/authStore';
 
 const FORM = {
   id: 2, slug: 'informes', title: 'Informes', description: '', consent_text: '', success_message: '', submit_label: 'Enviar',
@@ -75,5 +76,27 @@ describe('AdminForms', () => {
     vi.mocked(contentApi.adminGetForm).mockRejectedValue({ response: { status: 404 } });
     renderWithProviders(<AdminForms />, { route: '/admin/formularios?envios=99' });
     expect(await screen.findByText('No se encontró ese formulario')).toBeInTheDocument();
+  });
+
+  it('with no forms, an admin gets «Nuevo formulario» right in the empty state (C25)', async () => {
+    const user = userEvent.setup();
+    useAuthStore.setState({ user: { role: 'admin' } as never });
+    vi.mocked(formsAdminApi.list).mockResolvedValue({ data: { count: 0, next: null, previous: null, results: [] } } as never);
+    renderWithProviders(<AdminForms />, { route: '/admin/formularios' });
+    expect(await screen.findByText('Sin formularios')).toBeInTheDocument();
+    // The header has one too; the empty state's is the second.
+    const buttons = screen.getAllByRole('button', { name: 'Nuevo formulario' });
+    expect(buttons).toHaveLength(2);
+    await user.click(buttons[1]);
+    expect(await screen.findByRole('dialog', { name: 'Nuevo formulario' })).toBeInTheDocument();
+    useAuthStore.setState({ user: null });
+  });
+
+  it('a search with no match says «Sin resultados» and offers to clear it, not «Sin formularios» (C25)', async () => {
+    vi.mocked(formsAdminApi.list).mockResolvedValue({ data: { count: 0, next: null, previous: null, results: [] } } as never);
+    renderWithProviders(<AdminForms />, { route: '/admin/formularios?q=zzz' });
+    expect(await screen.findByText('Sin resultados')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Limpiar filtros' })).toBeInTheDocument();
+    expect(screen.queryByText('Sin formularios')).not.toBeInTheDocument();
   });
 });
