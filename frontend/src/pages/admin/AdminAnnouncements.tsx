@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Archive, Copy, Eye, Megaphone, Pencil, Plus, Power, Send, Siren, Trash2 } from 'lucide-react';
@@ -29,6 +29,8 @@ import { portalApi, type AnnouncementAttachment, type BulkActionDef } from '@/se
 import { idsParam, type ExportFormat } from '@/services/dataOps';
 import { apiErrorMessage, fieldErrorsOrNull } from '@/lib/apiErrors';
 import { RestrictedAction } from '@/components/admin/RestrictedAction';
+import { RowActionsMenu, type RowMenuItem } from '@/components/admin/RowActionsMenu';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { formatDateTime } from '@/lib/format';
 import { AUDIENCES as AUDIENCE, announcementStatus, audienceMeta, type AdminAnnouncement as Announcement } from '@/lib/status/AdminAnnouncementStatus';
 
@@ -52,6 +54,12 @@ const DELIVERED_CHARS = 280;
 
 const isFuture = (iso?: string | null) => !!iso && new Date(iso).getTime() > Date.now();
 
+const ROW_ACTION_BASE =
+  'inline-flex min-h-[44px] items-center gap-1.5 rounded-sm px-2.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-[36px]';
+const ROW_ACTION = `${ROW_ACTION_BASE} text-purple hover:bg-cream-2`;
+// One color class each: with both, Tailwind's own order (not the class string) picks the winner.
+const ROW_ACTION_DANGER = `${ROW_ACTION_BASE} text-coral-700 hover:bg-coral-50`;
+
 const EMPTY = { title: '', body: '', audience: 'all', is_active: true, push_enabled: true, show_on_site: false, site_until: null as string | null, site_link: '', publish_at: null as string | null, requires_ack: false, attachments: [] as AnnouncementAttachment[] };
 const EMPTY_ALERT = { title: '', message: '', audience: 'parents', whatsapp: false };
 
@@ -69,6 +77,7 @@ export default function AdminAnnouncements() {
   // The emergency broadcast (every family, every channel) is admin-only;
   // Comunicados staff write regular notices.
   const canBroadcast = useAuthStore((s) => s.user?.role === 'admin');
+  const isLg = useMediaQuery('(min-width: 1024px)');
   const [alertForm, setAlertForm] = useState(EMPTY_ALERT);
   const [alertConfirm, setAlertConfirm] = useState(false);
   const [toActivate, setToActivate] = useState<Announcement | null>(null);
@@ -261,6 +270,29 @@ export default function AdminAnnouncements() {
     { id: 'author', header: 'Autor', minWidth: 130, defaultHidden: true, className: 'text-xs text-muted', cell: (a) => a.created_by_name || '—' },
   ];
 
+  // «Editar» is the one visible action (LIVE-CHECK 2026-12-02, C22); the rest
+  // live in «⋯» with their names: the paper plane was «Ver entrega» without a
+  // word, and «Desactivar» sat at full weight on every row.
+  const menuItems = (a: Announcement): RowMenuItem[] => {
+    const busy = toggleActive.isPending && toggleActive.variables?.id === a.id;
+    const items: RowMenuItem[] = [
+      { key: 'report', label: 'Ver entrega', ariaLabel: `Ver entrega del comunicado «${a.title}»`, icon: Send, onSelect: () => setReport(a) },
+      {
+        key: 'toggle',
+        label: busy ? 'Guardando…' : a.is_active ? 'Desactivar' : 'Activar',
+        ariaLabel: `${a.is_active ? 'Desactivar' : 'Activar'} el comunicado «${a.title}»`,
+        icon: a.is_active ? Archive : Power,
+        onSelect: () => { if (!busy) { if (a.is_active) toggleActive.mutate(a); else setToActivate(a); } },
+      },
+    ];
+    // A comunicado already sent cannot be deleted (the server refuses):
+    // «Desactivar» archives it (QA 2026-11-24).
+    if (!a.fanout_at) {
+      items.push({ key: 'delete', label: 'Eliminar', ariaLabel: `Eliminar el comunicado «${a.title}»`, icon: Trash2, danger: true, onSelect: () => setToDelete(a) });
+    }
+    return items;
+  };
+
   return (
     <>
       <PageHeader
@@ -269,10 +301,11 @@ export default function AdminAnnouncements() {
         actions={(
           <div className="flex flex-wrap gap-2">
             <ExportMenu formats={['csv', 'xlsx']} filenamePrefix="comunicados" selectedCount={selection.count} fetch={fetchExport} />
+            {/* Outlined in coral: reachable, but «Nuevo comunicado» stays the one filled button (C22). */}
             {canBroadcast ? (
-              <Button variant="danger" onClick={openAlert}>
+              <button type="button" onClick={openAlert} className="btn-outline min-h-[44px] border-coral-600 text-sm text-coral-700 hover:border-coral-700 hover:bg-coral-50 hover:text-coral-700 sm:min-h-[40px]">
                 <Siren className="h-4 w-4" aria-hidden="true" /> Aviso urgente
-              </Button>
+              </button>
             ) : (
               <RestrictedAction reason="Solo administradores">
                 <Siren size={16} aria-hidden="true" /> Aviso urgente
@@ -306,23 +339,23 @@ export default function AdminAnnouncements() {
           selection={selection}
           rowActions={(a) => (
             <>
-              <button type="button" onClick={() => (a.is_active ? toggleActive.mutate(a) : setToActivate(a))}
-                disabled={toggleActive.isPending && toggleActive.variables?.id === a.id}
-                className="min-h-[36px] rounded-sm border border-line px-2.5 py-1 text-xs font-semibold text-muted hover:bg-cream disabled:opacity-50">
-                {toggleActive.isPending && toggleActive.variables?.id === a.id
-                  ? 'Guardando…'
-                  : a.is_active ? 'Desactivar' : 'Activar'}
+              <button type="button" onClick={() => openEdit(a)} aria-label={`Editar el comunicado «${a.title}»`} className={ROW_ACTION}>
+                <Pencil className="h-4 w-4" aria-hidden="true" /> Editar
               </button>
-              <button type="button" onClick={() => setReport(a)} aria-label={`Ver entrega del comunicado "${a.title}"`}
-                className="rounded-sm p-2 text-subtle hover:bg-cream hover:text-ink"><Send className="h-4 w-4" aria-hidden="true" /></button>
-              <button type="button" onClick={() => openEdit(a)} aria-label={`Editar el comunicado "${a.title}"`}
-                className="rounded-sm p-2 text-subtle hover:bg-cream hover:text-ink"><Pencil className="h-4 w-4" aria-hidden="true" /></button>
-              {/* A comunicado already sent cannot be deleted (the server refuses):
-                  «Desactivar» archives it (QA 2026-11-24). */}
-              {!a.fanout_at && (
-                <button type="button" onClick={() => setToDelete(a)} aria-label={`Eliminar el comunicado "${a.title}"`}
-                  className="rounded-sm p-2 text-subtle hover:bg-coral-50 hover:text-coral-dark"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
-              )}
+              {isLg ? (
+                <RowActionsMenu label={`Más acciones para el comunicado «${a.title}»`} items={menuItems(a)} />
+              ) : menuItems(a).map((it) => {
+                const Icon = it.icon!;
+                return (
+                  <Fragment key={it.key}>
+                    {it.danger && <div role="separator" className="my-0.5 h-px bg-line" />}
+                    <button type="button" onClick={it.onSelect} aria-label={it.ariaLabel}
+                      className={`${it.danger ? ROW_ACTION_DANGER : ROW_ACTION} w-full justify-start`}>
+                      <Icon className="h-4 w-4" aria-hidden="true" /> {it.label}
+                    </button>
+                  </Fragment>
+                );
+              })}
             </>
           )}
           toolbar={(
