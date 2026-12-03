@@ -5,7 +5,14 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
  * tables (`.admin-table-frame`, A6) wherever more of its content is hidden.
  * For report tables that keep a minimum width on phones (Ingresos).
  */
-export function ScrollX({ children, className = '', innerClassName = '' }: { children: ReactNode; className?: string; innerClassName?: string }) {
+export function ScrollX({ children, className = '', innerClassName = '', label }: {
+  children: ReactNode;
+  className?: string;
+  innerClassName?: string;
+  /** Names the scroll area and lets the keyboard reach it (A10: arrow keys
+   *  scroll a focused box; without a tab stop a keyboard user could not). */
+  label?: string;
+}) {
   const frameRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -29,7 +36,11 @@ export function ScrollX({ children, className = '', innerClassName = '' }: { chi
   }, []);
   return (
     <div ref={frameRef} className={`scroll-x-frame relative ${className}`.trim()}>
-      <div ref={boxRef} className={`overflow-x-auto ${innerClassName}`.trim()}>
+      <div
+        ref={boxRef}
+        className={`overflow-x-auto ${label ? 'rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-purple/40' : ''} ${innerClassName}`.trim()}
+        {...(label ? { tabIndex: 0, role: 'region', 'aria-label': label } : {})}
+      >
         {children}
       </div>
     </div>

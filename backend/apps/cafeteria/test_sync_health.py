@@ -52,6 +52,19 @@ class TestSyncHealth:
             'Loyverse rechazó la clave de acceso de la app (caducó o se revocó). '
             'Avise a soporte técnico.')
 
+    def test_technical_details_are_for_a_superuser_only(self, api_client, monkeypatch):
+        """C1 (live check 2026-12-02): the office reads plain Spanish; only a
+        superuser gets «Detalles técnicos». The flag is per caller, never cached."""
+        monkeypatch.setattr('apps.cafeteria.services.loyverse_reachable', lambda: (True, ''))
+        api_client.force_authenticate(AdminFactory())
+        assert api_client.get(URL).json()['show_technical'] is False
+
+        api_client.force_authenticate(AdminFactory(is_superuser=True))
+        assert api_client.get(URL).json()['show_technical'] is True
+
+        api_client.force_authenticate(AdminFactory())
+        assert api_client.get(URL).json()['show_technical'] is False
+
     def test_counts_linked_vs_active_so_unmatched_receipts_have_an_explanation(
             self, api_client, monkeypatch):
         monkeypatch.setattr('apps.cafeteria.services.loyverse_reachable', lambda: (True, ''))

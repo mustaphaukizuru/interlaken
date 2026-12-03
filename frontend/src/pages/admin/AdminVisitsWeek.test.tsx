@@ -68,6 +68,26 @@ describe('AdminVisitsWeek', () => {
     expect(screen.getByRole('button', { name: /Reprogramar/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Resultado/ })).toBeInTheDocument();
   });
+  it('C14: a real week (busy days wide, empty days narrow), whole names, the menu title, a legend like the cards', async () => {
+    renderWithProviders(<AdminVisitsWeek />, { route: '/admin/visitas/semana' });
+    const name = await screen.findByText('María · Ana');
+    expect(name.className).not.toContain('truncate');
+    expect(screen.getByRole('heading', { level: 1, name: 'Agenda semanal' })).toBeInTheDocument();
+    const week = screen.getByRole('list', { name: 'Días de la semana' });
+    const cols = week.style.getPropertyValue('--week-cols').split(/\s(?=minmax)/);
+    expect(cols).toHaveLength(7);
+    expect(cols[0]).toBe('minmax(150px, 1fr)'); // Monday has a visit
+    expect(cols[1]).toBe('minmax(150px, 1fr)'); // Tuesday has an exam
+    expect(cols[6]).toBe('minmax(76px, 0.5fr)'); // an empty Sunday stays narrow
+    expect(week.className).toContain('md:[grid-template-columns:var(--week-cols)]');
+    // The legend's samples carry the same coloured edge as the cards.
+    const legend = screen.getByRole('list', { name: 'Simbología' });
+    expect(legend.querySelector('.border-l-purple')).not.toBeNull();
+    expect(legend.querySelector('.border-l-pink')).not.toBeNull();
+    expect(name.closest('li.border-l-purple')).not.toBeNull();
+    expect(screen.getByRole('link', { name: /09:00 · Examen/ }).className).toContain('border-l-pink');
+  });
+
   it('uses the local calendar date, not UTC (evening in Mexico is already tomorrow in UTC)', () => {
     const lateEvening = new Date(2026, 7, 30, 23, 30); // Sunday 30 Aug, 23:30 local
     expect(localISODate(lateEvening)).toBe('2026-08-30');

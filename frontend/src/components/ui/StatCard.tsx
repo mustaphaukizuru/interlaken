@@ -60,6 +60,11 @@ interface StatCardProps {
   color: Color;
   trend?: { value: string; up: boolean };
   subtitle?: string;
+  /** A side figure under the main one («Saldo personal: $…»), so it never sits
+   *  between the label and the number and every tile's figure lines up (C18). */
+  note?: string;
+  /** Extra classes on the tile (e.g. `h-full` to match its neighbours' height). */
+  className?: string;
   /** Where the tile leads. With it the tile is a real link (and lifts on
    *  hover); without it a plain figure that does not pretend to be a button. */
   to?: string;
@@ -70,7 +75,7 @@ interface StatCardProps {
 // figure follows the tile's own width (container units) between 21 and 36 px.
 const SURFACE = 'relative block overflow-hidden rounded-md bg-white p-4 shadow-card [container-type:inline-size] sm:p-5 xl:p-[22px]';
 
-export function StatCard({ title, value, suffix, icon: Icon, color, trend, subtitle, to }: StatCardProps) {
+export function StatCard({ title, value, suffix, icon: Icon, color, trend, subtitle, note, className = '', to }: StatCardProps) {
   const t = theme[color];
   const body = (
     <>
@@ -101,6 +106,7 @@ export function StatCard({ title, value, suffix, icon: Icon, color, trend, subti
         </span>
         {suffix && <span className="text-[17px] font-semibold text-light">{suffix}</span>}
       </div>
+      {note && <div className="mt-1 text-[12px] text-muted">{note}</div>}
     </>
   );
   // Sizing is responsive, not fixed: at 390px these tiles sit two-per-row, so
@@ -109,12 +115,12 @@ export function StatCard({ title, value, suffix, icon: Icon, color, trend, subti
   return to ? (
     <Link
       to={to}
-      className={`${SURFACE} hover-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40`}
+      className={`${SURFACE} hover-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 ${className}`.trim()}
     >
       {body}
     </Link>
   ) : (
-    <div className={SURFACE}>{body}</div>
+    <div className={`${SURFACE} ${className}`.trim()}>{body}</div>
   );
 }
 
