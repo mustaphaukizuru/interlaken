@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarCheck, Hourglass } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -34,20 +35,27 @@ export function usePriceYearsAdmin(enabled = true) {
   return { ...query, years, fromMonth, shown, due, missing: missingGroups(years, due) };
 }
 
+/** A publication being confirmed; `pick`: one section, its year chosen in the dialog. */
+interface Asking { groups: PriceGroup[]; year: number; current?: number; pick?: boolean }
+
 /**
  * «Año de los precios» in Costos y precios (owner, 2026-11-22): Costos is the
  * one page whose year never follows the calendar by itself. Each section says
  * which year its prices are; publishing a year is one deliberate, audited
  * step, and a section still on an older year reads «Precios AAAA: pendientes»
  * on the site once the site announces that cycle.
+ *
+ * LIVE-CHECK 2026-12-02 (B11, C9): one row per section with its state and ONE
+ * action (publish the year due, or change the year in the dialog), stacked so
+ * it reads on a phone; the why lives in Ajustes › Ciclo escolar (one link).
  */
 export function PriceYearsPanel() {
   const qc = useQueryClient();
   const { data, isLoading, isError, years, shown, due, missing } = usePriceYearsAdmin();
-  const [asking, setAsking] = useState<{ groups: PriceGroup[]; year: number } | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
 
   const publish = useMutation({
-    mutationFn: (req: { groups: PriceGroup[]; year: number }) =>
+    mutationFn: (req: Asking) =>
       pricingAdminApi.setYears(Object.fromEntries(req.groups.map((g) => [g, req.year]))),
     onSuccess: (_res, req) => {
       setAsking(null);
@@ -72,15 +80,15 @@ export function PriceYearsPanel() {
   return (
     <section aria-labelledby="price-years-title" className="card mb-5 !p-4 sm:!p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 max-w-2xl">
+        <div className="min-w-0 flex-1 basis-60">
           <h2 id="price-years-title" className="font-head text-lg font-bold text-ink">Año de los precios</h2>
           <p className="mt-1 text-sm text-muted">
-            La página de Costos muestra el <strong className="text-ink">ciclo {cycleLabel(shown)}</strong>. Cada sección dice de qué año son sus precios;
-            no cambian solos con el calendario. Cuando el sitio pase al siguiente ciclo, las secciones que no publique dirán «pendientes».
+            Costos muestra hoy el <strong className="text-ink">ciclo {cycleLabel(shown)}</strong>.{' '}
+            <Link to="/admin/ajustes#ciclo" className="font-semibold text-purple underline underline-offset-2">Cómo se elige el ciclo</Link>
           </p>
         </div>
         {missing.length > 1 && (
-          <Button size="sm" onClick={() => setAsking({ groups: missing, year: due })}>
+          <Button size="sm" className="w-full sm:w-auto" onClick={() => setAsking({ groups: missing, year: due })}>
             <CalendarCheck size={15} aria-hidden="true" /> Publicar precios {due} en las {missing.length} secciones
           </Button>
         )}
@@ -100,31 +108,25 @@ export function PriceYearsPanel() {
           const year = years[key];
           const late = (year ?? 0) < due;
           return (
-            <li key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-3 md:grid-cols-[minmax(0,1fr)_7rem_9.5rem_16rem]">
-              <span className="font-medium text-ink">{label}</span>
-              <span className="text-sm tabular-nums text-muted">{year ? priceYearLabel(year) : 'Sin año'}</span>
-              <span>
-                {late
-                  ? <Badge variant="warning" icon={Hourglass}>Pendiente: {due}</Badge>
-                  : <Badge variant="success">Al día</Badge>}
-              </span>
-              <span className="flex items-center justify-end gap-2">
-                {late && (
-                  <Button size="sm" variant="secondary" onClick={() => setAsking({ groups: [key], year: due })}>
-                    Publicar {due}
-                  </Button>
-                )}
-                <label className="sr-only" htmlFor={`year-${key}`}>Año de los precios de {label}</label>
-                <select
-                  id={`year-${key}`}
-                  value={year ?? ''}
-                  onChange={(e) => { const y = Number(e.target.value); if (y && y !== year) setAsking({ groups: [key], year: y }); }}
-                  className="input-field !min-h-[40px] w-auto !py-1.5 text-sm"
-                >
-                  {!year && <option value="">Elegir año</option>}
-                  {options(year).map((y) => <option key={y} value={y}>{priceYearLabel(y)}</option>)}
-                </select>
-              </span>
+            <li key={key} className="flex items-center gap-3 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="font-medium text-ink">{label}</p>
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+                  <span className="tabular-nums">{year ? priceYearLabel(year) : 'Sin año'}</span>
+                  {late
+                    ? <Badge variant="warning" icon={Hourglass} className="whitespace-nowrap">Pendiente: {due}</Badge>
+                    : <Badge variant="success" className="whitespace-nowrap">Al día</Badge>}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant={late ? 'secondary' : 'ghost'}
+                className="shrink-0"
+                aria-label={late ? `Publicar ${due} en ${label}` : `Cambiar el año de ${label}`}
+                onClick={() => setAsking({ groups: [key], year: late ? due : (year ?? due), current: year, pick: true })}
+              >
+                {late ? `Publicar ${due}` : 'Cambiar año'}
+              </Button>
             </li>
           );
         })}
@@ -133,6 +135,19 @@ export function PriceYearsPanel() {
       <Modal open={!!asking} onClose={() => { if (!publish.isPending) setAsking(null); }} title={asking ? `¿Publicar los precios ${asking.year}?` : ''} maxWidth={460}>
         {asking && (
           <div className="space-y-4 text-sm text-ink">
+            {asking.pick && (
+              <div className="max-w-[14rem]">
+                <label className="label" htmlFor="price-year-pick">Año de los precios de {labelOf(asking.groups[0])}</label>
+                <select
+                  id="price-year-pick"
+                  className="input-field"
+                  value={asking.year}
+                  onChange={(e) => setAsking({ ...asking, year: Number(e.target.value) })}
+                >
+                  {options(asking.current).map((y) => <option key={y} value={y}>{priceYearLabel(y)}{y === asking.current ? ' (el actual)' : ''}</option>)}
+                </select>
+              </div>
+            )}
             <p>
               {joinEs(asking.groups.map(labelOf))} {asking.groups.length === 1 ? 'mostrará' : 'mostrarán'} <strong>«{priceYearLabel(asking.year)}»</strong> en
               la página de Costos y en el estimador de Admisiones{asking.year >= shown ? ', sin el aviso de pendientes' : ''}.
@@ -142,7 +157,7 @@ export function PriceYearsPanel() {
             </p>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="secondary" onClick={() => setAsking(null)} disabled={publish.isPending}>Cancelar</Button>
-              <Button onClick={() => publish.mutate(asking)} loading={publish.isPending} disabled={publish.isPending}>
+              <Button onClick={() => publish.mutate(asking)} loading={publish.isPending} disabled={publish.isPending || asking.year === asking.current}>
                 Publicar precios {asking.year}
               </Button>
             </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyFix, setAtPath } from './applyFix';
-import { COSTOS_BLOCKS, GLUED, ONLY_FEES, PRIVATE_LINK, VISIT } from './review.fixtures';
+import { ADMISIONES_BLOCKS, COSTOS_BLOCKS, GLUED, ONLY_FEES, PRIVATE_LINK, TYPED_CYCLE, VISIT } from './review.fixtures';
 import type { ReviewIssue } from './types';
 
 describe('setAtPath', () => {
@@ -29,6 +29,11 @@ describe('applyFix', () => {
     const hidden = [{ ...COSTOS_BLOCKS[0], hidden: true }];
     const show = { ...GLUED, block_id: 'costos-1', block_index: 0, field: '', fix: { kind: 'show_section', label: 'Mostrar la sección', value: null, preview: '' } } as ReviewIssue;
     expect(applyFix(hidden, {}, show)!.blocks![0].hidden).toBe(false);
+  });
+
+  it('puts {{ciclo}} where the year was typed by hand', () => {
+    const [hero] = applyFix(ADMISIONES_BLOCKS, {}, TYPED_CYCLE)!.blocks!;
+    expect(hero.props).toEqual({ label: 'Ciclo Escolar {{ciclo}} · Inscripciones Abiertas' });
   });
 
   it('has nothing to do without a fix or when the section is gone', () => {

@@ -8,7 +8,7 @@
  * Mirror of backend/apps/content/site_years.py.
  */
 import { useSiteSettings } from '@/hooks/useSiteSettings';
-import { announcedCycleStart, cycleLabel, priceCycleStartOf } from './siteMeta';
+import { announcedCycleStart, cycleLabel, priceCycleStartOf, runningCycleStart } from './siteMeta';
 
 export type PriceGroup = 'fees' | 'tuition' | 'insurance' | 'extras' | 'daycare';
 export type PriceYears = Partial<Record<PriceGroup, number>>;
@@ -55,6 +55,19 @@ export const pendingLabel = (year: number) => `Precios ${year}: pendientes`;
 export function reminderYear(years: PriceYears, now = new Date(), fromMonth = 1): number {
   const inAMonth = new Date(now.getFullYear(), now.getMonth() + 1, Math.min(now.getDate(), 28));
   return Math.max(priceCycleStart(years, now, fromMonth), announcedCycleStart(inAMonth, fromMonth));
+}
+
+/**
+ * What each part of the site shows today (Ajustes › «Ciclo escolar», 2026-12-02):
+ * the announced cycle ({{ciclo}}), the cycle of Costos (its published prices)
+ * and the two cycles the ficha offers (the running one and the next,
+ * backend admissions/cycles.py). `mismatch`: families read two cycles.
+ */
+export function cyclesToday(fromMonth = 1, years: PriceYears = {}, now = new Date()) {
+  const announced = announcedCycleStart(now, fromMonth);
+  const costos = priceCycleStart(years, now, fromMonth);
+  const running = runningCycleStart(now);
+  return { announced, costos, ficha: [running, running + 1] as const, mismatch: costos !== announced };
 }
 
 /** Groups still on an older year than `year` (or never published). */

@@ -32,13 +32,30 @@ describe('Año de los precios (Costos y precios)', () => {
     expect(pricingAdminApi.setYears).toHaveBeenCalledWith({ insurance: Y + 1, extras: Y + 1, daycare: Y + 1 });
   });
 
-  it('a single section can be published or corrected from its row', async () => {
+  it('each row has its state and one action; the year is chosen in the dialog (LIVE-CHECK B11, C9)', async () => {
     renderWithProviders(<PriceYearsPanel />);
     const row = (await screen.findByText('Estancia')).closest('li')!;
-    await userEvent.selectOptions(within(row).getByLabelText('Año de los precios de Estancia'), String(Y - 1));
-    const dialog = await screen.findByRole('dialog', { name: `¿Publicar los precios ${Y - 1}?` });
+    expect(row).toHaveTextContent(`Precios ${Y}`);
+    expect(row).toHaveTextContent(`Pendiente: ${Y + 1}`);
+    expect(within(row).getAllByRole('button')).toHaveLength(1);
+    expect(within(row).queryByRole('combobox')).toBeNull();
+    await userEvent.click(within(row).getByRole('button', { name: `Publicar ${Y + 1} en Estancia` }));
+    let dialog = await screen.findByRole('dialog', { name: `¿Publicar los precios ${Y + 1}?` });
+    await userEvent.selectOptions(within(dialog).getByLabelText('Año de los precios de Estancia'), String(Y - 1));
+    dialog = await screen.findByRole('dialog', { name: `¿Publicar los precios ${Y - 1}?` });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
     expect(pricingAdminApi.setYears).not.toHaveBeenCalled();
+    // A section up to date offers to change its year, never to publish the same one again.
+    const fees = screen.getByText('Inscripción y reinscripción').closest('li')!;
+    await userEvent.click(within(fees).getByRole('button', { name: 'Cambiar el año de Inscripción y reinscripción' }));
+    dialog = await screen.findByRole('dialog', { name: `¿Publicar los precios ${Y + 1}?` });
+    expect(within(dialog).getByRole('button', { name: `Publicar precios ${Y + 1}` })).toBeDisabled();
+  });
+
+  it('says the cycle Costos shows and links to Ajustes › Ciclo escolar', async () => {
+    renderWithProviders(<PriceYearsPanel />);
+    expect(await screen.findByText(`ciclo ${Y + 1}–${Y + 2}`)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Cómo se elige el ciclo' })).toHaveAttribute('href', '/admin/ajustes#ciclo');
   });
 });
 
