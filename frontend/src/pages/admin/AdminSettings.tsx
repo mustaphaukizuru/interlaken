@@ -423,7 +423,8 @@ export default function AdminSettings() {
       ) : (
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_260px] xl:items-start">
           <div className="min-w-0 space-y-6">
-            <div className="xl:hidden">
+            {/* Sticky on this wrapper: its parent is the whole column, so it stays in reach. */}
+            <div className="sticky top-0 z-sticky -mx-1 bg-cream/95 px-1 py-2 backdrop-blur-sm xl:hidden">
               <SettingsJumpMenu groups={GROUPS} unsaved={dirtySections} />
             </div>
 

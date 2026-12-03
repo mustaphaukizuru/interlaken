@@ -72,12 +72,12 @@ export function SettingsIndex({ groups, unsaved }: { groups: SettingsGroup[]; un
   );
 }
 
-/** Below 1280 px: one «Ir a la sección» menu, kept at the top while the page scrolls. */
+/** Below 1280 px: one «Ir a la sección» menu; the page keeps it at the top while scrolling (sticky wrapper). */
 export function SettingsJumpMenu({ groups, unsaved }: { groups: SettingsGroup[]; unsaved: ReadonlySet<string> }) {
   const labels = new Map(groups.flatMap((g) => g.sections.map((s) => [s.id, s.label] as const)));
   const pending = [...unsaved].map((id) => labels.get(id)).filter(Boolean) as string[];
   return (
-    <div className="sticky top-0 z-sticky -mx-1 mb-4 bg-cream/95 px-1 py-2 backdrop-blur-sm">
+    <div>
       <label htmlFor="settings-jump" className="sr-only">Ir a la sección</label>
       <select
         id="settings-jump"
