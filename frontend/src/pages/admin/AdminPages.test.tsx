@@ -7,7 +7,7 @@ vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn(),
 vi.mock('@/services/AdminContentApi', () => ({
   pagesAdminApi: { list: vi.fn(), export: vi.fn(), bulk: vi.fn(), checksSummary: vi.fn() },
 }));
-vi.mock('@/services/api', () => ({ contentApi: { adminDeletePage: vi.fn(), adminCreatePage: vi.fn() }, downloadBlob: vi.fn() }));
+vi.mock('@/services/api', () => ({ contentApi: { adminDeletePage: vi.fn(), adminCreatePage: vi.fn(), getSettings: vi.fn() }, downloadBlob: vi.fn() }));
 
 import { useAuthStore } from '@/store/authStore';
 import { pagesAdminApi } from '@/services/AdminContentApi';
@@ -38,8 +38,12 @@ const PAGES = [
 ];
 
 const setRole = (role: 'admin' | 'staff') => useAuthStore.setState({ user: { id: 1, email: 'x@x.mx', role } as never });
-const row = (name: string) => screen.getAllByRole('listitem').find((li) => within(li).queryByText(name, { selector: 'a,span' }) && li.closest('ul[aria-label]'))!;
-const group = (name: string) => screen.getByRole('list', { name });
+// The shared admin table (C20): one table per group, named by its caption.
+const group = (name: string) => screen.getByRole('table', { name });
+const rowsOf = (name: string) => within(group(name)).getAllByRole('row').slice(1);
+const titleOf = (tr: HTMLElement) => within(tr).getAllByText(/./, { selector: 'a,span' })[0].textContent;
+const row = (name: string) => screen.getAllByRole('row').find((tr) => within(tr).queryByText(name, { selector: 'a,span' }))!;
+const findSite = () => screen.findByRole('table', { name: 'Páginas del sitio' }, { timeout: 8000 });
 
 function renderList(route = '/admin/contenido') {
   return renderWithProviders(
@@ -65,12 +69,13 @@ beforeEach(() => {
 describe('AdminPages: one list of the site', () => {
   it('lists every public page once, with its state in words, and custom pages apart', async () => {
     renderList();
-    const site = await screen.findByRole('list', { name: 'Páginas del sitio' }, { timeout: 8000 });
+    await findSite();
     expect(list).toHaveBeenCalledWith({ page: 1, page_size: 100 });
-    // 18 designed pages + the 3 app screens (iniciar-sesion, inscripcion-documentos, confirmar-correo).
-    expect(within(site).getAllByRole('listitem')).toHaveLength(21);
+    // 21 public pages: 18 content pages, and the 3 system screens apart (C20).
+    expect(rowsOf('Páginas del sitio')).toHaveLength(18);
+    expect(rowsOf('Páginas del sistema').map(titleOf)).toEqual(['Confirmar correo', 'Iniciar sesión', 'Página no encontrada']);
     expect(screen.getAllByText('Nosotros', { selector: 'a' })).toHaveLength(1);
-    expect(within(group('Páginas propias')).getAllByRole('listitem')).toHaveLength(2);
+    expect(rowsOf('Páginas propias')).toHaveLength(2);
 
     expect(within(row('Nosotros')).getByText('Borrador antiguo')).toBeInTheDocument();
     expect(within(row('Inicio')).getByText('Cambios sin publicar')).toBeInTheDocument();
@@ -81,8 +86,9 @@ describe('AdminPages: one list of the site', () => {
     expect(within(row('Becas')).getByText('Borrador')).toBeInTheDocument();
     expect(within(row('Becas')).getByText('Pendiente de aprobación')).toBeInTheDocument();
 
-    // Actions: «Personalizar» for an untouched page, «Editar», «Ver» and «Versiones» otherwise.
-    expect(within(row('Galería')).getByRole('button', { name: 'Personalizar Galería' })).toBeInTheDocument();
+    // One action per row, «Editar», on every page (C20); «Ver» and «Versiones» are quieter links.
+    expect(within(row('Galería')).getByRole('button', { name: 'Editar Galería' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Personalizar/ })).not.toBeInTheDocument();
     expect(within(row('Inicio')).getByRole('link', { name: 'Editar Inicio' })).toHaveAttribute('href', '/admin/contenido/1');
     expect(within(row('Inicio')).getByRole('link', { name: /Ver Inicio en el sitio/ })).toHaveAttribute('href', '/');
     expect(within(row('Inicio')).getByRole('link', { name: 'Versiones de Inicio' })).toHaveAttribute('href', '/admin/contenido/1?versiones=1');
@@ -101,7 +107,7 @@ describe('AdminPages: one list of the site', () => {
       { id: 20, slug: 'verano', has_unpublished_changes: false, unpublished_since: null, draft: counts(0, 0), live: counts(0, 0) },
     ] } } as never);
     renderList();
-    await screen.findByRole('list', { name: 'Páginas del sitio' }, { timeout: 8000 });
+    await findSite();
     await waitFor(() => expect(within(row('Inicio')).getByText('Bloqueado: enlace privado')).toBeInTheDocument());
     expect(within(row('Inicio')).getByText('En el sitio: enlace privado')).toBeInTheDocument();
     expect(within(row('Inicio')).getByText(/^Sin publicar desde el/)).toBeInTheDocument();
@@ -113,29 +119,29 @@ describe('AdminPages: one list of the site', () => {
   it('the list does not wait for the review summary', async () => {
     checksSummary.mockRejectedValue(new Error('offline'));
     renderList();
-    const site = await screen.findByRole('list', { name: 'Páginas del sitio' }, { timeout: 8000 });
-    expect(within(site).getAllByRole('listitem')).toHaveLength(21);
+    await findSite();
+    expect(rowsOf('Páginas del sitio')).toHaveLength(18);
   });
 
   it('filters by state and searches from the URL', async () => {
     renderList('/admin/contenido?estado=legacy');
-    const site = await screen.findByRole('list', { name: 'Páginas del sitio' }, { timeout: 8000 });
-    expect(within(site).getAllByRole('listitem')).toHaveLength(1);
-    expect(within(site).getByText('Nosotros')).toBeInTheDocument();
-    expect(screen.getByText('Ninguna página propia coincide con la búsqueda.')).toBeInTheDocument();
+    await findSite();
+    expect(rowsOf('Páginas del sitio')).toHaveLength(1);
+    expect(within(group('Páginas del sitio')).getByText('Nosotros')).toBeInTheDocument();
+    expect(screen.getAllByText('Ninguna página coincide').length).toBeGreaterThanOrEqual(1);
   });
 
   it('searches without accents', async () => {
     renderList('/admin/contenido?q=galeria');
-    const site = await screen.findByRole('list', { name: 'Páginas del sitio' }, { timeout: 8000 });
-    expect(within(site).getAllByRole('listitem').map((li) => within(li).getAllByText(/./)[0].textContent)).toEqual(['Galería']);
+    await findSite();
+    expect(rowsOf('Páginas del sitio').map(titleOf)).toEqual(['Galería']);
   });
 
-  it('«Personalizar» creates the draft from the current design and opens the editor', async () => {
+  it('«Editar» on a page still on its design creates the draft from it and opens the editor', async () => {
     vi.mocked(contentApi.adminCreatePage).mockResolvedValue({ data: { id: 44 } } as never);
     renderList();
-    await screen.findByRole('list', { name: 'Páginas del sitio' }, { timeout: 8000 });
-    await userEvent.click(screen.getByRole('button', { name: 'Personalizar Galería' }));
+    await findSite();
+    await userEvent.click(screen.getByRole('button', { name: 'Editar Galería' }));
     await waitFor(() => expect(contentApi.adminCreatePage).toHaveBeenCalledWith(expect.objectContaining({ slug: 'galeria', draft_blocks: originalBlocks('galeria') })));
     expect(await screen.findByText('Editor abierto')).toBeInTheDocument();
   });
@@ -146,8 +152,8 @@ describe('AdminPages: one list of the site', () => {
       .mockResolvedValueOnce({ data: { action: 'publish', requested: 2, ok: 1, failed: [{ id: 21, error: 'Corrija antes de publicar: La página no tiene bloques.' }], skipped: [], dry_run: true } } as never)
       .mockResolvedValueOnce({ data: { action: 'publish', requested: 2, ok: 1, failed: [{ id: 21, error: 'Corrija antes de publicar: La página no tiene bloques.' }], skipped: [], dry_run: false } } as never);
     renderList();
-    await screen.findByRole('list', { name: 'Páginas propias' }, { timeout: 8000 });
-    await user.click(screen.getByRole('checkbox', { name: 'Seleccionar todas: Páginas propias' }));
+    await screen.findByRole('table', { name: 'Páginas propias' }, { timeout: 8000 });
+    await user.click(within(group('Páginas propias')).getByRole('checkbox', { name: 'Seleccionar todas las filas de esta página' }));
     await user.click(within(screen.getByRole('region', { name: 'Acciones en lote' })).getByRole('button', { name: 'Publicar' }));
     expect(await screen.findByText(/1 no se pueden procesar/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Publicar (1)' }));
@@ -158,11 +164,43 @@ describe('AdminPages: one list of the site', () => {
   it('staff can list and edit but get no selection, bulk bar or export', async () => {
     setRole('staff');
     renderList('/staff/contenido');
-    await screen.findByRole('list', { name: 'Páginas del sitio' }, { timeout: 8000 });
+    await findSite();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Exportar$/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Versiones de/ })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Editar Becas' })).toHaveAttribute('href', '/staff/contenido/21');
+  });
+
+  it('orders the site pages like the site menu, the rest by name (C20)', async () => {
+    renderList();
+    await findSite();
+    expect(rowsOf('Páginas del sitio').map(titleOf)).toEqual([
+      'Inicio',
+      'Nosotros', 'Modelo educativo', 'Galería',
+      'Preescolar', 'Primaria', 'Secundaria',
+      'Admisiones', 'Documentación', 'Costos', 'Agendar visita',
+      'Colegiaturas y cafetería', 'Facturación', 'Plataformas',
+      'Aviso de privacidad', 'Contacto', 'Documentos de inscripción', 'Ficha de inscripción',
+    ]);
+    // The menu group shows under the name.
+    expect(within(row('Galería')).getByText(/El Colegio/)).toBeInTheDocument();
+  });
+
+  it('follows the school\'s own saved menu when there is one', async () => {
+    vi.mocked(contentApi.getSettings).mockResolvedValue({ data: { menu: [
+      { label: 'Familias', items: [{ label: 'Pagos', to: '/pagos', icon: '' }] },
+      { label: 'Colegio', items: [{ label: 'Contacto', to: '/contacto', icon: '' }] },
+    ] } } as never);
+    renderList();
+    await findSite();
+    await waitFor(() => expect(rowsOf('Páginas del sitio').map(titleOf).slice(0, 3)).toEqual(['Inicio', 'Colegiaturas y cafetería', 'Contacto']));
+  });
+
+  it('an untouched page has no checkbox: only pages with a draft can be selected', async () => {
+    renderList();
+    await findSite();
+    expect(within(row('Galería')).queryByRole('checkbox')).toBeNull();
+    expect(within(row('Inicio')).getByRole('checkbox', { name: 'Seleccionar Inicio' })).toBeInTheDocument();
   });
 
   it('shows an error with «Reintentar» when the list fails', async () => {

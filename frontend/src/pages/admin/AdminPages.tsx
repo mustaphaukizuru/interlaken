@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { EyeOff, Plus, Send, Trash2 } from 'lucide-react';
+import { ExternalLink, EyeOff, FileText, History, Pencil, Plus, Send, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card } from '@/components/ui/Card';
@@ -28,7 +28,11 @@ import { allTemplates } from '@/cms/sections';
 import { loadAllGroups } from '@/cms/sections/loaders';
 import type { PageTemplate } from '@/cms/sections/types';
 import { cmsBase, originalBlocks, pageKindFor, slugify } from '@/cms/editor/helpers';
-import { PageListGroup } from '@/cms/editor/shell/PageListGroup';
+import { DataTable, type Column } from '@/components/ui/DataTable';
+import { CheckChips } from '@/cms/editor/review/CheckChips';
+import { ReviewChip, StatusChip } from '@/cms/editor/shell/StatusChip';
+import { timeAgo } from '@/cms/editor/shell/status';
+import { useSiteSettings } from '@/hooks/useSiteSettings';
 import { STATUS_FILTERS, buildRows, filterRows, type PageRow } from '@/cms/editor/shell/pageList';
 import { useAuthStore } from '@/store/authStore';
 
@@ -54,11 +58,20 @@ async function fetchAllPages(): Promise<CmsPageAdmin[]> {
   return out;
 }
 
+/** The one action of a row (C20): an outlined «Editar», never 21 filled buttons. */
+const EDIT_BTN =
+  'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-sm border-2 border-purple bg-white px-3 text-sm font-semibold text-purple transition-colors hover:bg-purple hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 disabled:opacity-50 md:min-h-[36px]';
+const SMALL_ACTION =
+  'inline-flex min-h-[44px] items-center gap-1.5 rounded-sm px-2 text-sm font-medium text-muted hover:bg-cream hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 md:min-h-[36px]';
+
 /**
- * /admin/contenido: one list of the site (docs/cms/editor-shell.md). Each
- * public page appears once, customised or not, with its state, who edited it
- * last and its actions; the pages the school created have their own group.
- * Dirección also selects pages for bulk publish/unpublish/delete and export.
+ * /admin/contenido: one list of the site (docs/cms/editor-shell.md), on the
+ * console's shared table (LIVE-CHECK 2026-12-02, C20). The public pages follow
+ * the site menu; the screens the site shows only at one moment (sign-in,
+ * e-mail confirmation, the 404 page) are listed apart; the pages the school
+ * created have their own group. Each row has one action, «Editar» (for a page
+ * still on its original design it first makes the draft). Dirección also
+ * selects pages for bulk publish/unpublish/delete and export.
  */
 export default function AdminPages() {
   const qc = useQueryClient();
@@ -69,6 +82,7 @@ export default function AdminPages() {
   const { get, set } = useUrlFilters();
   const q = get('q');
   const estado = get('estado');
+  const siteMenu = useSiteSettings().menu;
   const [templates, setTemplates] = useState<PageTemplate[] | null>(null);
   useEffect(() => { let alive = true; void loadAllGroups().then(() => { if (alive) setTemplates(allTemplates()); }); return () => { alive = false; }; }, []);
   // Under the pages entity key: bulk actions, imports and the editor refresh it.
@@ -84,8 +98,12 @@ export default function AdminPages() {
   const bulk = usePagesBulk();
   const [now] = useState(() => Date.now());
 
-  const rows = useMemo(() => (templates && pages ? buildRows(templates, pages, now) : null), [templates, pages, now]);
+  const rows = useMemo(
+    () => (templates && pages ? buildRows(templates, pages, now, siteMenu ?? undefined) : null),
+    [templates, pages, now, siteMenu],
+  );
   const site = rows ? filterRows(rows.site, q, estado) : [];
+  const system = rows ? filterRows(rows.system, q, estado) : [];
   const custom = rows ? filterRows(rows.custom, q, estado) : [];
   const filtering = !!(q || estado);
   const selection = useRowSelection(0, JSON.stringify({ q, estado }));
@@ -108,20 +126,120 @@ export default function AdminPages() {
 
   const fetchExport = (fmt: ExportFormat, { selectedOnly }: { selectedOnly: boolean }) =>
     exportPages.mutateAsync({ fmt, ids: selectedOnly ? idsParam(selection.ids) : undefined });
-  const toggle = (id: number) => selection.toggle(id);
-  const toggleAll = (ids: number[], on: boolean) => selection.setPage(ids, on);
-  const rowName = (id: string | number) => [...(rows?.site ?? []), ...(rows?.custom ?? [])].find((r) => r.page?.id === id)?.title;
+  const rowName = (id: string | number) => [...(rows?.site ?? []), ...(rows?.system ?? []), ...(rows?.custom ?? [])].find((r) => r.page?.id === id)?.title;
+  const clearFilters = () => set({ q: null, estado: null });
 
-  const newPageButton = <Button size="md" onClick={() => setCreating(true)}><Plus size={16} aria-hidden="true" /> Nueva página</Button>;
-  const clearFilters = <Button variant="ghost" size="md" onClick={() => set({ q: null, estado: null })}>Limpiar filtros</Button>;
+  // Less frequent, quieter and labelled (admins): the published versions, or
+  // deleting a draft nobody published.
+  const secondary = (r: PageRow) => {
+    const p = r.page;
+    if (!isAdmin || !p) return null;
+    if (p.published_version_number) {
+      return <Link to={`${base}/${p.id}?versiones=1`} className={SMALL_ACTION} aria-label={`Versiones de ${r.title}`}><History size={15} aria-hidden="true" /> Versiones</Link>;
+    }
+    if (p.status !== 'published') {
+      return <button type="button" className={`${SMALL_ACTION} hover:text-coral-700`} onClick={() => setToDelete(r)} aria-label={`Eliminar el borrador de ${r.title}`}><Trash2 size={15} aria-hidden="true" /> Eliminar borrador</button>;
+    }
+    return null;
+  };
+  const columns: Column<PageRow>[] = [
+    {
+      id: 'page', header: 'Página', hideable: false, minWidth: 220,
+      cell: (r) => {
+        const edit = r.page ? `${base}/${r.page.id}` : null;
+        return (
+          <div className="min-w-0">
+            {edit ? <Link to={edit} className="font-semibold text-ink hover:text-purple">{r.title}</Link> : <span className="font-semibold text-ink">{r.title}</span>}
+            <p className="mt-0.5 text-xs text-subtle [overflow-wrap:anywhere]">
+              {r.navGroup && <span className="text-muted">{r.navGroup} · </span>}
+              {r.live && r.path ? (
+                <a href={r.path} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline-offset-2 hover:text-ink hover:underline" aria-label={`Ver ${r.title} en el sitio (abre otra pestaña)`}>
+                  {r.path}<ExternalLink size={12} aria-hidden="true" />
+                </a>
+              ) : (r.path ?? 'Se muestra cuando una dirección no existe')}
+            </p>
+          </div>
+        );
+      },
+    },
+    {
+      id: 'state', header: 'Estado', minWidth: 180,
+      cell: (r) => (
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusChip state={r.state} />
+            {r.state.review && <ReviewChip />}
+            {r.page && <CheckChips summary={checks.get(r.page.id)} now={now} />}
+          </div>
+          {r.state.detail && <p className="mt-0.5 text-xs text-subtle">{r.state.detail}</p>}
+        </div>
+      ),
+    },
+    {
+      id: 'edited', header: 'Última edición', minWidth: 150, priority: 'low', className: 'text-xs text-muted',
+      cell: (r) => (r.editedAt
+        ? <span>{r.editedBy ? <><span className="font-semibold text-ink">{r.editedBy}</span> · </> : null}{timeAgo(r.editedAt, now)}</span>
+        : <span className="text-subtle">Sin cambios todavía</span>),
+    },
+    {
+      id: 'edit', header: 'Editar', label: 'Editar', hideable: false, minWidth: 130, align: 'right',
+      cell: (r) => (
+        <div className="flex flex-wrap items-center justify-end gap-1">
+          {r.page ? (
+            <Link to={`${base}/${r.page.id}`} className={EDIT_BTN} aria-label={`Editar ${r.title}`}>
+              <Pencil size={15} aria-hidden="true" /> Editar
+            </Link>
+          ) : r.template ? (
+            // Still the original design: «Editar» first saves a draft of it.
+            <button type="button" className={EDIT_BTN} onClick={() => customise.mutate(r.template!)} disabled={customise.isPending}
+              aria-label={`Editar ${r.title}`} title="Crea un borrador con el diseño actual y abre el editor; el sitio no cambia hasta publicar.">
+              <Pencil size={15} aria-hidden="true" /> {customise.isPending && customise.variables?.slug === r.slug ? 'Abriendo…' : 'Editar'}
+            </button>
+          ) : null}
+          {secondary(r)}
+        </div>
+      ),
+    },
+  ];
+
+  const table = (id: string, caption: string, list: PageRow[], empty: { title: string; description?: string; action?: ReactNode }) => (
+    <DataTable<PageRow>
+      tableId={`contenido-${id}`}
+      columns={columns}
+      rows={list}
+      rowKey={(r) => r.page?.id ?? r.key}
+      rowLabel={(r) => r.title}
+      caption={caption}
+      itemLabel="páginas"
+      selection={isAdmin ? selection : undefined}
+      isRowSelectable={(r) => !!r.page}
+      empty={{ icon: FileText, ...empty }}
+      noResults={filtering ? { onClear: clearFilters, title: 'Ninguna página coincide', description: 'Pruebe con otra búsqueda o quite el filtro de estado.' } : undefined}
+      wrapClassName="border-0"
+    />
+  );
+  const section = (id: string, title: string, list: PageRow[], total: number, description: string, body: ReactNode, action?: ReactNode) => (
+    <section aria-labelledby={`grupo-${id}`} className="card !p-0">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
+        <div className="min-w-0">
+          <h2 id={`grupo-${id}`} className="font-semibold text-ink">
+            {title} <span className="font-normal text-subtle">({list.length === total ? total : `${list.length} de ${total}`})</span>
+          </h2>
+          <p className="mt-0.5 text-sm text-muted">{description}</p>
+        </div>
+        {action}
+      </header>
+      <div className="px-2 pb-2 sm:px-3">{body}</div>
+    </section>
+  );
 
   return (
     <>
-      <PageHeader title="Páginas del sitio" subtitle="Cada página pública aparece una vez. «Personalizar» o «Editar» abre el editor; el sitio no cambia hasta que se publica."
+      <PageHeader title="Páginas del sitio" subtitle="Cada página pública aparece una vez, en el orden del menú del sitio. «Editar» abre el editor; el sitio no cambia hasta que se publica."
         actions={(
           <div className="flex flex-wrap gap-2">
             {isAdmin && <ExportMenu filenamePrefix="paginas" selectedCount={selection.count} fetch={fetchExport} />}
-            {newPageButton}
+            <Button size="md" onClick={() => setCreating(true)}><Plus size={16} aria-hidden="true" /> Nueva página</Button>
           </div>
         )} />
 
@@ -150,53 +268,26 @@ export default function AdminPages() {
         <Card><ListSkeleton rows={8} /></Card>
       ) : (
         <div className="space-y-6">
-          <PageListGroup
-            title="Páginas del sitio"
-            listLabel="Páginas del sitio"
-            rows={site}
-            total={rows.site.length}
-            base={base}
-            isAdmin={isAdmin}
-            selected={isAdmin ? selection.selected : undefined}
-            onToggle={toggle}
-            onToggleAll={toggleAll}
-            onCustomise={(r) => r.template && customise.mutate(r.template)}
-            customising={customise.isPending ? customise.variables?.slug ?? null : null}
-            onDelete={setToDelete}
-            now={now}
-            checks={checks}
-            empty={<div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted"><p>Ninguna página del sitio coincide con la búsqueda.</p>{clearFilters}</div>}
-          />
-          <PageListGroup
-            title="Páginas propias"
-            listLabel="Páginas propias"
-            rows={custom}
-            total={rows.custom.length}
-            base={base}
-            isAdmin={isAdmin}
-            selected={isAdmin ? selection.selected : undefined}
-            onToggle={toggle}
-            onToggleAll={toggleAll}
-            onDelete={setToDelete}
-            now={now}
-            checks={checks}
-            headerAction={rows.custom.length > 0 ? <Button variant="secondary" size="md" onClick={() => setCreating(true)}><Plus size={16} aria-hidden="true" /> Nueva página</Button> : undefined}
-            empty={filtering && rows.custom.length > 0
-              ? <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted"><p>Ninguna página propia coincide con la búsqueda.</p>{clearFilters}</div>
-              : (
-                <div className="flex flex-col items-start gap-3 text-sm text-muted sm:flex-row sm:items-center sm:justify-between">
-                  <p>Páginas que el colegio crea aparte (una campaña, un evento). Hasta publicarlas, solo el personal las ve.</p>
-                  {newPageButton}
-                </div>
-              )}
-          />
+          {section('sitio', 'Páginas del sitio', site, rows.site.length,
+            'En el orden del menú del sitio; al final, las que no están en el menú.',
+            table('sitio', 'Páginas del sitio', site, { title: 'Sin páginas del sitio' }))}
+          {section('propias', 'Páginas propias', custom, rows.custom.length,
+            'Páginas que el colegio crea aparte (una campaña, un evento). Hasta publicarlas, solo el personal las ve.',
+            table('propias', 'Páginas propias', custom, {
+              title: 'Todavía no hay páginas propias',
+              description: 'Cree una para una campaña o un evento.',
+              action: <Button variant="secondary" size="md" onClick={() => setCreating(true)}><Plus size={16} aria-hidden="true" /> Nueva página</Button>,
+            }))}
+          {section('sistema', 'Páginas del sistema', system, rows.system.length,
+            'Pantallas que el sitio muestra solo en un momento: al iniciar sesión, al confirmar un correo o cuando una dirección no existe.',
+            table('sistema', 'Páginas del sistema', system, { title: 'Sin páginas del sistema' }))}
         </div>
       )}
 
       <CreatePageModal open={creating} onClose={() => setCreating(false)} onCreated={(p) => navigate(`${base}/${p.id}`)} />
       <ConfirmDialog open={!!toDelete} title="¿Eliminar el borrador?"
         message={toDelete?.kind === 'site'
-          ? `Se elimina el borrador de «${toDelete?.title}». La página del sitio no cambia: sigue con su diseño original y podrá personalizarla otra vez.`
+          ? `Se elimina el borrador de «${toDelete?.title}». La página del sitio no cambia: sigue con su diseño original y podrá editarla otra vez.`
           : `«${toDelete?.title}» dejará de existir. Esta acción no se puede deshacer.`}
         confirmLabel="Eliminar borrador" loading={remove.isPending} onConfirm={() => toDelete?.page && remove.mutate(toDelete.page.id)} onClose={() => setToDelete(null)} />
       <BulkConfirmDialog

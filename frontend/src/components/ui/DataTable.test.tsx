@@ -444,4 +444,25 @@ describe('DataTable · back to the same row', () => {
     expect(second).toBeTruthy();
     expect(second).not.toBe(first);
   });
+
+  it('isRowSelectable: a row that cannot be picked has no checkbox and «select page» skips it', async () => {
+    const onChange = vi.fn();
+    const selection: DataTableSelection = { selected: new Set(), onChange };
+    render(
+      <DataTable<Row> columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} rowLabel={(r) => r.name}
+        selection={selection} isRowSelectable={(r) => r.id !== 2} />,
+    );
+    expect(screen.getByRole('checkbox', { name: 'Seleccionar Ana' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Seleccionar Beto' })).toBeNull();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Seleccionar todas las filas de esta página' }));
+    expect(onChange).toHaveBeenLastCalledWith(new Set([1]));
+  });
+
+  it('isRowSelectable: no select-all box when no row can be picked', () => {
+    render(
+      <DataTable<Row> columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id}
+        selection={{ selected: new Set(), onChange: vi.fn() }} isRowSelectable={() => false} />,
+    );
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
 });
