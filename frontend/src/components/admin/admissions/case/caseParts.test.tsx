@@ -6,7 +6,7 @@ import { StageCard } from './StageCard';
 import { SentRow, notOpenReason } from './caseBits';
 import { describeChanges } from './CaseHistory';
 import { StageChip } from '../StageChip';
-import { fromLocalInput, money, phoneDigits, toLocalInput, waitingText } from '@/lib/caseStages';
+import { STAGE_META, fromLocalInput, money, phoneDigits, toLocalInput, waitingText } from '@/lib/caseStages';
 
 describe('stepStates', () => {
   it('marks the steps before the stage done and the stage current', () => {
@@ -83,6 +83,28 @@ describe('StageChip', () => {
     const { container } = render(<StageChip stage="cerrado" outcome="No asistió" />);
     expect(container).toHaveTextContent('Cerrado · No asistió');
     expect(container.querySelector('svg')).not.toBeNull();
+  });
+});
+
+describe('stage colours (C15)', () => {
+  it('«Inscripción» and «Inscrito» differ clearly; «Examen» is not the red of «Cerrado»', () => {
+    expect(STAGE_META.inscripcion.dot).not.toBe(STAGE_META.inscrito.dot);
+    expect(STAGE_META.inscrito.chip).toContain('text-white'); // done: solid
+    expect(STAGE_META.inscripcion.chip).toContain('bg-green-50'); // in progress: tinted
+    expect(STAGE_META.examen.dot).not.toBe(STAGE_META.cerrado.dot);
+    expect(STAGE_META.examen.dot).toBe('bg-pink-hot');
+    expect(STAGE_META.cerrado.dot).toMatch(/coral/);
+    // Every stage keeps a colour of its own on the board.
+    const dots = Object.values(STAGE_META).map((m) => m.dot);
+    expect(new Set(dots).size).toBe(dots.length);
+  });
+});
+
+describe('StageBar labels on a phone (C16)', () => {
+  it('are never cut with an ellipsis', () => {
+    const { container } = render(<StageBar stage="informes" onJump={vi.fn()} />);
+    expect(container.querySelector('.truncate')).toBeNull();
+    expect(screen.getAllByText('Informes')[0].closest('.whitespace-nowrap')).not.toBeNull();
   });
 });
 

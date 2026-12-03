@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { FileText } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -9,6 +10,7 @@ import { casesApi, useCaseWrite, type CaseAction, type CaseDetail } from '@/hook
 import { ChoiceGroup, ErrorSummary, SaveStatus, SelectField, TextareaField, errorsFrom, useDraft } from './formKit';
 import { ReadOnlyNote, gradeOptionsWith, notOpenReason, relationshipOptionsWith, SentRow, cycleOptionsWith } from './caseBits';
 import { StageCard } from './StageCard';
+import { useCuotasPreview } from './cuotasPreview';
 import type { StepState } from './StageBar';
 
 const LABELS: Record<string, string> = {
@@ -83,6 +85,8 @@ export function InformesCard({ detail, state, open, onToggle, onSend }: {
   const [reason, setReason] = useState('');
   const [outcomeErrors, setOutcomeErrors] = useState<FieldErrorMap>({});
   const [changing, setChanging] = useState(false);
+  const offReasonId = useId();
+  const cuotas = useCuotasPreview(detail);
 
   const patch = useCaseWrite(detail.id, (body: Record<string, unknown>) => casesApi.patchStage(detail.id, 'informes', body));
   const patchOutcome = useCaseWrite(detail.id, (body: Record<string, unknown>) => casesApi.patchStage(detail.id, 'informes', body));
@@ -122,12 +126,24 @@ export function InformesCard({ detail, state, open, onToggle, onSend }: {
   return (
     <>
     <StageCard stage="informes" state={state} open={open} onToggle={onToggle} summary={informesSummary(detail)}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {/* A13: a closed or enrolled case sends neither (the server refuses both too). */}
-        <SentRow label="Cuotas del nivel (PDF)" sentAt={detail.informes.costs_sent_at} buttonLabel="Enviar cuotas"
-          onSend={() => onSend('send-costs')} disabled={!openCase} disabledReason={notOpenReason(detail.stage)} />
-        <SentRow label="Liga para agendar la visita" sentAt={detail.informes.visit_link_sent_at} buttonLabel="Enviar liga de visita"
-          onSend={() => onSend('send-visit-link')} disabled={!openCase} disabledReason={notOpenReason(detail.stage)} />
+      <div className="space-y-2">
+        {/* A13: a closed or enrolled case sends neither (the server refuses both too).
+            C16: why, said once for both buttons and read with each of them. */}
+        {!openCase && <p id={offReasonId} className="text-xs font-medium text-ink">{notOpenReason(detail.stage)}</p>}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SentRow label="Cuotas del nivel (PDF)" sentAt={detail.informes.costs_sent_at} buttonLabel="Enviar cuotas"
+            onSend={() => onSend('send-costs')} disabled={!openCase} describedBy={offReasonId}
+            // C16: the PDF the family receives, as a quiet preview inside the costs action.
+            extra={(
+              <button type="button" onClick={() => void cuotas.open()} disabled={cuotas.busy}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-sm px-2 text-sm font-semibold text-purple hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 disabled:opacity-50"
+                aria-label="Ver el PDF de cuotas del nivel">
+                <FileText size={15} aria-hidden="true" /> {cuotas.busy ? 'Generando…' : 'Ver PDF'}
+              </button>
+            )} />
+          <SentRow label="Liga para agendar la visita" sentAt={detail.informes.visit_link_sent_at} buttonLabel="Enviar liga de visita"
+            onSend={() => onSend('send-visit-link')} disabled={!openCase} describedBy={offReasonId} />
+        </div>
       </div>
 
       <form noValidate onSubmit={(e) => { e.preventDefault(); save(); }} className="space-y-4" aria-label="Datos de informes">

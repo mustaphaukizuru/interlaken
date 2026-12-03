@@ -34,6 +34,7 @@ import { CardRefundConfirm } from '@/components/admin/CardRefundConfirm';
 import { MulticobrosUploadButton } from '@/components/admin/MulticobrosUploadButton';
 import { AppliedTodayList, ApplyPaidDialog, PaidTopUpQueue } from '@/components/admin/PaidTopUpQueue';
 import { PersonalTag } from '@/components/admin/PersonalTag';
+import { QuietQueue } from '@/components/admin/QuietQueue';
 import { AllergyTag } from '@/components/admin/CafeteriaAllergy';
 import { RowActionsMenu, type RowMenuItem } from '@/components/admin/RowActionsMenu';
 import { ARCHIVE_ACTION, DELETE_ACTION, RESTORE_ACTION, removalPlanNote } from '@/components/admin/studentActions';
@@ -267,7 +268,8 @@ function balanceColumns(name: string): Column<CafeteriaBalance>[] {
       id: 'state', header: 'Estado', minWidth: 110,
       cell: (b) => {
         const isLow = parseFloat(b.balance) <= parseFloat(b.low_balance_threshold ?? '20');
-        return <Badge variant={isLow ? 'warning' : 'success'}>{isLow ? 'Saldo bajo' : 'Normal'}</Badge>;
+        // C1: one line in every row (it wrapped to two on a laptop with room to spare).
+        return <Badge variant={isLow ? 'warning' : 'success'} className="whitespace-nowrap">{isLow ? 'Saldo bajo' : 'Normal'}</Badge>;
       },
     },
     { id: 'balance', header: name, sortKey: 'balance', align: 'right', hideable: false, minWidth: 100, className: 'font-semibold text-ink', cell: (b) => mxn(b.balance) },
@@ -394,13 +396,18 @@ function RosterTab() {
 
   return (
     <Card>
-      <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
-        <LiveBadge updatedAt={dataUpdatedAt} isFetching={isFetching} onRefresh={() => refetch()} className="min-h-[44px]" />
-        <Button variant="secondary" size="sm" loading={syncAll.isPending} onClick={() => syncAll.mutate()}>
-          <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Sincronizar todos
-        </Button>
-      </div>
-      <SyncHealthPanel />
+      {/* C1: the balances first. The sync checks fold into one line that opens
+          them, beside the tab's own refresh buttons. */}
+      <SyncHealthPanel
+        actions={(
+          <>
+            <LiveBadge updatedAt={dataUpdatedAt} isFetching={isFetching} onRefresh={() => refetch()} className="min-h-[44px]" />
+            <Button variant="secondary" size="sm" loading={syncAll.isPending} onClick={() => syncAll.mutate()}>
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Sincronizar todos
+            </Button>
+          </>
+        )}
+      />
       {lastSync && (
         <div className="-mt-1 mb-3 text-xs text-subtle">
           <p>
@@ -905,14 +912,14 @@ function DepositsTab() {
 // ── POS Loyverse: load + unload queues ───────────────────────────────────────
 function PosLoadTab() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PaidTopUpQueue />
       <AutoLoadedToVerify />
       <AppliedTodayList />
       <PosQueue
         kind="load"
         title="Cargar en POS"
-        intro="Recargas con tarjeta (cargo real) que ya están en el saldo local pero aún no en Loyverse: las acreditadas al confirmarse el pago (modo anterior) y las aplicadas sin la confirmación de Loyverse. Verifíquelas en MultiCobros, cargue el monto en el POS de Loyverse y márquelo aquí para que el alumno pueda gastar. Las operaciones de simulación de Banorte no aparecen aquí: no se cargan."
+        intro="Recargas con tarjeta ya cobradas que están en el saldo de la app pero todavía no en Loyverse. Verifíquelas en MultiCobros, cargue el monto en el POS de Loyverse y márquelas aquí para que el alumno pueda gastar. Los pagos de prueba no aparecen aquí: no se cargan."
         emptyTitle="Sin pendientes de carga en POS"
         emptyText="Todas las recargas en línea ya fueron marcadas como cargadas."
       />
@@ -1004,6 +1011,9 @@ function PosQueue({ kind, title, intro, emptyTitle, emptyText }: { kind: 'load' 
   // A Banorte approval reaches us through the parent's browser: staff match it
   // in MultiCobros before real money goes into the POS.
   const [verifying, setVerifying] = useState<TopUpLogEntry | null>(null);
+
+  // C33: an empty queue is one short line (it was a 450 px empty section).
+  if (!isLoading && !isError && count === 0) return <QuietQueue title={title} message={emptyTitle} />;
 
   const columns: Column<TopUpLogEntry>[] = [
     {

@@ -49,6 +49,13 @@ beforeEach(() => {
 });
 
 describe('AdminCaja', () => {
+  it('C12: «Buscar» is the primary button of the form and «Registrar recarga» shows once', async () => {
+    renderWithProviders(<AdminCaja />, { route: '/admin/caja' });
+    expect(screen.getByRole('button', { name: /Buscar/ })).toHaveClass('bg-purple', 'text-white');
+    expect(screen.getAllByText('Registrar recarga')).toHaveLength(1); // the tab, no card title
+    expect(await screen.findByLabelText('Totales de hoy')).toHaveTextContent('Total de hoy$0.000 recargas');
+  });
+
   it('scans, confirms the child and records cash: Loyverse first, then the outcome', async () => {
     api.create.mockResolvedValue({ data: { topup: topup(), outcome: { state: 'pushed', reason: '', balance: '300.00' }, created: true } } as never);
     const user = await scanAna();
@@ -107,7 +114,11 @@ describe('AdminCaja', () => {
     renderWithProviders(<AdminCaja />, { route: '/admin/caja' });
     const list = await screen.findByRole('list', { name: 'Recargas de hoy' });
     expect(within(list).getByRole('button', { name: 'Verificar en MultiCobros la recarga R-000012' })).toBeInTheDocument();
-    expect(screen.getByText(/Efectivo \$200.00 · Tarjeta \$0.00 · Liga de pago \$200.00/)).toBeInTheDocument();
+    // C12: a small summary with the total first, then each method.
+    const sums = screen.getByLabelText('Totales de hoy');
+    expect(within(sums).getAllByRole('term').map((t) => t.textContent)).toEqual(['Total de hoy', 'Efectivo', 'Tarjeta', 'Liga de pago', 'Transferencia']);
+    expect(sums).toHaveTextContent('Total de hoy$400.002 recargas');
+    expect(sums).toHaveTextContent('Efectivo$200.00Tarjeta$0.00Liga de pago$200.00');
     await user.click(within(list).getByRole('button', { name: 'Anular la recarga R-000011' }));
     const dialog = await screen.findByRole('dialog', { name: 'Anular recarga' });
     const confirm = within(dialog).getByRole('button', { name: 'Anular recarga' });
@@ -200,7 +211,9 @@ describe('AdminCaja: reporte de ingresos (owner 2026-12-01, D2/Q13)', () => {
     expect(screen.queryByRole('link', { name: /Reporte de ingresos/ })).toBeNull();
     await user.click(screen.getByRole('tab', { name: 'Reporte de ingresos' }));
     const table = await screen.findByRole('table', { name: 'Ingresos en recepción por día' });
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toContain('Recepción · transferencia');
+    expect(within(table).getByRole('columnheader', { name: 'Recepción · transferencia' })).toHaveTextContent('Transferencia');
+    // All desk: no «Recepción» group heading over them.
+    expect(within(table).queryByRole('columnheader', { name: 'Recepción' })).toBeNull();
     expect(screen.queryByText('Portal (tarjeta en línea)')).toBeNull();
     const call = vi.mocked(ingresosApi.deskReport).mock.calls[0][0];
     expect(call.from).toBe(call.to); // «Hoy» first: the day's money

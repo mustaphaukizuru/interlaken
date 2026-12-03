@@ -157,6 +157,46 @@ describe('AdminCase (Expediente)', () => {
     expect(toast.success).toHaveBeenCalledWith('Expediente reabierto en «Visita guiada».');
   });
 
+  it('C16: a closed case says so once; both sends say why they are off, once', async () => {
+    const user = userEvent.setup();
+    serve(makeCase('cerrado'));
+    renderCase();
+    expect(await screen.findByText('Expediente cerrado: No le interesa')).toBeInTheDocument();
+    // The stage chip stays for screen readers only: the banner is the one visible statement.
+    expect(screen.getByTestId('case-stage')).toHaveClass('sr-only');
+    expect(screen.getAllByText(/Expediente cerrado/)).toHaveLength(1);
+    await user.click(document.getElementById('etapa-informes-toggle')!);
+    const informes = within(document.getElementById('etapa-informes')!);
+    const why = 'No se envía: el expediente está cerrado. Reábralo para enviar.';
+    expect(informes.getAllByText(why)).toHaveLength(1);
+    for (const name of [/Enviar cuotas/, /Enviar liga de visita/]) {
+      const btn = informes.getByRole('button', { name });
+      expect(btn).toBeDisabled();
+      expect(btn).toHaveAccessibleDescription(why);
+    }
+    expect(informes.getByText('Solo lectura. Para cambiarla, use «Reabrir» arriba.')).toBeInTheDocument();
+  });
+
+  it('C16: the «Cuotas» PDF is a preview beside «Enviar cuotas», not a second header button', async () => {
+    const user = userEvent.setup();
+    serve(makeCase('informes'));
+    const served = get.getMockImplementation()!;
+    get.mockImplementation(async (url: string, cfg?: unknown) => (url.includes('/cuotas/')
+      ? { data: new Blob(['%PDF']) } as never : served(url, cfg as never)));
+    const tab = { closed: false, location: { href: '' }, close: vi.fn() };
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab as never);
+    const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:cuotas');
+    renderCase();
+    await screen.findByRole('heading', { level: 1, name: 'Lucía Prueba Ejemplo' });
+    expect(screen.queryByRole('button', { name: /Cuotas \(PDF\)/ })).toBeNull();
+    const informes = within(document.getElementById('etapa-informes')!);
+    await user.click(informes.getByRole('button', { name: 'Ver el PDF de cuotas del nivel' }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/admissions/admin/cuotas/primaria.pdf', { responseType: 'blob' }));
+    await waitFor(() => expect(tab.location.href).toBe('blob:cuotas'));
+    open.mockRestore();
+    createUrl.mockRestore();
+  });
+
   it('closes a case from «Más acciones» with outcome and reason; server errors land on the field', async () => {
     const user = userEvent.setup();
     serve(makeCase('visita'));

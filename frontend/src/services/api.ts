@@ -674,6 +674,8 @@ export interface SyncHealth {
   stale_links: number;
   /** Wallet receipts parked because their customer is linked to no student. */
   unmatched_receipts: number;
+  /** The caller is a superuser: «Detalles técnicos» (server paths, settings, raw errors) may show. */
+  show_technical?: boolean;
 }
 
 export type LoyverseCustomerKind = 'student' | 'staff' | 'test' | 'other';

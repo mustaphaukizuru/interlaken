@@ -75,6 +75,15 @@ beforeEach(() => {
 });
 
 describe('AdminBookings: reservas', () => {
+  it('C13: no address in the subtitle and the visit type on one line', async () => {
+    api.getAdminBookings.mockResolvedValue(page([booking(1, 'Ana', 'confirmed', { visit_type: 'open_class' })]) as never);
+    renderWithProviders(<AdminBookings />, { route: '/admin/visitas' });
+    await screen.findByText('Ana');
+    expect(screen.queryByText(/\/agendar-visita/)).toBeNull();
+    expect(screen.getByText(/Reservas de visitas individuales hechas en el sitio/)).toBeInTheDocument();
+    expect(screen.getAllByText('Puertas Abiertas').some((el) => el.closest('span')?.className.includes('whitespace-nowrap'))).toBe(true);
+  });
+
   it('maps every URL filter, the sort and the page onto the list request', async () => {
     renderWithProviders(<AdminBookings />, {
       route: '/admin/visitas?q=ana&estado=pending&tipo=open_class&origen=whatsapp&desde=2026-10-01&hasta=2026-10-31&orden=-attendees&page=2',
@@ -153,10 +162,14 @@ describe('AdminBookings: reservas', () => {
     expect(within(screen.getByRole('menu', { name: 'Más acciones para la reserva de Eva' })).getAllByRole('menuitem')
       .map((m) => m.getAttribute('aria-label'))).toEqual(['Cancelar la reserva de Eva', 'Pasar a Admisiones la visita de Eva']);
     await userEvent.keyboard('{Escape}');
-    // Confirmed and not started: cancelling is the only move.
+    // Confirmed and not started: cancelling is the first move, but never a bare
+    // «×» (C13): it waits in «⋯» with its words.
     expect(screen.queryByRole('button', { name: 'Marcar que Fer asistió' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Marcar que Fer no asistió' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Cancelar la reserva de Fer' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancelar la reserva de Fer' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Más acciones para la reserva de Fer' }));
+    const ferMenu = screen.getByRole('menu', { name: 'Más acciones para la reserva de Fer' });
+    expect(within(ferMenu).getByRole('menuitem', { name: 'Cancelar la reserva de Fer' })).toHaveTextContent('Cancelar');
   });
 
   it('the cancel dialog reads «Volver» / «Cancelar la visita» and says the family gets an email (QA 2026-11-24)', async () => {
@@ -254,7 +267,8 @@ describe('AdminBookings: reservas', () => {
     api.getAdminBookings.mockResolvedValue(page([booking(1, 'Ana', 'confirmed', { slot_date: '2099-06-15' })]) as never);
     renderWithProviders(<AdminBookings />, { route: '/admin/visitas' });
     await screen.findByText('Ana');
-    await userEvent.click(screen.getByRole('button', { name: 'Cancelar la reserva de Ana' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Más acciones para la reserva de Ana' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Cancelar la reserva de Ana' }));
     const dialog = await screen.findByRole('dialog', { name: 'Cancelar la visita' });
     const box = within(dialog).getByRole('checkbox', { name: /Enviar a la familia el correo de cancelación/ });
     expect(box).toBeChecked();

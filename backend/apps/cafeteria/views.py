@@ -1389,7 +1389,10 @@ class AdminSyncHealthView(APIView):
                                         if h['last_roster_sync_at'] else None),
             }
             cache.set(self.CACHE_KEY, data, self.CACHE_TTL)
-        return Response(data)
+        # Per caller, never cached: the office reads plain Spanish; a superuser
+        # may also open «Detalles técnicos» (job names, server paths, raw
+        # errors) under the same lights (live check 2026-12-02, C1).
+        return Response({**data, 'show_technical': bool(request.user.is_superuser)})
 
 
 class AdminSyncRosterView(APIView):
