@@ -75,8 +75,8 @@ describe('AdminPipeline (stages board)', () => {
     expect(board.className).toContain('md:[grid-template-columns:var(--board-cols)]');
     const cols = board.style.getPropertyValue('--board-cols').split(/\s(?=minmax)/);
     expect(cols).toHaveLength(8);
-    expect(cols[0]).toBe('minmax(200px, 1fr)'); // Informes: 2
-    expect(cols[4]).toBe('minmax(116px, 0.5fr)'); // Examen: 0, narrow
+    expect(cols[0]).toBe('minmax(184px, 1fr)'); // Informes: 2
+    expect(cols[4]).toBe('minmax(136px, 0.6fr)'); // Examen: 0, narrow
     // The row is a named, keyboard-reachable scroll area when it needs more room.
     expect(screen.getByRole('region', { name: /Etapas: desplácese/ })).toHaveAttribute('tabindex', '0');
   });

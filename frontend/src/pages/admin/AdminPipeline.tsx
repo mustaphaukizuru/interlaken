@@ -65,7 +65,7 @@ export default function AdminPipeline() {
         <div
           ref={boardRef}
           className="grid grid-cols-1 gap-3 md:[grid-template-columns:var(--board-cols)]"
-          style={{ '--board-cols': ALL_STAGES.map((stage, i) => ((counts[stage] ?? (data[i]?.results ?? []).length) > 0 ? 'minmax(200px, 1fr)' : 'minmax(116px, 0.5fr)')).join(' ') } as CSSProperties}
+          style={{ '--board-cols': ALL_STAGES.map((stage, i) => ((counts[stage] ?? (data[i]?.results ?? []).length) > 0 ? 'minmax(184px, 1fr)' : 'minmax(136px, 0.6fr)')).join(' ') } as CSSProperties}
           role="list"
           aria-label="Etapas del proceso"
         >
@@ -86,7 +86,7 @@ export default function AdminPipeline() {
                 </div>
                 <h2 id={`col-${stage}`} title={stage === 'cerrado' ? 'Cerrados' : meta.label} className="mb-2 flex items-start gap-1.5 px-1 text-sm font-bold leading-snug text-ink">
                   <Icon size={15} className={clsx('mt-0.5 flex-none', meta.text)} aria-hidden="true" />
-                  <span className="min-w-0 break-words">
+                  <span className="min-w-0 hyphens-auto">
                     {stage === 'cerrado' ? 'Cerrados' : meta.short}
                     <span className="sr-only">, {total} {total === 1 ? 'expediente' : 'expedientes'}</span>
                   </span>
