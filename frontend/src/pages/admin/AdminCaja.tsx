@@ -401,21 +401,23 @@ const TOTAL_METHODS: [DeskMethod, string][] = [['cash', 'Efectivo'], ['card', 'T
 /** C12: today's money as a small summary, the total first (it was a run-on sentence with no total). */
 function TodayTotals({ totals }: { totals: Record<DeskMethod | 'total' | 'count', number> }) {
   return (
-    <dl className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Totales de hoy" aria-live="polite">
-      <div className="col-span-2 flex flex-wrap items-baseline justify-between gap-x-3 rounded-md bg-purple-light px-3 py-2 sm:col-span-4">
-        <dt className="text-sm font-semibold text-purple">Total de hoy</dt>
-        <dd className="flex items-baseline gap-2">
-          <span className="font-head text-xl font-bold tabular-nums text-ink">{formatMXN(totals.total / 100)}</span>
-          <span className="text-xs text-muted">{plural(totals.count, 'recarga', 'recargas')}</span>
-        </dd>
-      </div>
-      {TOTAL_METHODS.map(([key, label]) => (
-        <div key={key} className="rounded-md bg-cream-2 px-3 py-2">
-          <dt className="text-xs text-muted">{label}</dt>
-          <dd className={`text-sm font-semibold tabular-nums ${totals[key] ? 'text-ink' : 'text-muted'}`}>{formatMXN(totals[key] / 100)}</dd>
+    <div role="group" aria-label="Totales de hoy" aria-live="polite" className="mb-4">
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="col-span-2 flex flex-wrap items-baseline justify-between gap-x-3 rounded-md bg-purple-light px-3 py-2 sm:col-span-4">
+          <dt className="text-sm font-semibold text-purple">Total de hoy</dt>
+          <dd className="flex items-baseline gap-2">
+            <span className="font-head text-xl font-bold tabular-nums text-ink">{formatMXN(totals.total / 100)}</span>
+            <span className="text-xs text-muted">{plural(totals.count, 'recarga', 'recargas')}</span>
+          </dd>
         </div>
-      ))}
-    </dl>
+        {TOTAL_METHODS.map(([key, label]) => (
+          <div key={key} className="rounded-md bg-cream-2 px-3 py-2">
+            <dt className="text-xs text-muted">{label}</dt>
+            <dd className={`text-sm font-semibold tabular-nums ${totals[key] ? 'text-ink' : 'text-muted'}`}>{formatMXN(totals[key] / 100)}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
 
