@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
@@ -138,16 +138,18 @@ describe('CafeteriaPage states', () => {
     expect(screen.getByText('Ya incluida en el saldo')).toBeInTheDocument();
   });
 
-  it('hides Recargar when the student is not linked to Loyverse', async () => {
+  it('hides Recargar when the student is not linked to the cafetería register, and says why (A12)', async () => {
     mockedBalance.mockResolvedValue({ data: [unlinkedAccount] } as never);
     mockedTx.mockResolvedValue({ data: { results: [], count: 0 } } as never);
 
     renderWithProviders(<CafeteriaPage />, { route: '/portal/cafeteria' });
 
     expect(
-      await screen.findByText(/aún no está vinculado a cafetería\/Loyverse/i),
+      await screen.findByText(/Recarga en línea no disponible: la caja de cafetería aún no tiene dado de alta a/),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Recargar/i })).not.toBeInTheDocument();
+    // D5: no vendor names on the family page.
+    expect(screen.queryByText(/Loyverse/)).toBeNull();
   });
 
   it('prefills and opens the top-up modal from a ?recarga deep link', async () => {
@@ -181,7 +183,7 @@ describe('CafeteriaPage states', () => {
     // Two Recargar affordances for a linked account: the top-up CTA and the
     // empty-movements action that scrolls to it.
     expect((await screen.findAllByRole('button', { name: /Recargar/i })).length).toBeGreaterThanOrEqual(1);
-    expect(screen.queryByText(/aún no está vinculado a cafetería\/Loyverse/i)).toBeNull();
+    expect(screen.queryByText(/la caja de cafetería aún no tiene dado de alta a/i)).toBeNull();
   });
 });
 
@@ -230,6 +232,9 @@ describe('CafeteriaPage history: URL filters, sort and export (Data Ops Phase 9)
     renderWithProviders(<><CafeteriaPage /><LocationProbe /></>, { route: '/portal/cafeteria?page=3' });
     await screen.findByText('1 movimiento');
 
+    // D4: the order and the dates wait behind «Más filtros».
+    expect(screen.queryByRole('button', { name: 'Ordenar por Saldo' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /Más filtros/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Ordenar por Saldo' }));
     await waitFor(() => expect(urlParams().get('orden')).toBe('-balance'));
     expect(urlParams().get('page')).toBeNull();
@@ -252,6 +257,7 @@ describe('CafeteriaPage history: URL filters, sort and export (Data Ops Phase 9)
 
     await userEvent.selectOptions(screen.getByLabelText('Filtrar por tipo'), 'refund');
     await waitFor(() => expect(urlParams().get('tipo')).toBe('refund'));
+    await userEvent.click(screen.getByRole('button', { name: /Más filtros/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Este mes' }));
     await waitFor(() => expect(urlParams().get('desde')).toMatch(/^\d{4}-\d{2}-01$/));
     expect(urlParams().get('hasta')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -267,35 +273,40 @@ describe('CafeteriaPage history: URL filters, sort and export (Data Ops Phase 9)
     await waitFor(() => expect(mockedTx).toHaveBeenLastCalledWith(expect.objectContaining({ student: 12 })));
     expect(useSelectedChildStore.getState().childId).toBe(12);
 
-    // Siblings are never listed together: the select only offers each child.
+    // Siblings are never listed together, and the page has no child select of
+    // its own (D2): the header switcher writes the shared pick.
     expect(screen.queryByRole('option', { name: 'Todos los alumnos' })).toBeNull();
-    await userEvent.selectOptions(screen.getByLabelText('Filtrar por alumno'), '10');
+    expect(screen.queryByLabelText('Filtrar por alumno')).toBeNull();
+    act(() => useSelectedChildStore.getState().setChildId(10));
     await waitFor(() => expect(urlParams().get('alumno')).toBe('10'));
     await waitFor(() => expect(mockedTx).toHaveBeenLastCalledWith(expect.objectContaining({ student: 10 })));
   });
 
-  it('with two children it shows ONE at a time, the first by default, never both mixed', async () => {
+  it('with two children: both wallets alike, the history ONE child at a time (the header pick), never mixed', async () => {
     mockedBalance.mockResolvedValue({ data: [account, sibling] } as never);
     mockedTx.mockResolvedValue(oneRow as never);
 
     renderWithProviders(<><CafeteriaPage /><LocationProbe /></>, { route: '/portal/cafeteria' });
 
-    // Emma (first): her card only, her movements only, no «Todos» anywhere.
-    const cardNames = () => screen.queryAllByText(/Quintana$/).filter((el) => el.tagName === 'P').map((el) => el.textContent);
-    await waitFor(() => expect(cardNames()).toEqual(['Emma Quintana']));
+    // Both wallets, alike (D2: the second child is never buried); Emma's
+    // movements only, no «Todos» anywhere.
+    const cardNames = () => screen.queryAllByRole('heading', { level: 2, name: /Quintana$/ }).map((el) => el.textContent);
+    await waitFor(() => expect(cardNames()).toEqual(['Emma Quintana', 'Leo Quintana']));
     await waitFor(() => expect(mockedTx).toHaveBeenLastCalledWith(expect.objectContaining({ student: 10 })));
     expect(mockedTx).not.toHaveBeenCalledWith(expect.objectContaining({ student: undefined }));
-    const switcher = screen.getByRole('group', { name: 'Seleccionar alumno' });
-    expect(within(switcher).queryByRole('button', { name: 'Todos' })).toBeNull();
+    // One child selector for the whole portal (D2): the header's, not a second
+    // switcher in the page; the history says whose it is (D8).
+    expect(screen.queryByRole('group', { name: 'Seleccionar alumno' })).toBeNull();
     expect(screen.queryByRole('option', { name: 'Todos los alumnos' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Movimientos de Emma' })).toBeInTheDocument();
     await waitFor(() => expect(useSelectedChildStore.getState().childId).toBe(10));
 
-    // Leo: the page moves to him alone.
-    await userEvent.click(within(switcher).getByRole('button', { name: /Leo Quintana/ }));
+    // Leo, picked in the header: the page moves to him alone.
+    act(() => useSelectedChildStore.getState().setChildId(12));
     await waitFor(() => expect(mockedTx).toHaveBeenLastCalledWith(expect.objectContaining({ student: 12 })));
     await waitFor(() => expect(urlParams().get('alumno')).toBe('12'));
-    expect(within(switcher).getByRole('button', { name: /Leo Quintana/ })).toHaveAttribute('aria-pressed', 'true');
-    expect(cardNames()).toEqual(['Leo Quintana']);
+    expect(cardNames()).toEqual(['Emma Quintana', 'Leo Quintana']);
+    expect(screen.getByRole('heading', { name: 'Movimientos de Leo' })).toBeInTheDocument();
   });
 
   it('exports exactly the filtered, sorted view in the chosen format', async () => {
@@ -307,6 +318,11 @@ describe('CafeteriaPage history: URL filters, sort and export (Data Ops Phase 9)
     renderWithProviders(<CafeteriaPage />, { route: '/portal/cafeteria?tipo=purchase&orden=amount&page=2' });
     await screen.findByText(/1 movimiento/);
 
+    // D4: the files live behind one small «Descargar» menu, the month's
+    // statement first.
+    expect(screen.queryByRole('button', { name: 'Descargar movimientos en Excel' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Descargar' }));
+    expect(screen.getByRole('button', { name: /Estado de cuenta del mes \(PDF\)/ })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Descargar movimientos en Excel' }));
 
     await waitFor(() => expect(mockedExport).toHaveBeenCalledWith({
@@ -469,11 +485,12 @@ describe('CafeteriaPage top-up amounts', () => {
     renderWithProviders(<CafeteriaPage />, { route: '/portal/cafeteria?recarga=100' });
     await screen.findByRole('dialog', { name: 'Recargar cafetería' });
     for (const amt of [20, 50, 100, 200, 300, 500]) {
-      expect(screen.getByRole('button', { name: `$${amt}` })).toBeInTheDocument();
+      // One money format everywhere (D10): $20.00, not $20.
+      expect(screen.getByRole('button', { name: `$${amt}.00` })).toBeInTheDocument();
     }
-    await u.click(screen.getByRole('button', { name: '$20' }));
+    await u.click(screen.getByRole('button', { name: '$20.00' }));
     expect(screen.getByLabelText('Monto (MXN)')).toHaveValue(20);
-    expect(screen.getByText(/Mínimo \$20/)).toBeInTheDocument();
+    expect(screen.getByText('De $20.00 a $1,000.00 por recarga')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continuar' })).toBeEnabled();
   });
 });
@@ -494,11 +511,11 @@ describe('CafeteriaPage has no $1 test top-up (owner, 2026-11-08)', () => {
     renderWithProviders(<CafeteriaPage />, { route: '/portal/cafeteria?recarga=100' });
     const dialog = await screen.findByRole('dialog', { name: 'Recargar cafetería' });
     // Sync point: the server's answer has reached the form.
-    await within(dialog).findByText(new RegExp(`Mínimo \\$${Number(min)} `));
-    const quickAmounts = within(dialog).getAllByRole('button', { name: /^\$\d+$/ }).map((b) => b.textContent);
-    expect(quickAmounts).toEqual(['$20', '$50', '$100', '$200', '$300', '$500']);
+    await within(dialog).findByText(`De $${Number(min).toFixed(2)} a $1,000.00 por recarga`);
+    const quickAmounts = within(dialog).getAllByRole('button', { name: /^\$\d+\.00$/ }).map((b) => b.textContent);
+    expect(quickAmounts).toEqual(['$20.00', '$50.00', '$100.00', '$200.00', '$300.00', '$500.00']);
     expect(within(dialog).queryByText(/prueba/i)).toBeNull();
-    expect(screen.queryByRole('button', { name: /^\$1\b/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: '$1.00' })).toBeNull();
   });
 });
 
@@ -610,19 +627,16 @@ describe('CafeteriaPage scheduled application of card top-ups', () => {
       student: { ...account.student, id: 12, loyverse_id: 'loy-leo', user: { full_name: 'Leo Quintana' } },
     };
     mockedBalance.mockResolvedValue({ data: [{ ...account, pending_topups: [topup(7, '200.00')] }, sibling] } as never);
-    const first = renderWithProviders(<CafeteriaPage />, { route: '/portal/cafeteria' });
-    // The first child is selected: its card carries the projection.
-    await waitFor(() => expect(within(card()).getByText('$350.00')).toBeInTheDocument());
-    expect(within(card()).getByText('Emma Quintana')).toBeInTheDocument();
-    first.unmount();
-
-    useSelectedChildStore.setState({ childId: 12 });
     renderWithProviders(<CafeteriaPage />, { route: '/portal/cafeteria' });
-    await waitFor(() => expect(within(card()).getByText('Leo Quintana')).toBeInTheDocument());
-    expect(within(card()).getByText('Saldo')).toBeInTheDocument();
-    expect(within(card()).getByText('$80.00')).toBeInTheDocument();
-    expect(within(card()).queryByText('Saldo en caja')).toBeNull();
-    expect(card().querySelector('.sr-only')).toBeNull();
+    // Both wallets show (D2); only Emma's, with the paid top-up, carries the projection.
+    const emma = await screen.findByRole('group', { name: 'Monedero de Emma Quintana' });
+    await waitFor(() => expect(within(emma).getByText('$350.00')).toBeInTheDocument());
+    expect(emma.querySelector('.sr-only')).not.toBeNull();
+    const leo = screen.getByRole('group', { name: 'Monedero de Leo Quintana' });
+    expect(within(leo).getByText('Saldo')).toBeInTheDocument();
+    expect(within(leo).getByText('$80.00')).toBeInTheDocument();
+    expect(within(leo).queryByText('Saldo en caja')).toBeNull();
+    expect(leo.querySelector('.sr-only')).toBeNull();
   });
 
   it('nothing pending: the balance reads exactly as before', async () => {
@@ -641,10 +655,15 @@ describe('CafeteriaPage scheduled application of card top-ups', () => {
     await screen.findByRole('dialog', { name: 'Recargar cafetería' });
     await u.click(screen.getByRole('button', { name: 'Continuar' }));
 
-    expect(await screen.findByText(/El saldo se aplica el lunes 7 de enero a las 7:30 a\.m\./)).toBeInTheDocument();
-    expect(screen.getByRole('note')).toHaveTextContent(
+    const note = await screen.findByRole('note');
+    expect(note).toHaveTextContent(
       'Después de realizar el pago, el saldo se actualizará al siguiente día hábil a las 7:30 a.m.');
-    expect(screen.getByRole('note')).toHaveTextContent('WhatsApp al 55 5379 1188');
+    expect(note).toHaveTextContent('WhatsApp al 55 5379 1188');
+    // D15: when the money arrives is said once on step 2, in the school's note,
+    // not again under the card option; one child reads «su hijo».
+    expect(screen.queryByText(/El saldo se aplica/)).toBeNull();
+    expect(screen.getAllByText(/siguiente día hábil/)).toHaveLength(1);
+    expect(note).toHaveTextContent('su hijo use');
 
     await u.click(screen.getByRole('button', { name: 'Continuar' }));
     await screen.findByDisplayValue('Centro');
@@ -724,7 +743,7 @@ describe('CafeteriaPage launch fixes (2026-11-09)', () => {
     expect(await screen.findByText(/Por ahora no es posible recargar en línea/)).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Recargar cafetería' })).toBeNull();
     // The page is about him (his card says why), and the one-shot params are gone.
-    expect(await screen.findByText(/aún no está vinculado a cafetería\/Loyverse/)).toBeInTheDocument();
+    expect(await screen.findByText(/la caja de cafetería aún no tiene dado de alta a/)).toBeInTheDocument();
     await waitFor(() => expect(useSelectedChildStore.getState().childId).toBe(11));
     // The params are removed by a separate URL update: wait for it too (under a
     // busy machine the store could settle a render before the URL did).
@@ -741,7 +760,7 @@ describe('CafeteriaPage launch fixes (2026-11-09)', () => {
 
     renderWithProviders(<CafeteriaPage />, { route: '/portal/cafeteria?recarga=200' });
 
-    expect(await screen.findByText(/aún no está vinculado a cafetería\/Loyverse/)).toBeInTheDocument();
+    expect(await screen.findByText(/la caja de cafetería aún no tiene dado de alta a/)).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByRole('dialog', { name: 'Recargar cafetería' })).toBeNull();
   });
@@ -761,7 +780,7 @@ describe('CafeteriaPage launch fixes (2026-11-09)', () => {
     const button = await screen.findByRole('button', { name: /Alerta de saldo bajo/ });
     // Text nodes straight inside a flex box lose their edge spaces («bajo:$50· Cambiar»).
     expect(Array.from(button.childNodes).filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim())).toHaveLength(0);
-    expect(button).toHaveTextContent('Alerta de saldo bajo: $50 · Cambiar');
+    expect(button).toHaveTextContent('Alerta de saldo bajo: $50.00 · Cambiar');
   });
 
   it('speaks to the family with «usted» in the alert, budget and card notices (QA 2026-11-24)', async () => {
@@ -794,7 +813,7 @@ describe('CafeteriaPage launch fixes (2026-11-09)', () => {
     mockedBalance.mockResolvedValue({ data: [staffUnlinked] } as never);
     mockedTx.mockResolvedValue({ data: { results: [], count: 0 } } as never);
     const view = renderWithProviders(<CafeteriaPage />, { route: '/portal/cafeteria' });
-    expect(await screen.findByText(/Esta cuenta aún no está vinculada a cafetería\/Loyverse/)).toBeInTheDocument();
+    expect(await screen.findByText(/la caja de cafetería aún no tiene dada de alta esta cuenta/)).toBeInTheDocument();
     expect(screen.queryByText(/Este alumno/)).toBeNull();
     view.unmount();
 
@@ -819,10 +838,15 @@ describe('CafeteriaPage launch fixes (2026-11-09)', () => {
 
     renderWithProviders(<CafeteriaPage />, { route: '/portal/cafeteria' });
 
-    expect((await screen.findAllByText('-$30.00')).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('-$50.00').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('+$25.00').length).toBeGreaterThan(0);
+    // The movement convention shared with the console: a charge is «−$30.00»
+    // (a real minus sign) in ink, money in is «+$25.00» in the accessible green.
+    const charge = (await screen.findAllByText('−$30.00'))[0];
+    expect(charge.className).toMatch(/text-ink/);
+    expect(screen.getAllByText('−$50.00').length).toBeGreaterThan(0);
+    const credit = screen.getAllByText('+$25.00')[0];
+    expect(credit.className).toMatch(/text-green-700/);
     expect(screen.getAllByText('Ajuste').length).toBeGreaterThan(0);
+    expect(screen.queryByText('-$30.00')).toBeNull();
   });
 });
 

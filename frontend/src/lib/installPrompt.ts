@@ -32,6 +32,11 @@ export function runningInstalled(): boolean {
 
 /** iPhone / iPad Safari (where installing is Compartir → Agregar a inicio). */
 export function isIosSafari(ua = navigator.userAgent): boolean {
-  const ios = /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-  return ios && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
+  return isIosDevice(ua) && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
+}
+
+/** Any iPhone or iPad browser: Safari, and Chrome or Edge since iOS 16.4, all
+ *  install through Compartir → «Agregar a pantalla de inicio» (no prompt API). */
+export function isIosDevice(ua = navigator.userAgent): boolean {
+  return /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }

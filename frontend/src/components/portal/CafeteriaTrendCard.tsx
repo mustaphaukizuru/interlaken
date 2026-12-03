@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Coffee } from 'lucide-react';
 import { cafeteriaApi } from '@/services/api';
-import { fmtDay, fmtMXN, fmtMXNCompact, getChartTheme } from '@/lib/chartTheme';
+import { fmtDay, fmtMXNCompact, getChartTheme } from '@/lib/chartTheme';
+import { formatMXN } from '@/lib/format';
 import { useReducedMotion } from '@/hooks/useMediaQuery';
 import { useChartEntrance } from '@/hooks/useChartEntrance';
 import { SectionEmpty } from '@/components/ui/SectionCard';
@@ -22,8 +23,9 @@ const AXIS_FONT = 11;
  * Lazy-loaded so Recharts never touches the dashboard's main chunk.
  */
 /** `student` given: the card follows the page's child switcher (one child at a
- *  time, never a mixed total of siblings) and hides its own picker. */
-export default function CafeteriaTrendCard({ student: controlled }: { student?: number | 'all' } = {}) {
+ *  time, never a mixed total of siblings) and hides its own picker. `childName`:
+ *  the title says whose figures these are (D8, 2026-12-02). */
+export default function CafeteriaTrendCard({ student: controlled, childName }: { student?: number | 'all'; childName?: string } = {}) {
   const reduced = useReducedMotion();
   // The SPA is light-only (D9): a dark OS setting must not darken the chart on a white card.
   const theme = getChartTheme(false);
@@ -65,7 +67,7 @@ export default function CafeteriaTrendCard({ student: controlled }: { student?: 
     <div className="card min-w-0 overflow-hidden !p-0">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-cream px-5 py-4">
         <div>
-          <h2 className="font-head text-base font-bold text-ink">Consumo de cafetería</h2>
+          <h2 className="font-head text-base font-bold text-ink">{childName ? `Consumo diario de ${childName}` : 'Consumo diario'}</h2>
           <p className="text-xs text-subtle">Últimos 30 días</p>
         </div>
         <div className="flex items-center gap-3">
@@ -82,7 +84,7 @@ export default function CafeteriaTrendCard({ student: controlled }: { student?: 
           )}
           {total > 0 && (
             <div className="text-right">
-              <div className="font-head text-[15px] font-bold text-ink">{fmtMXN(total)}</div>
+              <div className="font-head text-[15px] font-bold text-ink">{formatMXN(total)}</div>
               <div className="text-xs text-subtle">total gastado</div>
             </div>
           )}
@@ -135,7 +137,7 @@ export default function CafeteriaTrendCard({ student: controlled }: { student?: 
                 }}
                 isAnimationActive={!reduced}
                 labelFormatter={(l) => fmtDay(String(l))}
-                formatter={(v) => [fmtMXN(Number(v)), 'Consumo']}
+                formatter={(v) => [formatMXN(Number(v)), 'Consumo']}
               />
               <Area
                 type="monotone"

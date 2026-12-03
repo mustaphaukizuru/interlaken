@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Share, Smartphone, X } from 'lucide-react';
+import { Smartphone, X } from 'lucide-react';
 import { installEvent } from '@/lib/installPrompt';
+import { IosInstallSteps } from './IosInstallSteps';
 
 /**
  * Dismissible "Agregar a pantalla de inicio" card for the parent portal.
@@ -142,12 +143,7 @@ export function InstallHint() {
         <div>
           <p className="font-medium">Lleve el portal en su pantalla de inicio</p>
           {ios ? (
-            <p className="mt-1 text-muted">
-              En Safari: toque{' '}
-              <Share size={16} className="-mt-0.5 inline" aria-hidden="true" />{' '}
-              <span className="font-medium text-ink">Compartir</span> y elija{' '}
-              <span className="font-medium text-ink">“Agregar a pantalla de inicio”</span>.
-            </p>
+            <IosInstallSteps className="mt-1.5" />
           ) : (
             <>
               <p className="mt-1 text-muted">

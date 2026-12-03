@@ -21,10 +21,27 @@ import { NotifyEmailCard } from '@/components/portal/NotifyEmailCard';
 import { phoneProblem } from '@/lib/validators';
 import { apiFieldErrors } from '@/lib/apiErrors';
 import { pluralWord } from '@/lib/plural';
+import { gradeLine } from '@/components/portal/gradeLabel';
 
 const ROLE_LABEL: Record<string, string> = {
   admin: 'Administrador', staff: 'Personal', student: 'Alumno', parent: 'Padre/Tutor',
 };
+/** What a family login is, in the family's words (A3, live check 2026-12-02):
+ *  families sign in with the child's school account, so «Alumno» misled. */
+const ACCOUNT_LABEL: Record<string, string> = {
+  student: 'Correo escolar del alumno', parent: 'Padre, madre o tutor',
+};
+
+/** A value the school keeps: text, not a grey input that looks editable (D12). */
+function ReadOnlyField({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs font-medium text-muted">{label}</dt>
+      <dd className="mt-0.5 break-words text-base text-ink">{value}</dd>
+      {hint && <dd className="mt-0.5 text-xs text-subtle">{hint}</dd>}
+    </div>
+  );
+}
 
 /** «Mi perfil»: name, WhatsApp, notification prefs (password is admin-managed). */
 type Tab = 'perfil' | 'hijos' | 'seguridad' | 'avisos' | 'privacidad';
@@ -173,10 +190,18 @@ export default function ProfilePage() {
               <Info size={16} className="mt-0.5 shrink-0 text-subtle" aria-hidden="true" />
               <span>
                 Sus datos los actualiza el colegio. ¿Algo está mal?{' '}
-                <a href={`mailto:info@interlaken.com.mx?subject=${encodeURIComponent('Corrección de mis datos en el portal')}`} className="font-semibold text-purple hover:underline">Solicite la corrección</a>.
+                <a href={`mailto:info@interlaken.com.mx?subject=${encodeURIComponent('Corrección de mis datos en el portal')}`} className="font-semibold text-purple hover:underline">Solicitar corrección</a>.
               </span>
             </p>
           )}
+          {locked ? (
+            <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+              <ReadOnlyField label="Nombre" value={`${firstName} ${lastName}`.trim() || 'Sin registrar'} />
+              <ReadOnlyField label="Correo" value={user?.email ?? ''} />
+              <ReadOnlyField label="WhatsApp" value={whatsapp || 'Sin registrar'} hint="Se usa para avisos y recordatorios del colegio." />
+              <ReadOnlyField label="Tipo de cuenta" value={ACCOUNT_LABEL[user?.role ?? ''] ?? ROLE_LABEL[user?.role ?? ''] ?? ''} />
+            </dl>
+          ) : (
           <form onSubmit={submit} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
@@ -191,26 +216,27 @@ export default function ProfilePage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="label" htmlFor="pf-first">Nombre</label>
-                <input id="pf-first" className={`input-field min-h-[44px] text-base ${locked ? 'bg-cream' : ''}`} value={firstName} onChange={(e) => setFirstName(e.target.value)} required disabled={locked} />
+                <input id="pf-first" className="input-field min-h-[44px] text-base" value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
               </div>
               <div>
                 <label className="label" htmlFor="pf-last">Apellidos</label>
-                <input id="pf-last" className={`input-field min-h-[44px] text-base ${locked ? 'bg-cream' : ''}`} value={lastName} onChange={(e) => setLastName(e.target.value)} required disabled={locked} />
+                <input id="pf-last" className="input-field min-h-[44px] text-base" value={lastName} onChange={(e) => setLastName(e.target.value)} required />
               </div>
             </div>
             <div>
               <label className="label" htmlFor="pf-wa">WhatsApp</label>
-              <input id="pf-wa" type="tel" inputMode="tel" className={`input-field min-h-[44px] text-base ${locked ? 'bg-cream' : ''}`} value={whatsapp} onChange={(e) => { setWhatsapp(e.target.value); setWhatsappError(''); }} placeholder={locked ? 'Sin registrar' : 'Ej. 5512345678'} disabled={locked}
+              <input id="pf-wa" type="tel" inputMode="tel" className="input-field min-h-[44px] text-base" value={whatsapp} onChange={(e) => { setWhatsapp(e.target.value); setWhatsappError(''); }} placeholder="Ej. 5512345678"
                 aria-invalid={whatsappError ? true : undefined} aria-describedby={whatsappError ? 'pf-wa-error' : undefined} />
               {whatsappError && <p id="pf-wa-error" className="mt-1.5 text-xs text-coral-600">{whatsappError}</p>}
               <p className="mt-1 text-xs text-subtle">Se usa para avisos y recordatorios del colegio.</p>
             </div>
-            {!locked && <div className="flex justify-end pt-1">
+            <div className="flex justify-end pt-1">
               <Button type="submit" variant="primary" loading={mutation.isPending} disabled={!dirty || !firstName.trim() || !lastName.trim()} className="min-h-[44px]">
                 <Save size={16} aria-hidden="true" /> Guardar cambios
               </Button>
-            </div>}
+            </div>
           </form>
+          )}
         </Card>
         {isFamily && (
           <Card>
@@ -226,7 +252,7 @@ export default function ProfilePage() {
                   <li key={c.id} className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <p className="text-sm font-medium text-ink">{c.name}</p>
-                      <p className="text-xs text-subtle">{c.grade}{c.group ? ` ${c.group}` : ''} · Matrícula {c.student_id}</p>
+                      <p className="text-xs text-subtle">{[gradeLine(c.grade, c.group), `Matrícula ${c.student_id}`].filter(Boolean).join(' · ')}</p>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <Link to={`/portal/cafeteria?hijo=${c.id}`} aria-label={`Ver cafetería de ${c.name}`} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-sm bg-purple-light px-3 text-sm font-semibold text-purple hover:bg-purple-xlight"><Coffee size={16} aria-hidden="true" /> Ver cafetería</Link>
@@ -311,17 +337,17 @@ export default function ProfilePage() {
         <Card>
           <div className="mb-3 flex items-center gap-2">
             <Shield size={20} className="text-purple" aria-hidden="true" />
-            <h2 className="font-head text-base font-semibold text-ink">Privacidad y derechos ARCO</h2>
+            <h2 className="font-head text-base font-semibold text-ink">Privacidad y sus datos</h2>
           </div>
           <p className="mb-4 text-sm text-muted">
-            Consulte y actualice consentimientos LFPDPPP, descargue sus datos o presente una
-            solicitud de Acceso, Rectificación, Cancelación u Oposición.
+            Revise sus autorizaciones, descargue sus datos o pida al colegio que los consulte,
+            corrija, elimine o deje de usarlos.
           </p>
           <Link
             to="/portal/privacidad"
             className="inline-flex min-h-[44px] items-center text-sm font-semibold text-purple hover:underline"
           >
-            Abrir Privacidad y ARCO
+            Abrir Privacidad
           </Link>
         </Card>
         )}

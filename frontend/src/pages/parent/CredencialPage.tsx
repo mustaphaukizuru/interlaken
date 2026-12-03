@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import StudentCard from '@/components/portal/StudentCard';
 import { InstallPrompt, LowBalancePrompt, useLowBalancePrompt } from '@/components/portal/CardPrompts';
 import { useFamilyChildren } from '@/components/portal/familyChildren';
+import { MovementAmount, MovementIcon } from '@/components/portal/Movement';
 import { cafeteriaApi } from '@/services/api';
 import { useMineScope, useMyCafeteriaPath } from '@/lib/cafeteriaScope';
 import { useOnline } from '@/hooks/useOnline';
@@ -194,22 +195,24 @@ export default function CredencialPage() {
             </section>
           )}
 
-          {/* Read-only Loyverse history */}
+          {/* Read-only Loyverse history (the families' words: «la caja de cafetería», D5) */}
           {active.linked && (
-            <Card title="Compras recientes (Loyverse)">
+            <Card title="Compras recientes">
               {histLoading ? (
                 <ListSkeleton rows={4} />
               ) : histError ? (
                 <ErrorState onRetry={() => refetchHistory()} />
               ) : !receipts.length ? (
                 <EmptyState icon={ShoppingBag} title="Sin compras recientes"
-                  description="Aún no hay compras recientes en Loyverse." />
+                  description="Aún no hay compras recientes en la caja de cafetería." />
               ) : (
                 <>
-                  <p className="mb-3 text-xs text-subtle">Historial de solo lectura, directo de Loyverse. No afecta el saldo.</p>
+                  <p className="mb-3 text-xs text-subtle">Los tickets de la caja de cafetería, tal como se cobraron.</p>
                   <div className="divide-y divide-line">
                     {receipts.map((r, i) => (
                       <div key={r.receipt_number ?? i} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0 print:break-inside-avoid">
+                        <div className="flex min-w-0 items-start gap-3">
+                        <MovementIcon direction={r.type === 'refund' ? 'credit' : 'debit'} />
                         <div className="min-w-0">
                           <p className="text-sm font-medium text-ink">
                             {r.type === 'refund' ? 'Devolución' : 'Compra'}
@@ -225,9 +228,8 @@ export default function CredencialPage() {
                             <p className="mt-1 text-xs text-muted">{r.description}</p>
                           ) : null}
                         </div>
-                        <span className={`flex-shrink-0 text-sm font-semibold tabular-nums ${r.type === 'refund' ? 'text-success' : 'text-ink'}`}>
-                          {r.type === 'refund' ? '+' : '-'}{money(r.amount)}
-                        </span>
+                        </div>
+                        <MovementAmount className="flex-shrink-0" amount={r.amount} direction={r.type === 'refund' ? 'credit' : 'debit'} />
                       </div>
                     ))}
                   </div>

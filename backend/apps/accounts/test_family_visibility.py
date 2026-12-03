@@ -211,3 +211,32 @@ class TestRelinking:
         link_students([pd.pk], family_id=fam['pa'].family_id, notify=False)
         api_client.force_authenticate(user=fam['parent'])
         assert _ids(api_client.get(reverse('students')).data) == sorted([fam['pa'].pk, fam['pb'].pk, pd.pk])
+
+
+class TestPupilLoginIsTheFamilyLogin:
+    """A3/D1 (live check 2026-12-02): the pupil's school login keeps the whole
+    family portal, on purpose. Read-only production counts on 2026-12-02: 369
+    of 370 pupils are linked as their own guardian, no pupil login has a
+    password (Google sign-in), only 2 accounts have the parent role, and all 80
+    cafetería card payments (32 successful) were made from 24 distinct pupil
+    logins, 6 of them for a sibling. The person behind a pupil login is the
+    family, so narrowing these endpoints would take card top-ups away from
+    the families who use them. Pinned here so a later «student menu» does not
+    quietly do that."""
+
+    def test_an_only_child_login_keeps_balance_topup_and_payments(self, api_client):
+        login, child = _kid('ci00009@interlaken.com.mx', 'Sola', last='Gómez Ruiz')
+        CafeteriaBalance.objects.create(student=child, balance=Decimal('40'))
+        _, stranger = _kid('ci00010@interlaken.com.mx', 'Otra', last='Díaz Paz')
+        api_client.force_authenticate(user=login)
+
+        body = api_client.get(reverse('dashboard')).data
+        assert [b['student'] for b in body['cafeteria_balances']] == [child.pk]
+        assert api_client.get(reverse('cafeteria-balance')).status_code == 200
+        assert api_client.get(reverse('payment-history')).status_code == 200
+        assert api_client.get(reverse('cafeteria-statement'), {'student': child.pk}).status_code == 200
+        mine = {'student': child.pk, 'amount': '100', 'method': 'office'}
+        # Past the family check (families pay by card, so «office» fails for its own reason).
+        assert api_client.post(reverse('cafeteria-topup'), mine, format='json').status_code != 403
+        other = {'student': stranger.pk, 'amount': '100', 'method': 'office'}
+        assert api_client.post(reverse('cafeteria-topup'), other, format='json').status_code == 403

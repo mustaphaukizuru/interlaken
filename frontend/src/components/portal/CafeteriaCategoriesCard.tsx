@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Coffee } from 'lucide-react';
 import { cafeteriaApi } from '@/services/api';
 import { useMineScope } from '@/lib/cafeteriaScope';
-import { fmtMXN } from '@/lib/chartTheme';
+import { formatMXN } from '@/lib/format';
 import { SectionEmpty } from '@/components/ui/SectionCard';
 import { ErrorState } from '@/components/ui/ErrorState';
 
@@ -25,7 +25,11 @@ const styleFor = (c: string) => CATEGORY_STYLE[c] ?? CATEGORY_STYLE.Otros;
  * than a chart so it paints everywhere (no canvas/rAF dependency) and reads for
  * screen readers. Optionally scoped to one child via ``student``.
  */
-export default function CafeteriaCategoriesCard({ student }: { student?: number | 'all' }) {
+export default function CafeteriaCategoriesCard({ student, childName }: {
+  student?: number | 'all';
+  /** Whose spending this is, in the title (D8, 2026-12-02). */
+  childName?: string;
+}) {
   const scoped = student && student !== 'all' ? student : undefined;
   const mine = useMineScope();
 
@@ -42,12 +46,12 @@ export default function CafeteriaCategoriesCard({ student }: { student?: number 
     <div className="card overflow-hidden !p-0">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-cream px-5 py-4">
         <div>
-          <h2 className="font-head text-[15px] font-bold text-ink">¿En qué se gasta?</h2>
+          <h2 className="font-head text-[15px] font-bold text-ink">{childName ? `¿En qué gasta ${childName}?` : '¿En qué se gasta?'}</h2>
           <p className="text-[12px] text-subtle">Por categoría · últimos 30 días</p>
         </div>
         {total > 0 && (
           <div className="text-right">
-            <div className="font-head text-[15px] font-bold text-ink">{fmtMXN(total)}</div>
+            <div className="font-head text-[15px] font-bold text-ink">{formatMXN(total)}</div>
             <div className="text-[11px] text-subtle">total gastado</div>
           </div>
         )}
@@ -75,7 +79,7 @@ export default function CafeteriaCategoriesCard({ student }: { student?: number 
                     {c.category}
                   </span>
                   <span className="tabular-nums text-muted">
-                    {fmtMXN(c.total)} <span className="text-subtle">· {c.pct.toFixed(0)}%</span>
+                    {formatMXN(c.total)} <span className="text-subtle">· {c.pct.toFixed(0)}%</span>
                   </span>
                 </div>
                 <div

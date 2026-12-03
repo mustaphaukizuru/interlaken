@@ -70,8 +70,13 @@ describe('PrivacyPage', () => {
     const user = userEvent.setup();
     renderWithProviders(<PrivacyPage />, { route: '/portal/privacidad' });
 
-    expect(await screen.findByText(/tratamiento académico del aviso vigente/i)).toBeInTheDocument();
-    expect(screen.getByText(/v2026\.1/)).toBeInTheDocument();
+    expect(await screen.findByText(/acepte el uso de sus datos para fines escolares/i)).toBeInTheDocument();
+    // D5 (live check 2026-12-02): no version tag or legal acronyms on the family
+    // page; the legally required notice link stays.
+    expect(screen.queryByText(/v2026\.1/)).toBeNull();
+    expect(screen.queryByText(/LFPDPPP|ARCO/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Ver Aviso de Privacidad' })).toHaveAttribute('href', '/aviso-de-privacidad');
+    expect(screen.getByText(/Nunca incluye datos de tarjetas/)).toBeInTheDocument();
 
     const academic = await screen.findByLabelText('Tratamiento académico');
     await user.click(academic);
@@ -89,14 +94,14 @@ describe('PrivacyPage', () => {
     const user = userEvent.setup();
     renderWithProviders(<PrivacyPage />, { route: '/portal/privacidad' });
 
-    await screen.findByText('Solicitud ARCO');
+    await screen.findByText('Solicitud sobre sus datos');
     await user.type(screen.getByLabelText('Detalle'), 'Quiero una copia de mis datos.');
     await user.click(screen.getByRole('button', { name: /Enviar solicitud/i }));
 
     await waitFor(() => {
       expect(createArco).toHaveBeenCalledWith('access', 'Quiero una copia de mis datos.');
     });
-    expect(toastSuccess).toHaveBeenCalledWith('Solicitud ARCO enviada.');
+    expect(toastSuccess).toHaveBeenCalledWith('Solicitud enviada. El colegio le responderá por correo.');
   });
 
   it('a double click files one ARCO request, and the button waits meanwhile (QA 2026-11-24)', async () => {
@@ -105,7 +110,7 @@ describe('PrivacyPage', () => {
     const user = userEvent.setup();
     renderWithProviders(<PrivacyPage />, { route: '/portal/privacidad' });
 
-    await screen.findByText('Solicitud ARCO');
+    await screen.findByText('Solicitud sobre sus datos');
     await user.type(screen.getByLabelText('Detalle'), 'Quiero una copia de mis datos.');
     const send = screen.getByRole('button', { name: /Enviar solicitud/i });
     fireEvent.click(send);
