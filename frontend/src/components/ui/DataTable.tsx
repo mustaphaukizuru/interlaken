@@ -274,6 +274,20 @@ export function DataTable<Row>({
     back.noteOpen(key);
   };
 
+  // Choosing cards on a phone: a tap anywhere on the card (its name link
+  // included) picks it instead of opening it. The checkbox and the «⋯» menu
+  // keep their own behaviour.
+  const rowClickCapture = (key: RowKey) => (e: MouseEvent<HTMLTableRowElement>) => {
+    if (!selecting) {
+      noteRowOpen(key)(e);
+      return;
+    }
+    if ((e.target as HTMLElement).closest('input,label,td.admin-table__actions')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    toggleRow(key);
+  };
+
   // ── row click ──
   const rowClick = (row: Row) => (e: MouseEvent<HTMLTableRowElement>) => {
     // Interactive children keep their own behaviour (links, buttons, inputs, labels).
@@ -494,7 +508,7 @@ export function DataTable<Row>({
                   className={[rowClassName?.(row), isSelected ? 'admin-table__row--selected' : '', flash?.className].filter(Boolean).join(' ') || undefined}
                   data-last-opened={flash?.['data-last-opened']}
                   aria-selected={selection ? isSelected : undefined}
-                  onClickCapture={noteRowOpen(key)}
+                  onClickCapture={rowClickCapture(key)}
                   onClick={onRowClick || selecting ? rowClick(row) : undefined}
                   onKeyDown={onRowClick ? rowKeyDown(row) : undefined}
                   tabIndex={onRowClick ? 0 : undefined}

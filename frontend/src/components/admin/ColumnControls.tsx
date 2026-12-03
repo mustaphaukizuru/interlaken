@@ -61,14 +61,18 @@ export function ColumnControls({
     prefs.toggleColumn(c.id);
   };
 
-  const panel = (
+  // The popover closes itself once selection is switched on: the cards are what comes next.
+  const panel = (close: () => void) => (
     <div className="p-2">
       {selectMode && (
         <div className="mb-2 border-b border-line pb-2">
           <button
             type="button"
             aria-pressed={selectMode.on}
-            onClick={selectMode.toggle}
+            onClick={() => {
+              selectMode.toggle();
+              close();
+            }}
             className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-sm px-2 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 ${
               selectMode.on ? 'bg-purple/10 text-purple' : 'text-ink hover:bg-cream-2'
             }`}
@@ -165,7 +169,7 @@ export function ColumnControls({
             </button>
           )}
         >
-          {() => panel}
+          {({ close }) => panel(close)}
         </Dropdown>
       </div>
     );
@@ -204,7 +208,7 @@ export function ColumnControls({
           </button>
         )}
       >
-        {() => panel}
+        {({ close }) => panel(close)}
       </Dropdown>
     </div>
   );
