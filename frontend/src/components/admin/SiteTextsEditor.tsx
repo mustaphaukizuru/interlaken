@@ -14,6 +14,7 @@ import toast from 'react-hot-toast';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { SaveBar, SaveButton, UNSAVED_NOTE } from '@/components/admin/SaveBar';
 import { Input } from '@/components/ui/Input';
 import { ListSkeleton } from '@/components/ui/ListSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -247,7 +248,7 @@ export function SiteTextsEditor() {
                       <div key={i} className="grid items-start gap-2 rounded-sm bg-cream-2 p-2 sm:grid-cols-[1fr_1.4fr_auto]">
                         <Input id={`legal-label-${i}`} label="Texto del enlace" value={l.label} maxLength={60} onChange={(e) => setLink(i, { label: e.target.value })} />
                         <HrefInput id={`legal-href-${i}`} label="Destino" kinds={['page', 'web']} value={l.href} error={fieldError[`link-${i}`]} onChange={(href) => setLink(i, { href })} />
-                        <Button type="button" variant="ghost" className="min-h-[44px] sm:mt-6" aria-label={`Quitar el enlace ${l.label || i + 1}`} onClick={() => setLinks(linkList.filter((_, j) => j !== i))}><Trash2 size={14} aria-hidden="true" /></Button>
+                        <Button type="button" variant="ghost" className="min-h-[44px] text-coral-700 sm:mt-6" aria-label={`Quitar el enlace ${l.label || i + 1}`} onClick={() => setLinks(linkList.filter((_, j) => j !== i))}><Trash2 size={14} aria-hidden="true" /> Quitar</Button>
                       </div>
                     ))}
                     {linkList.length < 4 && (
@@ -266,10 +267,10 @@ export function SiteTextsEditor() {
           );
         })}
         {error && <p className="text-sm text-coral-600" role="alert">{error}</p>}
-        <div className="flex flex-wrap justify-end gap-2 pt-1">
-          {dirty && <Button type="button" variant="ghost" className="min-h-[44px]" onClick={() => { setTexts(null); setLinks(null); setFieldError({}); setError(''); }}>Descartar cambios</Button>}
-          <Button type="submit" className="min-h-[44px]" loading={save.isPending} disabled={!dirty}>Guardar textos</Button>
-        </div>
+        <SaveBar note={dirty ? UNSAVED_NOTE : undefined}>
+          {dirty && <Button type="button" size="sm" variant="ghost" className="text-sm" onClick={() => { setTexts(null); setLinks(null); setFieldError({}); setError(''); }}>Descartar cambios</Button>}
+          <SaveButton type="submit" label="Guardar textos" dirty={dirty} loading={save.isPending} />
+        </SaveBar>
       </form>
     </Card>
   );

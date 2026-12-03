@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import StudentCard from '@/components/portal/StudentCard';
@@ -30,6 +30,7 @@ import { ConsoleAccessCell, GrantConsoleAccessModal, RemoveConsoleAccessDialog, 
 import { consoleAction } from '@/lib/people';
 import { StudentFichaDownload } from '@/components/admin/FichaDownloads';
 import { useAuthStore } from '@/store/authStore';
+import { useSiteSettings } from '@/hooks/useSiteSettings';
 import { portalApi } from '@/services/api';
 import type { BulkActionDef } from '@/services/api';
 import type { StudentProfile } from '@/types';
@@ -123,8 +124,9 @@ const TABS: { key: Tab; label: string; short?: string }[] = [
 // A staff member has no guardians and never joins a family (accounts/people.py).
 const STAFF_TABS = TABS.filter((t) => t.key !== 'tutores' && t.key !== 'familia');
 
-const DANGER_OUTLINE =
-  'btn-outline border-coral-600 text-coral-700 hover:border-coral-700 hover:bg-coral-50 hover:text-coral-700';
+/** Destructive: red text on white with a red edge, filled red on hover. */
+const DANGER =
+  'btn-outline w-full border-coral-600 bg-white text-coral-700 hover:border-coral-700 hover:bg-coral-700 hover:text-white sm:w-auto';
 
 /** Who changed this file and when (Auditoría rows for the file and its login). */
 function StudentHistory({ studentId }: { studentId: number }) {
@@ -141,13 +143,48 @@ function StudentHistory({ studentId }: { studentId: number }) {
   );
 }
 
-function Field({ label, value }: { label: string; value?: string | number | null }) {
+const isBlank = (value?: string | number | null) => value === null || value === undefined || String(value).trim() === '';
+
+/**
+ * A blank the school should fill (C34): «Falta» and an «Agregar» that opens
+ * the edit form, instead of a bare «—» like any optional blank.
+ */
+function Missing({ what, onAdd }: { what: string; onAdd: () => void }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <Badge variant="warning">Falta</Badge>
+      <button type="button" onClick={onAdd} className="min-h-[44px] text-sm font-semibold text-purple underline underline-offset-2 hover:text-purple-mid sm:min-h-0">
+        Agregar<span className="sr-only"> {what}</span>
+      </button>
+    </span>
+  );
+}
+
+/** A labelled value; `onAdd` turns a blank into «Falta · Agregar». */
+function Field({ label, value, onAdd }: { label: string; value?: string | number | null; onAdd?: () => void }) {
   return (
     <div>
       <dt className="text-xs font-semibold uppercase tracking-wide text-subtle">{label}</dt>
-      <dd className="mt-1 text-sm font-medium text-ink break-words">{value === null || value === undefined || value === '' ? '—' : value}</dd>
+      <dd className="mt-1 text-sm font-medium text-ink break-words">
+        {!isBlank(value) ? value : onAdd ? <Missing what={label.toLowerCase()} onAdd={onAdd} /> : '—'}
+      </dd>
     </div>
   );
+}
+
+/** An address that wraps only after «@» or a dot, never mid-word (C17). */
+function EmailText({ email }: { email: string }) {
+  // Break points: before «@», after each dot (no regex lookbehind: older iPad Safari lacks it).
+  const parts: string[] = [];
+  let cur = '';
+  for (const ch of email) {
+    if (ch === '@' && cur) { parts.push(cur); cur = ''; }
+    cur += ch;
+    if (ch === '.') { parts.push(cur); cur = ''; }
+  }
+  if (cur) parts.push(cur);
+  // Plain text nodes between the <wbr>s: the address still reads (and copies) as one.
+  return <>{parts.map((p, i) => <Fragment key={i}>{i > 0 && <wbr />}{p}</Fragment>)}</>;
 }
 
 function StudentDetailBody({ student, onDeleted }: { student: StudentProfile; onDeleted?: () => void }) {
@@ -170,6 +207,12 @@ function StudentDetailBody({ student, onDeleted }: { student: StudentProfile; on
   // Admins decide who uses the console (the API refuses everyone else).
   const consoleKind = staff && canDelete && !archived ? consoleAction(student.user) : null;
   const refreshFile = () => qc.invalidateQueries({ queryKey: studentDetailKey(student.id) });
+  // C34: a student's missing emergency contact and blood type ask to be filled
+  // (staff accounts and masked medical data never do).
+  const prompt = !staff && !student.medical_masked;
+  const allergiesOn = useSiteSettings().cafeteria_shows_allergies === true;
+  const noEmergency = isBlank(student.emergency_name) && isBlank(student.emergency_phone) && isBlank(student.emergency_rel);
+  const openEdit = () => setEditOpen(true);
   const ArchiveIcon = ARCHIVE_ACTION.icon!;
   const RestoreIcon = RESTORE_ACTION.icon!;
   const DeleteIcon = DELETE_ACTION.icon!;
@@ -209,7 +252,10 @@ function StudentDetailBody({ student, onDeleted }: { student: StudentProfile; on
         breadcrumbs={false}
         secondary={(
           <>
-            <button type="button" className="btn-outline" onClick={() => setEditOpen(true)}>
+            {/* C17: one main action, the everyday ones next to it, and the
+                destructive one set apart at the end in red, never beside
+                Archivar as an equal. */}
+            <button type="button" className="btn-primary" onClick={() => setEditOpen(true)}>
               <Pencil size={16} aria-hidden="true" /> Editar
             </button>
             <Link to={`/admin/cafeteria/${student.id}`} className="btn-outline">
@@ -222,15 +268,17 @@ function StudentDetailBody({ student, onDeleted }: { student: StudentProfile; on
                 <ArchiveIcon size={16} aria-hidden="true" /> {ARCHIVE_ACTION.label}
               </button>
             )}
-            {canDelete ? (
-              <button type="button" className={DANGER_OUTLINE} onClick={() => setConfirming(DELETE_ACTION)}>
-                <DeleteIcon size={16} aria-hidden="true" /> Eliminar
-              </button>
-            ) : (
-              <RestrictedAction reason="Solo administradores" className={DANGER_OUTLINE}>
-                <DeleteIcon size={16} aria-hidden="true" /> Eliminar
-              </RestrictedAction>
-            )}
+            <div data-testid="danger-zone" className="flex max-sm:mt-1 max-sm:basis-full max-sm:border-t max-sm:border-line max-sm:pt-3 sm:ml-2 sm:border-l sm:border-line sm:pl-4">
+              {canDelete ? (
+                <button type="button" className={DANGER} onClick={() => setConfirming(DELETE_ACTION)}>
+                  <DeleteIcon size={16} aria-hidden="true" /> Eliminar
+                </button>
+              ) : (
+                <RestrictedAction reason="Solo administradores" className={DANGER}>
+                  <DeleteIcon size={16} aria-hidden="true" /> Eliminar
+                </RestrictedAction>
+              )}
+            </div>
           </>
         )}
       />
@@ -276,10 +324,10 @@ function StudentDetailBody({ student, onDeleted }: { student: StudentProfile; on
               {staff ? student.puesto_label || 'Sin asignar' : <>{student.grade}{student.group ? ` · ${student.group}` : ''}</>}
             </dd>
           </div>
-          <div>
+          <div className="sm:col-span-2">
             <dt className="text-xs font-semibold uppercase tracking-wide text-subtle">Correo</dt>
-            <dd className="mt-1 truncate text-sm font-medium text-ink" title={student.user.email}>
-              {student.user.email || '—'}
+            <dd className="mt-1 text-sm font-medium text-ink">
+              {student.user.email ? <EmailText email={student.user.email} /> : '—'}
             </dd>
           </div>
           <div>
@@ -326,16 +374,29 @@ function StudentDetailBody({ student, onDeleted }: { student: StudentProfile; on
           </dl>
         </Card>
         <Card title="Contacto de emergencia">
-          <dl className="grid gap-4 sm:grid-cols-3">
-            <Field label="Nombre" value={student.emergency_name} />
-            <Field label="Teléfono" value={student.emergency_phone} />
-            <Field label="Parentesco" value={student.emergency_rel} />
-          </dl>
+          {prompt && noEmergency ? (
+            // Nothing at all: one clear line instead of three bare «—».
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+              <Badge variant="warning">Falta</Badge>
+              <span className="text-ink">Sin contacto de emergencia.</span>
+              <button type="button" onClick={openEdit} className="min-h-[44px] font-semibold text-purple underline underline-offset-2 hover:text-purple-mid sm:min-h-0">
+                Agregar contacto de emergencia
+              </button>
+            </div>
+          ) : (
+            <dl className="grid gap-4 sm:grid-cols-3">
+              <Field label="Nombre" value={student.emergency_name} onAdd={prompt ? openEdit : undefined} />
+              <Field label="Teléfono" value={student.emergency_phone} onAdd={prompt ? openEdit : undefined} />
+              <Field label="Parentesco" value={student.emergency_rel} />
+            </dl>
+          )}
         </Card>
         <Card title="Datos médicos (confidencial)" className="lg:col-span-2 border-coral/30">
           <dl className="grid gap-4 sm:grid-cols-3">
-            <Field label="Tipo de sangre" value={student.blood_type} />
-            <Field label="Alergias" value={student.allergies} />
+            <Field label="Tipo de sangre" value={student.blood_type} onAdd={prompt ? openEdit : undefined} />
+            {/* Allergies are asked for only while the school has «Alergias en la
+                cafetería» on (Ajustes); off on purpose, a blank stays a plain «—». */}
+            <Field label="Alergias" value={student.allergies} onAdd={prompt && allergiesOn ? openEdit : undefined} />
             <Field label="Notas médicas" value={student.medical_notes} />
           </dl>
         </Card>

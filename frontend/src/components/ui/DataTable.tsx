@@ -105,6 +105,8 @@ interface Props<Row> {
   tableId?: string;
   /** Row selection; pass the result of `useRowSelection` directly. */
   selection?: DataTableSelection;
+  /** Rows that can take part in the selection (default: all); the others show no checkbox. */
+  isRowSelectable?: (row: Row) => boolean;
   /** Search + filters + export live here, above the table; stays visible in every state. */
   toolbar?: ReactNode;
   /** Rendered between the toolbar and the table (BulkActionBar). */
@@ -151,7 +153,7 @@ export function DataTable<Row>({
   columns, rows, rowKey, sort, onSort, page, count: countProp, onPage, pageSize = ADMIN_PAGE_SIZE, itemLabel = 'resultados',
   countLabel, isLoading, isError, onRetry, empty, noResults, rowClassName, wrapClassName = '',
   tableId, selection, toolbar, bulkBar, columnControls = false, pinFirstColumn = false, pinActions = false, resizable = false,
-  onRowClick, stickyHeader = true, rowActions, rowLabel, caption, openKey,
+  onRowClick, stickyHeader = true, rowActions, isRowSelectable, rowLabel, caption, openKey,
 }: Props<Row>) {
   const count = countProp ?? 0;
   const cols = useMemo(
@@ -225,7 +227,10 @@ export function DataTable<Row>({
   };
 
   // ── selection ──
-  const pageKeys = useMemo(() => (rows ?? []).map(rowKey), [rows, rowKey]);
+  const pageKeys = useMemo(
+    () => (rows ?? []).filter((r) => !isRowSelectable || isRowSelectable(r)).map(rowKey),
+    [rows, rowKey, isRowSelectable],
+  );
   const selectedOnPage = selection ? pageKeys.filter((k) => selection.selected.has(k)).length : 0;
   const allOnPage = !!selection && pageKeys.length > 0 && (selection.allMatching || selectedOnPage === pageKeys.length);
   const someOnPage = !!selection && !allOnPage && selectedOnPage > 0;
@@ -305,7 +310,7 @@ export function DataTable<Row>({
     if ((e.target as HTMLElement).closest('a,button,input,select,textarea,label,[role="menu"]')) return;
     // Choosing cards on a phone: a tap on the card picks it.
     if (selecting) {
-      toggleRow(rowKey(row));
+      if (!isRowSelectable || isRowSelectable(row)) toggleRow(rowKey(row));
       return;
     }
     onRowClick?.(row);
@@ -447,17 +452,19 @@ export function DataTable<Row>({
             <tr>
               {selection && (
                 <th scope="col" className="admin-table__select" style={{ width: 44 }}>
-                  {/* The label is the tap target: 32 px around a 16 px box (B5). */}
-                  <label className="inline-flex h-8 w-8 cursor-pointer items-center justify-center align-middle">
-                    <input
-                      ref={headRef}
-                      type="checkbox"
-                      className="h-4 w-4 rounded-sm border-line text-purple focus:ring-purple/40"
-                      aria-label={allOnPage ? 'Quitar la selección de esta página' : 'Seleccionar todas las filas de esta página'}
-                      checked={allOnPage}
-                      onChange={togglePage}
-                    />
-                  </label>
+                  {/* The label is the tap target: 32 px around a 16 px box (B5). None when no row can be picked. */}
+                  {pageKeys.length > 0 && (
+                    <label className="inline-flex h-8 w-8 cursor-pointer items-center justify-center align-middle">
+                      <input
+                        ref={headRef}
+                        type="checkbox"
+                        className="h-4 w-4 rounded-sm border-line text-purple focus:ring-purple/40"
+                        aria-label={allOnPage ? 'Quitar la selección de esta página' : 'Seleccionar todas las filas de esta página'}
+                        checked={allOnPage}
+                        onChange={togglePage}
+                      />
+                    </label>
+                  )}
                 </th>
               )}
               {visible.map((c, i) => {
@@ -508,7 +515,8 @@ export function DataTable<Row>({
           <tbody>
             {rows.map((row) => {
               const key = rowKey(row);
-              const isSelected = !!selection && (selection.allMatching || selection.selected.has(key));
+              const canSelect = !isRowSelectable || isRowSelectable(row);
+              const isSelected = !!selection && canSelect && (selection.allMatching || selection.selected.has(key));
               const flash = back.flashProps(key);
               return (
                 // Row click is a pointer shortcut; the same target is always
@@ -526,15 +534,17 @@ export function DataTable<Row>({
                 >
                   {selection && (
                     <td className="admin-table__select" data-label="Seleccionar">
-                      <label className="inline-flex h-8 w-8 cursor-pointer items-center justify-center align-middle">
-                        <input
-                          type="checkbox"
-                          className="h-4 w-4 rounded-sm border-line text-purple focus:ring-purple/40"
-                          aria-label={`Seleccionar ${labelOf(row)}`}
-                          checked={isSelected}
-                          onChange={() => toggleRow(key)}
-                        />
-                      </label>
+                      {canSelect && (
+                        <label className="inline-flex h-8 w-8 cursor-pointer items-center justify-center align-middle">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 rounded-sm border-line text-purple focus:ring-purple/40"
+                            aria-label={`Seleccionar ${labelOf(row)}`}
+                            checked={isSelected}
+                            onChange={() => toggleRow(key)}
+                          />
+                        </label>
+                      )}
                     </td>
                   )}
                   {visible.map((c, i) => {

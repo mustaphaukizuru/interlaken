@@ -6,6 +6,9 @@ import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { SaveBar, SaveButton } from '@/components/admin/SaveBar';
+import { PlaceholderChips } from '@/components/admin/PlaceholderChips';
+import { insertAtCursor } from '@/lib/templatePlaceholders';
 import { apiFieldErrors, apiErrorMessage, type FieldErrorMap } from '@/lib/apiErrors';
 import { casesApi, caseKeys, useCaseTemplates, type CaseTemplates } from '@/hooks/queries/cases';
 
@@ -60,17 +63,10 @@ export function CaseTemplatesCard() {
   const changed = Object.entries(drafts).filter(([k, v]) => v !== data.templates[k]);
 
   const insert = (k: string, placeholder: string) => {
-    const el = refs.current[k];
-    const text = value(k);
-    const at = el ? el.selectionStart ?? text.length : text.length;
-    const end = el ? el.selectionEnd ?? at : at;
-    const next = `${text.slice(0, at)}${placeholder}${text.slice(end)}`;
+    const { next, placeCursor } = insertAtCursor(refs.current[k], value(k), placeholder);
     setDrafts((d) => ({ ...d, [k]: next }));
     setSaved('');
-    window.requestAnimationFrame(() => {
-      el?.focus();
-      el?.setSelectionRange(at + placeholder.length, at + placeholder.length);
-    });
+    placeCursor();
   };
 
   const submit = () => {
@@ -82,6 +78,10 @@ export function CaseTemplatesCard() {
   return (
     <Card title="Mensajes del expediente" subtitle="Lo que reciben las familias por correo o WhatsApp desde el expediente de admisión.">
       <div className="space-y-6">
+        <p className="text-sm text-muted">
+          «Texto del sistema» es el mensaje que trae la aplicación; «Personalizado», uno que el colegio cambió.
+          Si borra un mensaje o lo restaura, vuelve el texto del sistema.
+        </p>
         {keys.map((k) => {
           const custom = data.customized.includes(k);
           const isDefault = value(k).trim() === (data.defaults[k] ?? '').trim();
@@ -94,19 +94,12 @@ export function CaseTemplatesCard() {
                 <label htmlFor={`tpl-${k}`} className="font-semibold text-ink">{data.labels[k] ?? k}</label>
                 <Badge variant={custom ? 'info' : 'neutral'}>{custom ? 'Personalizado' : 'Texto del sistema'}</Badge>
               </div>
-              <div className="flex flex-wrap gap-1.5" aria-label={`Datos disponibles para «${data.labels[k] ?? k}»`} role="group">
-                {(data.placeholders[k] ?? []).map((p) => (
-                  <button key={p} type="button" onClick={() => insert(k, p)} aria-label={`Insertar ${p}`}
-                    className="inline-flex min-h-[36px] items-center rounded-sm bg-cream px-2.5 font-mono text-xs text-ink ring-1 ring-inset ring-line hover:bg-purple/10 hover:text-purple focus:outline-none focus-visible:ring-2 focus-visible:ring-purple/40">
-                    {p}
-                  </button>
-                ))}
-              </div>
+              <PlaceholderChips placeholders={data.placeholders[k] ?? []} label={data.labels[k] ?? k} onInsert={(p) => insert(k, p)} />
               {hint && <p id={hintId} className="text-xs text-muted">{hint}</p>}
               <textarea
                 id={`tpl-${k}`}
                 ref={(el) => { refs.current[k] = el; }}
-                className="input-field min-h-[120px] text-sm"
+                className="input-field min-h-[120px]"
                 value={value(k)}
                 maxLength={2000}
                 aria-invalid={errors[k] ? true : undefined}
@@ -126,11 +119,14 @@ export function CaseTemplatesCard() {
         {Object.keys(errors).some((k) => k !== 'detail') && (
           <p role="alert" className="text-sm text-coral-600">Revise los mensajes marcados: hay datos que no existen.</p>
         )}
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" onClick={submit} loading={save.isPending} disabled={changed.length === 0}>Guardar mensajes</Button>
-          {changed.length > 0 && <Button type="button" variant="ghost" onClick={() => { setDrafts({}); setErrors({}); }}>Descartar cambios</Button>}
-          <p className="text-xs text-green-700" role="status" aria-live="polite">{saved}</p>
-        </div>
+        <SaveBar note={changed.length > 0
+          ? (changed.length === 1 ? '1 mensaje con cambios sin guardar' : `${changed.length} mensajes con cambios sin guardar`)
+          : saved && <span className="text-green-700">{saved}</span>}>
+          {changed.length > 0 && (
+            <Button type="button" size="sm" variant="ghost" className="text-sm" onClick={() => { setDrafts({}); setErrors({}); }}>Descartar cambios</Button>
+          )}
+          <SaveButton label="Guardar mensajes" dirty={changed.length > 0} loading={save.isPending} onClick={submit} />
+        </SaveBar>
       </div>
     </Card>
   );

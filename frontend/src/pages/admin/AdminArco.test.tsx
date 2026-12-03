@@ -118,4 +118,23 @@ describe('AdminArco', () => {
       q: undefined, status: 'open', type: 'access', overdue: undefined, from: undefined, to: undefined, ordering: undefined, fmt: 'pdf', ids: undefined,
     }));
   });
+
+  it('an empty queue says how requests arrive and offers to register one (C25)', async () => {
+    const user = userEvent.setup();
+    list.mockResolvedValue({ data: { count: 0, next: null, previous: null, results: [], overdue_count: 0 } } as never);
+    renderWithProviders(<AdminArco />, { route: '/admin/arco' });
+    expect(await screen.findByText('Sin solicitudes ARCO abiertas')).toBeInTheDocument();
+    expect(screen.getByText(/desde «Privacidad» en su portal/)).toBeInTheDocument();
+    const buttons = screen.getAllByRole('button', { name: 'Registrar solicitud recibida' });
+    expect(buttons).toHaveLength(2);
+    await user.click(buttons[1]);
+    expect(await screen.findByRole('dialog', { name: 'Registrar solicitud recibida' })).toBeInTheDocument();
+  });
+
+  it('a filter with no match offers «Limpiar filtros» instead (C25)', async () => {
+    list.mockResolvedValue({ data: { count: 0, next: null, previous: null, results: [], overdue_count: 0 } } as never);
+    renderWithProviders(<AdminArco />, { route: '/admin/arco?tipo=access' });
+    expect(await screen.findByText('Sin resultados')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Limpiar filtros' })).toBeInTheDocument();
+  });
 });

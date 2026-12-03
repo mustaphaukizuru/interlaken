@@ -73,4 +73,26 @@ describe('AdminPasswordRequests (Data Ops Phase 3)', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: /Excel/ }));
     await waitFor(() => expect(portalApi.exportPasswordRequests).toHaveBeenCalledWith({ channel: 'email', fmt: 'xlsx', ids: undefined }));
   });
+
+  it('an empty inbox explains where requests come from and offers «Registrar solicitud» (C25)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(portalApi.getPasswordRequests).mockResolvedValue({ data: { count: 0, open_count: 0, next: null, previous: null, results: [] } } as never);
+    renderWithProviders(<AdminPasswordRequests />, { route: '/admin/contrasenas' });
+    expect(await screen.findByText('No hay solicitudes pendientes')).toBeInTheDocument();
+    expect(screen.getByText(/por WhatsApp, correo o en recepción/)).toBeInTheDocument();
+    const buttons = screen.getAllByRole('button', { name: 'Registrar solicitud' });
+    await user.click(buttons[buttons.length - 1]);
+    expect(await screen.findByRole('dialog', { name: 'Registrar solicitud' })).toBeInTheDocument();
+  });
+
+  it('an empty «Resueltas» leads to every request; a filter with no match offers to clear it (C25)', async () => {
+    vi.mocked(portalApi.getPasswordRequests).mockResolvedValue({ data: { count: 0, open_count: 0, next: null, previous: null, results: [] } } as never);
+    const { unmount } = renderWithProviders(<AdminPasswordRequests />, { route: '/admin/contrasenas?estado=resolved' });
+    expect(await screen.findByText('Ninguna solicitud resuelta')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ver todas las solicitudes' })).toBeInTheDocument();
+    unmount();
+    renderWithProviders(<AdminPasswordRequests />, { route: '/admin/contrasenas?q=zzz' });
+    expect(await screen.findByText('Sin resultados')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Limpiar filtros' })).toBeInTheDocument();
+  });
 });

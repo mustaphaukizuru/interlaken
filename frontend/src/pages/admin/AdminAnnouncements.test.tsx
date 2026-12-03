@@ -194,11 +194,51 @@ describe('AdminAnnouncements', () => {
       { ...SAMPLE, id: 4, title: 'Junta de padres', is_active: true, fanout_at: '2026-08-01T12:05:00Z' },
       { ...SAMPLE, id: 5, title: 'Borrador de cierre', fanout_at: null },
     ] } } as never);
+    const user = userEvent.setup();
     renderWithProviders(<AdminAnnouncements />, { route: '/admin/comunicados' });
     await screen.findByText('Junta de padres');
-    expect(screen.queryByRole('button', { name: 'Eliminar el comunicado "Junta de padres"' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Desactivar' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Eliminar el comunicado "Borrador de cierre"' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Más acciones para el comunicado «Junta de padres»' }));
+    expect(screen.queryByRole('menuitem', { name: 'Eliminar el comunicado «Junta de padres»' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Desactivar el comunicado «Junta de padres»' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Más acciones para el comunicado «Borrador de cierre»' }));
+    expect(screen.getByRole('menuitem', { name: 'Eliminar el comunicado «Borrador de cierre»' })).toBeInTheDocument();
+  });
+
+  it('every row has a labelled «Editar»; delivery and Desactivar are named actions in «⋯» (LIVE-CHECK C22)', async () => {
+    list.mockResolvedValue({ data: { count: 2, next: null, previous: null, results: [
+      { ...SAMPLE, id: 4, title: 'Junta de padres', is_active: true, fanout_at: '2026-08-01T12:05:00Z' },
+      { ...SAMPLE, id: 5, title: 'Borrador de cierre', fanout_at: null },
+    ] } } as never);
+    vi.mocked(portalApi.adminUpdateAnnouncement).mockResolvedValue({ data: {} } as never);
+    delivery.mockResolvedValue({ data: { total: 0, by_channel: {}, failed: [] } } as never);
+    const user = userEvent.setup();
+    renderWithProviders(<AdminAnnouncements />, { route: '/admin/comunicados' });
+    await screen.findByText('Junta de padres');
+    for (const title of ['Junta de padres', 'Borrador de cierre']) {
+      const edit = screen.getByRole('button', { name: `Editar el comunicado «${title}»` });
+      expect(edit).toHaveTextContent('Editar');
+    }
+    // No icon-only button left in the rows: each one says what it does.
+    for (const row of screen.getAllByRole('row').slice(1)) {
+      for (const b of within(row).queryAllByRole('button')) expect(b.textContent?.trim() || b.getAttribute('aria-label')).toBeTruthy();
+      expect(within(row).queryByRole('button', { name: 'Desactivar' })).toBeNull();
+    }
+    await user.click(screen.getByRole('button', { name: 'Más acciones para el comunicado «Junta de padres»' }));
+    expect(screen.getByRole('menuitem', { name: 'Ver entrega del comunicado «Junta de padres»' })).toHaveTextContent('Ver entrega');
+    await user.click(screen.getByRole('menuitem', { name: 'Desactivar el comunicado «Junta de padres»' }));
+    await waitFor(() => expect(portalApi.adminUpdateAnnouncement).toHaveBeenCalledWith(4, { is_active: false }));
+  });
+
+  it('«Aviso urgente» is an outlined button: «Nuevo comunicado» is the one filled action (LIVE-CHECK C22)', async () => {
+    renderWithProviders(<AdminAnnouncements />, { route: '/admin/comunicados' });
+    await screen.findByText('Junta de padres');
+    const urgent = screen.getByRole('button', { name: /Aviso urgente/i });
+    // Outlined (the console's one secondary style, C10) in coral, never filled.
+    expect(urgent.className.split(' ')).toContain('btn-secondary');
+    expect(urgent.className.split(' ')).toContain('border-coral-600');
+    expect(urgent.className.split(' ')).not.toContain('bg-pink');
+    expect(screen.getAllByRole('button', { name: /Nuevo comunicado/i })[0].className.split(' ')).toContain('bg-purple');
   });
 
   it('warns when a comunicado for the staff is also put on the public site (QA 2026-11-24)', async () => {
@@ -387,8 +427,9 @@ describe('AdminAnnouncements', () => {
     const update = vi.mocked(portalApi.adminUpdateAnnouncement);
     update.mockResolvedValue({ data: {} } as never);
     renderWithProviders(<AdminAnnouncements />, { route: '/admin/comunicados' });
-    const row = await screen.findByRole('row', { name: /Junta de padres/ });
-    await user.click(within(row).getByRole('button', { name: 'Activar' }));
+    await screen.findByRole('row', { name: /Junta de padres/ });
+    await user.click(screen.getByRole('button', { name: 'Más acciones para el comunicado «Junta de padres»' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Activar el comunicado «Junta de padres»' }));
     expect(update).not.toHaveBeenCalled();
     const dialog = await screen.findByRole('dialog', { name: 'Activar comunicado' });
     expect(dialog).toHaveTextContent('se enviará ahora a: padres');

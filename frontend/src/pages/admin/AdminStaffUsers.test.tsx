@@ -44,9 +44,6 @@ describe('AdminStaffUsers (Data Ops Phase 3)', () => {
     expect(await screen.findByText('Berta Zea')).toBeInTheDocument();
     expect(portalApi.listStaff).toHaveBeenCalledWith({ page: 2, q: 'zea', role: 'staff', active: '1', ordering: '-last_login' });
     expect(screen.getByRole('columnheader', { name: 'Último acceso' })).toHaveAttribute('aria-sort', 'descending');
-    // The acting admin gets no row actions and no editable role.
-    expect(screen.queryByRole('combobox', { name: 'Rol de yo@x.mx' })).not.toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Rol de berta@x.mx' })).toBeInTheDocument();
   });
 
   it('bulk deactivate runs the dry run, shows the skip reasons and commits', async () => {
@@ -80,39 +77,82 @@ describe('AdminStaffUsers (Data Ops Phase 3)', () => {
     expect(await screen.findByRole('dialog', { name: 'Invitar personal desde un archivo' })).toBeInTheDocument();
   });
 
-  it('making someone Administrador asks first, and every role change is confirmed by a toast (QA 2026-11-24)', async () => {
+  it('the role is a chip on every row, never a select, and every row has «Editar» (LIVE-CHECK C21)', async () => {
+    const sudo = { ...me, id: 5, email: 'root@x.mx', full_name: 'Root', is_superuser: true };
+    vi.mocked(portalApi.listStaff).mockResolvedValue({ data: { count: 4, next: null, previous: null, results: [me, berta, carlos, sudo] } } as never);
+    renderWithProviders(<AdminStaffUsers />, { route: '/admin/usuarios' });
+    await screen.findByText('Berta Zea');
+    expect(screen.queryAllByRole('combobox', { name: /^Rol de/ })).toHaveLength(0);
+    for (const email of ['yo@x.mx', 'berta@x.mx', 'carlos@x.mx', 'root@x.mx']) {
+      expect(screen.getByRole('button', { name: `Editar ${email}` })).toHaveTextContent('Editar');
+    }
+    const bertaRow = screen.getByRole('row', { name: /Berta Zea/ });
+    expect(within(bertaRow).getByText('Personal')).toBeInTheDocument();
+  });
+
+  it('a new role is saved from «Editar» only after «¿Cambiar el rol…?» (LIVE-CHECK C21)', async () => {
     const toast = (await import('react-hot-toast')).default;
     vi.mocked(portalApi.updateStaff).mockResolvedValue({ data: { ...berta, role: 'admin' } } as never);
     const user = userEvent.setup();
     renderWithProviders(<AdminStaffUsers />, { route: '/admin/usuarios' });
-    await screen.findByText('Berta Zea');
-
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Rol de berta@x.mx' }), 'admin');
-    const dialog = await screen.findByRole('dialog', { name: 'Hacer administrador' });
-    expect(dialog).toHaveTextContent('Berta Zea tendrá acceso completo a la consola: el dinero (cafetería y pagos), los usuarios del personal y los ajustes del colegio.');
+    await user.click(await screen.findByRole('button', { name: 'Editar berta@x.mx' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Editar cuenta' });
+    await user.selectOptions(within(dialog).getByLabelText('Rol'), 'admin');
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
+    const ask = within(dialog).getByRole('group', { name: '¿Cambiar el rol de Berta Zea de Personal a Administrador?' });
+    expect(ask).toHaveTextContent('Berta Zea tendrá acceso completo a la consola: el dinero (cafetería y pagos), los usuarios del personal y los ajustes del colegio.');
     expect(portalApi.updateStaff).not.toHaveBeenCalled();
-    // Cancelling keeps the role.
-    await user.click(within(dialog).getByRole('button', { name: /Cancelar/ }));
-    expect(screen.getByRole('combobox', { name: 'Rol de berta@x.mx' })).toHaveValue('staff');
+    // «Volver» goes back to the form and sends nothing.
+    await user.click(within(dialog).getByRole('button', { name: 'Volver' }));
+    expect(within(dialog).getByLabelText('Rol')).toHaveValue('admin');
     expect(portalApi.updateStaff).not.toHaveBeenCalled();
 
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Rol de berta@x.mx' }), 'admin');
-    await user.click(within(await screen.findByRole('dialog', { name: 'Hacer administrador' })).getByRole('button', { name: 'Hacer administrador' }));
-    await waitFor(() => expect(portalApi.updateStaff).toHaveBeenCalledWith(2, { role: 'admin' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Cambiar rol' }));
+    await waitFor(() => expect(portalApi.updateStaff).toHaveBeenCalledWith(2, { first_name: 'Yo', last_name: 'Admin', email: 'berta@x.mx', role: 'admin' }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Berta Zea ahora es Administrador.'));
   });
 
-  it('taking the role back to Personal saves at once, with a toast', async () => {
+  it('taking the role back to Personal also asks first, and a name-only edit sends no role', async () => {
     const toast = (await import('react-hot-toast')).default;
     const dora = { ...me, id: 4, email: 'dora@x.mx', full_name: 'Dora Paz', role: 'admin' };
     vi.mocked(portalApi.listStaff).mockResolvedValue({ data: { count: 2, next: null, previous: null, results: [me, dora] } } as never);
     vi.mocked(portalApi.updateStaff).mockResolvedValue({ data: { ...dora, role: 'staff' } } as never);
+    const user = userEvent.setup();
     renderWithProviders(<AdminStaffUsers />, { route: '/admin/usuarios' });
-    await screen.findByText('Dora Paz');
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Rol de dora@x.mx' }), 'staff');
-    await waitFor(() => expect(portalApi.updateStaff).toHaveBeenCalledWith(4, { role: 'staff' }));
-    expect(screen.queryByRole('dialog', { name: 'Hacer administrador' })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Editar dora@x.mx' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Editar cuenta' });
+    await user.selectOptions(within(dialog).getByLabelText('Rol'), 'staff');
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
+    expect(within(dialog).getByRole('group', { name: '¿Cambiar el rol de Dora Paz de Administrador a Personal?' })).toBeInTheDocument();
+    expect(portalApi.updateStaff).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Cambiar rol' }));
+    await waitFor(() => expect(portalApi.updateStaff).toHaveBeenCalledWith(4, expect.objectContaining({ role: 'staff' })));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Dora Paz ahora es Personal.'));
+
+    vi.mocked(portalApi.updateStaff).mockClear();
+    await user.click(await screen.findByRole('button', { name: 'Editar dora@x.mx' }));
+    dialog = await screen.findByRole('dialog', { name: 'Editar cuenta' });
+    await user.type(within(dialog).getByLabelText(/Apellidos/), ' Luna');
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
+    await waitFor(() => expect(portalApi.updateStaff).toHaveBeenCalledWith(4, { first_name: 'Yo', last_name: 'Admin Luna', email: 'dora@x.mx' }));
+  });
+
+  it('on the own account the role is shown but locked, with the reason; a superuser opens read only', async () => {
+    const sudo = { ...me, id: 5, email: 'root@x.mx', full_name: 'Root', is_superuser: true };
+    vi.mocked(portalApi.listStaff).mockResolvedValue({ data: { count: 2, next: null, previous: null, results: [me, sudo] } } as never);
+    const user = userEvent.setup();
+    renderWithProviders(<AdminStaffUsers />, { route: '/admin/usuarios' });
+    await user.click(await screen.findByRole('button', { name: 'Editar yo@x.mx' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Editar cuenta' });
+    expect(within(dialog).getByLabelText('Rol')).toBeDisabled();
+    expect(within(dialog).getByText('No puede cambiar su propio rol: otro administrador puede hacerlo.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+
+    await user.click(screen.getByRole('button', { name: 'Editar root@x.mx' }));
+    const ro = await screen.findByRole('dialog', { name: 'Editar cuenta' });
+    expect(within(ro).getByText(/se administran desde el panel técnico/)).toBeInTheDocument();
+    expect(within(ro).queryByRole('textbox')).toBeNull();
   });
 
   it('offers «Generar contraseña» for staff rows but never for another admin', async () => {

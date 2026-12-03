@@ -31,7 +31,7 @@ describe('AdminNavigation redirects', () => {
     const user = userEvent.setup();
     renderWithProviders(<AdminNavigation />, { route: '/admin/navegacion?q=viejo&tipo=0&orden=-hits' });
     const row = await screen.findByRole('row', { name: /\/viejo/ });
-    expect(within(row).getByText('302')).toBeInTheDocument();
+    expect(within(row).getByText('Temporal')).toBeInTheDocument();
     expect(redirectsAdminApi.list).toHaveBeenCalledWith({ page: 1, q: 'viejo', permanent: '0', ordering: '-hits' });
     await user.click(screen.getByRole('button', { name: /^Importar$/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Importar redirecciones' });
@@ -64,6 +64,70 @@ describe('AdminNavigation menu editor', () => {
   });
 });
 
+// LIVE-CHECK 2026-12-02 C19: labelled controls, groups unlike links, compact rows, «Sin cambios».
+describe('AdminNavigation menu editor layout', () => {
+  const MENU = [
+    { label: 'Familias', items: [
+      { label: 'Colegiaturas y cafetería', to: '/pagos', icon: 'CircleDollarSign' },
+      { label: 'Facturación', to: '/comunidad/facturacion', icon: 'Receipt' },
+    ] },
+    { label: 'Admisiones', items: [{ label: 'Costos', to: '/admisiones/costos', icon: '' }] },
+  ];
+  beforeEach(() => {
+    vi.mocked(contentApi.adminGetSettings).mockResolvedValue({ data: { menu: MENU } } as never);
+    vi.mocked(contentApi.adminUpdateSettings).mockResolvedValue({ data: {} } as never);
+  });
+
+  it('every control has a visible word and a name; nothing is an icon alone', async () => {
+    renderWithProviders(<AdminNavigation />, { route: '/admin/navegacion' });
+    const group = await screen.findByRole('region', { name: 'Grupo 1: Familias' });
+    for (const name of ['Subir el grupo «Familias»', 'Bajar el grupo «Familias»', 'Eliminar el grupo «Familias»',
+      'Editar «Facturación»', 'Subir «Facturación»', 'Bajar «Facturación»', 'Quitar «Facturación»']) {
+      const btn = within(group).getByRole('button', { name });
+      expect(btn.textContent?.trim()).not.toBe('');
+    }
+    expect(within(group).getByRole('button', { name: 'Subir el grupo «Familias»' })).toBeDisabled();
+  });
+
+  it('groups and links are drawn differently, and a link shows its whole destination', async () => {
+    renderWithProviders(<AdminNavigation />, { route: '/admin/navegacion' });
+    const group = await screen.findByRole('region', { name: 'Grupo 1: Familias' });
+    expect(group).toHaveAttribute('data-menu-group');
+    const links = within(group).getAllByRole('listitem');
+    expect(links).toHaveLength(2);
+    links.forEach((li) => expect(li).toHaveAttribute('data-menu-link'));
+    expect(within(links[0]).getByText('Colegiaturas y cafetería')).toBeInTheDocument();
+    // Collapsed: no form fields for the link until «Editar».
+    expect(within(links[0]).queryByRole('textbox')).toBeNull();
+  });
+
+  it('moves a link with «Bajar» and saves the new order; «Sin cambios» before any edit', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AdminNavigation />, { route: '/admin/navegacion' });
+    expect(await screen.findByRole('button', { name: 'Sin cambios en menú' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Bajar «Colegiaturas y cafetería»' }));
+    const group = screen.getByRole('region', { name: 'Grupo 1: Familias' });
+    expect(within(group).getAllByRole('listitem')[0]).toHaveTextContent('Facturación');
+    expect(screen.getByText('Cambios sin guardar')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Guardar menú' }));
+    const sent = vi.mocked(contentApi.adminUpdateSettings).mock.calls[0][0] as { menu: typeof MENU };
+    expect(sent.menu[0].items.map((i) => i.label)).toEqual(['Facturación', 'Colegiaturas y cafetería']);
+  });
+
+  it('moves a whole group with «Bajar el grupo»', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AdminNavigation />, { route: '/admin/navegacion' });
+    await user.click(await screen.findByRole('button', { name: 'Bajar el grupo «Familias»' }));
+    expect(screen.getByRole('region', { name: 'Grupo 1: Admisiones' })).toBeInTheDocument();
+  });
+
+  it('the header and texts sections also say «Sin cambios» until edited', async () => {
+    renderWithProviders(<AdminNavigation />, { route: '/admin/navegacion' });
+    expect(await screen.findByRole('button', { name: 'Sin cambios en encabezado y pie' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Sin cambios en textos' })).toBeDisabled();
+  });
+});
+
 describe('AdminNavigation header, version 3 (2026-11-23)', () => {
   const LIVE = {
     header_buttons: [
@@ -92,7 +156,7 @@ describe('AdminNavigation header, version 3 (2026-11-23)', () => {
     expect(screen.getByDisplayValue('Portal Cafetería')).toBeInTheDocument();
     expect(screen.getByLabelText('Botón de la barra móvil')).toHaveValue('Pagos');
 
-    await user.click(screen.getByRole('button', { name: 'Guardar' }));
+    await user.click(screen.getByRole('button', { name: 'Guardar encabezado y pie' }));
     const sent = vi.mocked(contentApi.adminUpdateSettings).mock.calls[0][0] as { chrome: Record<string, unknown> };
     expect(sent.chrome.header_buttons).toEqual([
       { label: 'Portal Cafetería', href: '/login', icon: 'Coffee' },

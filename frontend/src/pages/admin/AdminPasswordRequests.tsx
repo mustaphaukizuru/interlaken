@@ -46,6 +46,29 @@ const ROW_ACTION =
   'inline-flex min-h-[44px] items-center gap-1.5 rounded-sm px-2.5 text-sm font-medium text-purple hover:bg-cream-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-[36px]';
 
 /**
+ * What an empty tab says, with one useful step (LIVE-CHECK 2026-12-02, C25):
+ * the inbox and «Todas» explain where requests come from and offer to log
+ * one; an empty «Resueltas» or «Rechazadas» leads to every request instead.
+ */
+function emptyState(estado: string, onLog: () => void, onAll: () => void) {
+  const log = <Button size="sm" onClick={onLog}><Plus size={16} aria-hidden="true" /> Registrar solicitud</Button>;
+  if (estado === 'resolved' || estado === 'rejected') {
+    return {
+      icon: KeyRound,
+      title: estado === 'resolved' ? 'Ninguna solicitud resuelta' : 'Ninguna solicitud rechazada',
+      description: 'Las solicitudes atendidas aparecen aquí con quién las atendió y cuándo.',
+      action: <Button size="sm" variant="secondary" onClick={onAll}>Ver todas las solicitudes</Button>,
+    };
+  }
+  return {
+    icon: KeyRound,
+    title: estado === ALL ? 'Sin solicitudes todavía' : 'No hay solicitudes pendientes',
+    description: 'Las familias piden su contraseña por WhatsApp, correo o en recepción. Registre cada pedido aquí para generarle una contraseña nueva.',
+    action: log,
+  };
+}
+
+/**
  * /admin/contrasenas — password request inbox (BACKLOG P1-A4) on the Data Ops UI
  * foundation. Families cannot reset their own password; every WhatsApp/email/phone
  * request is logged here. "Generar contraseña" stays one row at a time (the
@@ -196,11 +219,11 @@ export default function AdminPasswordRequests() {
               exportMenu={<ExportMenu label="Exportar seleccionadas" filenamePrefix="solicitudes_contrasena" selectedCount={selection.count} forceSelected fetch={fetchExport} />}
             />
           )}
-          empty={{
-            icon: KeyRound,
-            title: anyFilter ? 'Sin resultados' : 'Sin solicitudes',
-            description: anyFilter ? 'Ninguna solicitud coincide con los filtros.' : 'Registre una solicitud cuando una familia pida su contraseña.',
-          }}
+          noResults={anyFilter ? {
+            onClear: () => set({ q: null, canal: null, desde: null, hasta: null, page: null }),
+            description: 'Ninguna solicitud coincide con la búsqueda o los filtros.',
+          } : undefined}
+          empty={emptyState(estado, () => setLogOpen(true), () => set({ estado: ALL, page: null }))}
         />
       </Card>
 

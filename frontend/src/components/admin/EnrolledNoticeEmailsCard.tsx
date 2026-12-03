@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
 import { contentApi } from '@/services/api';
 import { apiFieldErrors } from '@/lib/apiErrors';
 import type { SiteSettings } from '@/types/content';
-import { parseEmails } from './BillingEmailsCard';
+import { EMAIL_LIST_FIELD, parseEmails } from './BillingEmailsCard';
+import { SaveBar, SaveButton, UNSAVED_NOTE } from './SaveBar';
 
 type Group = 'preescolar' | 'primaria' | 'secundaria' | 'direccion';
 type Notices = Partial<Record<Group, string[]>>;
@@ -80,19 +80,25 @@ export function EnrolledNoticeEmailsCard({ value, loaded }: { value: Notices | u
                 onChange={(e) => { setText((t) => ({ ...t, [g.key]: e.target.value })); setError(''); }}
                 aria-describedby="notice-emails-hint"
                 aria-invalid={error ? true : undefined}
-                className="w-full rounded-md border border-line bg-white p-3 font-mono text-sm text-ink focus:border-purple focus:outline-none focus:ring-2 focus:ring-purple/30"
-                placeholder={g.placeholder}
+                wrap="off"
+                spellCheck={false}
+                className={EMAIL_LIST_FIELD}
+                placeholder={`Ej. ${g.placeholder}`}
               />
             </div>
           ))}
         </div>
         <p id="notice-emails-hint" className="text-xs text-subtle">Un correo por línea, hasta 5 por sección.</p>
         {error && <p role="alert" className="text-xs font-medium text-danger">{error}</p>}
-        <div className="flex justify-end">
-          <Button size="sm" disabled={!loaded || !dirty} loading={save.isPending} onClick={() => save.mutate(parsed)}>
-            Guardar avisos
-          </Button>
-        </div>
+        <SaveBar note={dirty ? UNSAVED_NOTE : undefined}>
+          <SaveButton
+            label="Guardar avisos"
+            dirty={dirty}
+            disabled={!loaded}
+            loading={save.isPending}
+            onClick={() => save.mutate(parsed)}
+          />
+        </SaveBar>
       </div>
     </Card>
   );

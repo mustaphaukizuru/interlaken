@@ -11,6 +11,7 @@ vi.mock('@/services/api', () => ({
     grantConsoleAccess: vi.fn(),
     removeConsoleAccess: vi.fn(),
   },
+  contentApi: { getSettings: vi.fn() },
 }));
 
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }));
@@ -22,7 +23,7 @@ vi.mock('@/components/admin/StudentGuardians', () => ({
 }));
 
 import AdminStudentDetail from './AdminStudentDetail';
-import { portalApi } from '@/services/api';
+import { contentApi, portalApi } from '@/services/api';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { useAuthStore } from '@/store/authStore';
 
@@ -203,6 +204,80 @@ describe('AdminStudentDetail: archiving, removing and history', () => {
   });
 });
 
+// LIVE-CHECK 2026-12-02 C17 + C34: action hierarchy, the full e-mail, «Falta · Agregar».
+describe('AdminStudentDetail: hierarchy and missing data', () => {
+  const openFile = (student: unknown = STUDENT) => {
+    getStudent.mockResolvedValue({ data: student } as never);
+    return renderWithProviders(
+      <Routes>
+        <Route path="/admin/alumnos/:studentId" element={<AdminStudentDetail />} />
+      </Routes>,
+      { route: '/admin/alumnos/7' },
+    );
+  };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user: { id: 1, email: 'a@x.mx', role: 'admin' } as never });
+  });
+
+  it('Editar is the main action and Eliminar sits apart from Archivar, in red', async () => {
+    openFile();
+    const edit = await screen.findByRole('button', { name: 'Editar' });
+    expect(edit).toHaveClass('btn-primary');
+    const archive = screen.getByRole('button', { name: 'Archivar' });
+    const del = screen.getByRole('button', { name: 'Eliminar' });
+    expect(archive).toHaveClass('btn-outline');
+    expect(del.className).toMatch(/text-coral-700/);
+    // Not a sibling of Archivar: its own zone, after a divider.
+    expect(del.parentElement).toBe(screen.getByTestId('danger-zone'));
+    expect(archive.parentElement).not.toBe(del.parentElement);
+  });
+
+  it('shows the whole e-mail address, never cut', async () => {
+    openFile({ ...STUDENT, user: { ...STUDENT.user, email: 'luis.lopez.garcia@interlaken.edu.mx' } });
+    const label = await screen.findByText('Correo');
+    const dd = label.nextElementSibling as HTMLElement;
+    expect(dd).toHaveTextContent('luis.lopez.garcia@interlaken.edu.mx');
+    expect(dd.className).not.toMatch(/truncate/);
+  });
+
+  it('a student without emergency contact or blood type says «Falta» with «Agregar»', async () => {
+    const user = userEvent.setup();
+    openFile();
+    expect(await screen.findByText('Sin contacto de emergencia.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Agregar tipo de sangre' })).toBeInTheDocument();
+    expect(screen.getAllByText('Falta').length).toBeGreaterThanOrEqual(2);
+    await user.click(screen.getByRole('button', { name: 'Agregar contacto de emergencia' }));
+    expect(await screen.findByRole('dialog', { name: 'Editar alumno' })).toBeInTheDocument();
+  });
+
+  it('a partial emergency contact asks only for what is missing', async () => {
+    openFile({ ...STUDENT, emergency_name: 'Ana López' });
+    expect(await screen.findByText('Ana López')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Agregar teléfono' })).toBeInTheDocument();
+    expect(screen.queryByText('Sin contacto de emergencia.')).toBeNull();
+  });
+
+  it('does not ask for allergies while the school keeps the allergies switch off', async () => {
+    vi.mocked(contentApi.getSettings).mockResolvedValue({ data: { cafeteria_shows_allergies: false } } as never);
+    openFile();
+    await screen.findByRole('button', { name: 'Agregar tipo de sangre' });
+    expect(screen.queryByRole('button', { name: 'Agregar alergias' })).toBeNull();
+  });
+
+  it('asks for allergies once the switch is on', async () => {
+    vi.mocked(contentApi.getSettings).mockResolvedValue({ data: { cafeteria_shows_allergies: true } } as never);
+    openFile();
+    expect(await screen.findByRole('button', { name: 'Agregar alergias' })).toBeInTheDocument();
+  });
+
+  it('never prompts on masked medical data', async () => {
+    openFile({ ...STUDENT, medical_masked: true, blood_type: '', emergency_name: '' });
+    await screen.findByText('Datos médicos (confidencial)');
+    expect(screen.queryByRole('button', { name: /^Agregar/ })).toBeNull();
+  });
+});
+
 // «Personal» (2026-11-25): a staff wallet's file, from its own section.
 describe('AdminStudentDetail: a staff member', () => {
   const STAFF = {
@@ -294,5 +369,11 @@ describe('AdminStudentDetail: a staff member', () => {
     openStaff();
     expect(await screen.findByText('Solo cafetería')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /acceso a la consola/ })).toBeNull();
+  });
+
+  it('never asks a staff account for emergency or medical data', async () => {
+    openStaff();
+    await screen.findByText('Datos personales');
+    expect(screen.queryByText('Falta')).toBeNull();
   });
 });

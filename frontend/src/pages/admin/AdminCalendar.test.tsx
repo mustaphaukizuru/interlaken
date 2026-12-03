@@ -73,4 +73,22 @@ describe('AdminCalendar', () => {
     expect(await screen.findByRole('button', { name: 'Publicar (1)' })).toBeEnabled();
     expect(bulk).toHaveBeenCalledWith(expect.objectContaining({ action: 'publish', ids: [7], dry_run: true }));
   });
+
+  it('«Suspensión de clases» has its own coral colour, not the purple of an ordinary event (C31)', async () => {
+    list.mockResolvedValue({ data: { count: 2, next: null, previous: null, results: [
+      { id: 8, title: 'Consejo técnico', kind: 'holiday', kind_label: 'Suspensión de clases', start_date: '2026-12-13', end_date: null, level: '', description: '', is_published: true },
+      { id: 9, title: 'Festival', kind: 'event', kind_label: 'Evento escolar', start_date: '2026-12-22', end_date: null, level: '', description: '', is_published: true },
+    ] } } as never);
+    renderWithProviders(<AdminCalendar />, { route: '/admin/calendario' });
+    await screen.findByText('Consejo técnico');
+    // The type filter lists the same names as <option>s: take the chips.
+    const chip = (text: string) => screen.getAllByText(text).map((el) => el.closest('[data-kind]')).find(Boolean)!;
+    const suspension = chip('Suspensión de clases');
+    const ordinary = chip('Evento escolar');
+    expect(suspension).toHaveAttribute('data-kind', 'holiday');
+    expect(suspension.className).toMatch(/bg-coral-50/);
+    expect(suspension.className).toMatch(/text-coral-700/);
+    expect(ordinary.className).toMatch(/text-purple/);
+    expect(ordinary.className).not.toMatch(/coral/);
+  });
 });

@@ -51,6 +51,7 @@ export function CafeteriaAllergiesCard({ value, loaded }: { value: boolean | und
               ? <><Coffee className="h-4 w-4 text-purple" aria-hidden="true" /> Ahora: la cafetería ve las alergias autorizadas</>
               : <><ShieldCheck className="h-4 w-4 text-purple" aria-hidden="true" /> Ahora: la cafetería no ve las alergias</>}
           </p>
+          <p className="text-xs text-subtle">Se guarda en cuanto lo cambia.</p>
         </div>
         <button
           type="button"

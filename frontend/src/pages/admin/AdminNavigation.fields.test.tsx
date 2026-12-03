@@ -31,6 +31,9 @@ describe('AdminNavigation pickers', () => {
   it('menu links show where they go and change by page name; icons by Spanish name', async () => {
     const user = userEvent.setup();
     renderWithProviders(<AdminNavigation />, { route: '/admin/navegacion' });
+    // C19: a link is a compact row until «Editar» opens its fields.
+    expect(screen.queryByRole('button', { name: /Cambiar destino de Destino/ })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Editar «Costos»' }));
     const change = await screen.findByRole('button', { name: /Cambiar destino de Destino \(ahora: Admisiones\)/ });
     await user.click(change);
     const dialog = await screen.findByRole('dialog', { name: /a dónde lleva/ });

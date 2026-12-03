@@ -49,6 +49,9 @@ function referenceRows(references: Record<string, number>): [string, number][] {
 }
 
 /** /admin/fusionar-cuentas — merge two parent accounts (BACKLOG P4-6). */
+/** Placeholder look for the two account fields: lighter and italic, unmistakably an example. */
+const EXAMPLE = 'placeholder:italic placeholder:text-subtle/70';
+
 export default function AdminGuardianMerge() {
   const qc = useQueryClient();
   const [keep, setKeep] = useState('');
@@ -77,8 +80,9 @@ export default function AdminGuardianMerge() {
       <div className="grid gap-6 lg:grid-cols-[380px_1fr]">
         <Card>
           <form onSubmit={submit} className="space-y-3">
-            <Input label="Cuenta que se conserva (correo)" value={keep} onChange={(e) => setKeep(e.target.value)} placeholder="mama@gmail.com" required />
-            <Input label="Cuenta que se fusiona y desactiva (correo)" value={drop} onChange={(e) => setDrop(e.target.value)} placeholder="mama@hotmail.com" required />
+            {/* C24: the examples read as examples («Ej.», generic domain, lighter italic), never as accounts already filled in. */}
+            <Input label="Cuenta que se conserva (correo)" type="email" inputMode="email" autoComplete="off" value={keep} onChange={(e) => setKeep(e.target.value)} placeholder="Ej. correo.principal@ejemplo.com" className={EXAMPLE} hint="La cuenta que la familia seguirá usando." required />
+            <Input label="Cuenta que se fusiona y desactiva (correo)" type="email" inputMode="email" autoComplete="off" value={drop} onChange={(e) => setDrop(e.target.value)} placeholder="Ej. correo.duplicado@ejemplo.com" className={EXAMPLE} hint="Sus hijos, avisos y pagos pasan a la primera; esta queda desactivada." required />
             {error && <p className="text-sm text-coral-600" role="alert">{error}</p>}
             <Button type="submit" loading={load.isPending}><Merge size={16} aria-hidden="true" /> Ver qué se movería</Button>
           </form>
