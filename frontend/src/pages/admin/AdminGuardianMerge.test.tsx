@@ -39,4 +39,14 @@ describe('AdminGuardianMerge', () => {
     expect(await screen.findByText('Fusión completada')).toBeInTheDocument();
     expect(merge).toHaveBeenCalledWith({ keep: 1, drop: 2, confirm: 'FUSIONAR' });
   });
+
+  it('the empty fields show examples that read as examples, not as accounts (C24)', () => {
+    renderWithProviders(<AdminGuardianMerge />, { route: '/admin/fusionar-cuentas' });
+    for (const field of [screen.getByLabelText(/se conserva/), screen.getByLabelText(/se fusiona y desactiva/)]) {
+      expect(field).toHaveValue('');
+      expect(field.getAttribute('placeholder')).toMatch(/^Ej\. .+@ejemplo\.com$/);
+      expect(field.className).toMatch(/placeholder:italic/);
+    }
+  });
 });
+
