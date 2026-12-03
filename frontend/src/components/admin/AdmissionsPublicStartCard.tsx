@@ -48,6 +48,7 @@ export function AdmissionsPublicStartCard({ value, loaded }: { value: boolean | 
               ? <><Globe className="h-4 w-4 text-amber" aria-hidden="true" /> Ahora: abierta a cualquier persona (no recomendado)</>
               : <><Link2 className="h-4 w-4 text-purple" aria-hidden="true" /> Ahora: solo con el enlace personal del colegio</>}
           </p>
+          <p className="text-xs text-subtle">Se guarda en cuanto lo cambia.</p>
         </div>
         <button
           type="button"

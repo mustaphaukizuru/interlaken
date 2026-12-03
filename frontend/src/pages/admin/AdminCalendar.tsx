@@ -25,7 +25,7 @@ import { calendarAdminApi, calendarIcsUrl } from '@/services/AdminContentApi';
 import { contentApi, type BulkActionDef, type SchoolEvent, type SchoolEventWrite } from '@/services/api';
 import { idsParam, type ExportFormat } from '@/services/dataOps';
 import { fieldErrorsOrNull } from '@/lib/apiErrors';
-import { EVENT_KINDS, LEVELS, PUBLISHED_OPTIONS, formatDateOnly, levelLabel, publishedMeta } from '@/lib/status/AdminContentStatus';
+import { EVENT_KINDS, EVENT_KIND_TONE, LEVELS, PUBLISHED_OPTIONS, formatDateOnly, levelLabel, publishedMeta } from '@/lib/status/AdminContentStatus';
 
 const EMPTY: SchoolEventWrite = { title: '', kind: 'event', start_date: '', end_date: '', level: '', description: '', is_published: true };
 
@@ -40,6 +40,18 @@ const IMPORT_HEADERS = [
   { key: 'nivel' }, { key: 'descripcion' }, { key: 'publicado' },
 ];
 
+/** The event's type in its own colour (C31): a suspension never looks like an ordinary event. */
+function EventKindChip({ kind, label }: { kind: SchoolEvent['kind']; label: string }) {
+  const tone = EVENT_KIND_TONE[kind] ?? EVENT_KIND_TONE.event;
+  const Icon = tone.icon;
+  return (
+    <span data-kind={kind} className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${tone.cls}`}>
+      <Icon size={14} strokeWidth={2.25} aria-hidden="true" className="flex-shrink-0" />
+      {label || EVENT_KINDS.find((k) => k.value === kind)?.label || kind}
+    </span>
+  );
+}
+
 const COLUMNS: Column<SchoolEvent>[] = [
   { id: 'title', header: 'Evento', sortKey: 'title', hideable: false, minWidth: 200, className: 'font-medium text-ink', cell: (e) => e.title },
   {
@@ -48,7 +60,7 @@ const COLUMNS: Column<SchoolEvent>[] = [
   },
   { id: 'start', header: 'Inicio', sortKey: 'start', minWidth: 110, className: 'whitespace-nowrap text-muted tabular-nums', cell: (e) => formatDateOnly(e.start_date) },
   { id: 'end', priority: 'low', header: 'Fin', sortKey: 'end', minWidth: 110, className: 'whitespace-nowrap text-muted tabular-nums', cell: (e) => formatDateOnly(e.end_date) || '—' },
-  { id: 'kind', header: 'Tipo', sortKey: 'kind', minWidth: 150, cell: (e) => <Badge variant="info">{e.kind_label}</Badge> },
+  { id: 'kind', header: 'Tipo', sortKey: 'kind', minWidth: 150, cell: (e) => <EventKindChip kind={e.kind} label={e.kind_label} /> },
   { id: 'level', priority: 'low', header: 'Nivel', sortKey: 'level', minWidth: 110, className: 'text-muted', cell: (e) => levelLabel(e.level) },
   { id: 'description', header: 'Descripción', minWidth: 200, defaultHidden: true, className: 'text-xs text-muted', cell: (e) => e.description || '—' },
 ];

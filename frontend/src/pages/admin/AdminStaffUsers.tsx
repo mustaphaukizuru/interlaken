@@ -72,8 +72,6 @@ export default function AdminStaffUsers() {
   const [confirming, setConfirming] = useState<{ action: BulkActionDef; one?: StaffUser } | null>(null);
   const [toEdit, setToEdit] = useState<StaffUser | null>(null);
   const [toView, setToView] = useState<StaffUser | null>(null);
-  // «Administrador» is never one click away: the select asks first (QA 2026-11-24).
-  const [toPromote, setToPromote] = useState<StaffUser | null>(null);
   // Back to a cafetería-only login (Personal, 2026-11-25).
   const [toRemove, setToRemove] = useState<StaffUser | null>(null);
   const isLg = useMediaQuery('(min-width: 1024px)');
@@ -111,21 +109,6 @@ export default function AdminStaffUsers() {
     onSuccess: () => { invalidate(); setToToggle(null); toast.success('Actualizado.'); },
     onError: onErr,
   });
-  // A role change says what happened, to whom (it used to save in silence).
-  const changeRole = useMutation({
-    mutationFn: ({ user, role }: { user: StaffUser; role: StaffUser['role'] }) => portalApi.updateStaff(user.id, { role }),
-    onSuccess: (_r, { user, role }) => {
-      invalidate();
-      setToPromote(null);
-      toast.success(`${user.full_name || user.email} ahora es ${ROLE[role] ?? role}.`);
-    },
-    onError: onErr,
-  });
-  const pickRole = (u: StaffUser, role: StaffUser['role']) => {
-    if (role === u.role) return;
-    if (role === 'admin') setToPromote(u);
-    else changeRole.mutate({ user: u, role });
-  };
   const reset = useMutation({
     mutationFn: (u: StaffUser) => portalApi.resetStaffPassword(u.id).then((r) => ({ user: u, password: r.data.temporary_password })),
     onSuccess: (r) => { setToReset(null); setRevealed(r); },
@@ -168,21 +151,10 @@ export default function AdminStaffUsers() {
         : <Badge variant={u.is_active ? 'success' : 'neutral'}>{u.is_active ? 'Activa' : 'Inactiva'}</Badge>),
     },
     {
-      id: 'role', header: 'Rol', sortKey: 'role', minWidth: 150,
-      cell: (u) => (u.is_superuser || u.id === me?.id ? (
-        <Badge variant={u.role === 'admin' ? 'info' : 'neutral'}>{ROLE[u.role] ?? u.role}</Badge>
-      ) : (
-        <select
-          aria-label={`Rol de ${u.email}`}
-          className="input-field min-h-[36px] w-auto py-1 text-xs"
-          value={u.role}
-          disabled={patch.isPending || changeRole.isPending}
-          onChange={(e) => pickRole(u, e.target.value as StaffUser['role'])}
-        >
-          <option value="admin">Administrador</option>
-          <option value="staff">Personal</option>
-        </select>
-      )),
+      // A chip for everyone (LIVE-CHECK 2026-12-02, C21): a live select changed a
+      // role in one click. The role changes in «Editar», after a confirmation.
+      id: 'role', header: 'Rol', sortKey: 'role', minWidth: 130,
+      cell: (u) => <Badge variant={u.role === 'admin' ? 'info' : 'neutral'}>{ROLE[u.role] ?? u.role}</Badge>,
     },
     {
       id: 'access', priority: 'low', header: 'Puesto y áreas', minWidth: 180,
@@ -274,11 +246,10 @@ export default function AdminStaffUsers() {
           pinActions
           rowActions={(u) => (
             <>
-              {managed(u) && !u.archived_at && (
-                <button type="button" className={ROW_ACTION} onClick={() => setToEdit(u)} aria-label={`Editar ${u.email}`}>
-                  <Pencil className="h-4 w-4" aria-hidden="true" /> Editar
-                </button>
-              )}
+              {/* Every row, own account and superusers included: the dialog says what can change. */}
+              <button type="button" className={ROW_ACTION} onClick={() => setToEdit(u)} aria-label={`Editar ${u.email}`}>
+                <Pencil className="h-4 w-4" aria-hidden="true" /> Editar
+              </button>
               {isLg ? (
                 <RowActionsMenu label={`Más acciones para ${u.email}`} items={menuItems(u)} />
               ) : menuItems(u).map((it) => {
@@ -353,7 +324,7 @@ export default function AdminStaffUsers() {
         renderPlan={removalPlanNote(confirming?.action, 'staff')}
         onDone={(r) => { if (!r.failed.length) selection.onClear(); }}
       />
-      <EditStaffModal user={toEdit} onClose={() => setToEdit(null)} onSaved={invalidate} />
+      <EditStaffModal user={toEdit} meId={me?.id} onClose={() => setToEdit(null)} onSaved={invalidate} />
       <StaffActivityModal user={toView} onClose={() => setToView(null)} />
 
       <ConfirmDialog
@@ -368,15 +339,6 @@ export default function AdminStaffUsers() {
           : `${toToggle?.email} podrá volver a iniciar sesión.`}
         confirmLabel={toToggle?.is_active ? 'Desactivar' : 'Reactivar'}
         loading={patch.isPending}
-      />
-      <ConfirmDialog
-        open={!!toPromote}
-        onClose={() => { if (!changeRole.isPending) setToPromote(null); }}
-        onConfirm={() => toPromote && changeRole.mutate({ user: toPromote, role: 'admin' })}
-        title="Hacer administrador"
-        message={`${toPromote?.full_name || toPromote?.email || ''} tendrá acceso completo a la consola: el dinero (cafetería y pagos), los usuarios del personal y los ajustes del colegio.`}
-        confirmLabel="Hacer administrador"
-        loading={changeRole.isPending}
       />
       <ConfirmDialog
         open={!!toReset}
@@ -543,36 +505,81 @@ function RevealModal({ data, onClose }: { data: Revealed | null; onClose: () => 
   );
 }
 
-/** Name and email; the email is also the address the person signs in with through Google. */
-function EditStaffModal({ user, onClose, onSaved }: { user: StaffUser | null; onClose: () => void; onSaved: () => void }) {
+/** What a role means, said once in the edit dialog and in its confirmation. */
+const ROLE_MEANS: Record<StaffUser['role'], string> = {
+  admin: 'tendrá acceso completo a la consola: el dinero (cafetería y pagos), los usuarios del personal y los ajustes del colegio.',
+  staff: 'verá solo las áreas de su puesto: revise su «Puesto y áreas» después del cambio.',
+};
+
+/**
+ * Name, email and role. The email is also the address the person signs in
+ * with through Google. A role never changes in one click (LIVE-CHECK
+ * 2026-12-02, C21): saving a new role first asks «¿Cambiar el rol de … de … a
+ * …?». The server keeps its own rules (no own role, at least one active admin,
+ * superusers only in the technical panel); the dialog says them before asking.
+ */
+function EditStaffModal({ user, meId, onClose, onSaved }: { user: StaffUser | null; meId?: number; onClose: () => void; onSaved: () => void }) {
   const guard = useDirtyCloseGuard(onClose);
   return (
     <>
       <Modal open={!!user} onClose={guard.requestClose} title="Editar cuenta" maxWidth={480}>
-        {user && <EditStaffForm key={user.id} user={user} onClose={onClose} onCancel={guard.requestClose} onDirty={guard.reportDirty} onSaved={onSaved} />}
+        {user && (user.is_superuser ? (
+          <SuperuserNotice user={user} onClose={onClose} />
+        ) : (
+          <EditStaffForm key={user.id} user={user} own={user.id === meId} onClose={onClose} onCancel={guard.requestClose} onDirty={guard.reportDirty} onSaved={onSaved} />
+        ))}
       </Modal>
       {guard.dialog}
     </>
   );
 }
 
-function EditStaffForm({ user, onClose, onCancel, onDirty, onSaved }: {
-  user: StaffUser; onClose: () => void; onCancel: () => void; onDirty: (dirty: boolean) => void; onSaved: () => void;
+/** A superuser row opens the same dialog, read only: the API refuses any change from here. */
+function SuperuserNotice({ user, onClose }: { user: StaffUser; onClose: () => void }) {
+  return (
+    <div className="space-y-4">
+      <dl className="grid gap-3 rounded-md bg-cream-2 p-4 text-sm">
+        <div><dt className="text-xs font-semibold uppercase tracking-wide text-subtle">Nombre</dt><dd className="mt-0.5 text-ink">{user.full_name || '—'}</dd></div>
+        <div><dt className="text-xs font-semibold uppercase tracking-wide text-subtle">Correo</dt><dd className="mt-0.5 break-all text-ink">{user.email}</dd></div>
+        <div><dt className="text-xs font-semibold uppercase tracking-wide text-subtle">Rol</dt><dd className="mt-0.5 text-ink">{ROLE[user.role] ?? user.role} · Superusuario</dd></div>
+      </dl>
+      <p className="text-sm text-muted">Las cuentas superusuario se administran desde el panel técnico: aquí no se pueden cambiar.</p>
+      <div className="flex justify-end">
+        <Button type="button" onClick={onClose} className="min-h-[44px]">Cerrar</Button>
+      </div>
+    </div>
+  );
+}
+
+function EditStaffForm({ user, own, onClose, onCancel, onDirty, onSaved }: {
+  user: StaffUser; own: boolean; onClose: () => void; onCancel: () => void; onDirty: (dirty: boolean) => void; onSaved: () => void;
 }) {
-  const [start] = useState(() => ({ first_name: user.first_name, last_name: user.last_name, email: user.email }));
+  const [start] = useState(() => ({ first_name: user.first_name, last_name: user.last_name, email: user.email, role: user.role }));
   const [form, setForm] = useState(start);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
+  // Saving a new role shows this step first; nothing is sent until «Cambiar rol».
+  const [confirmingRole, setConfirmingRole] = useState(false);
+  const roleChanged = form.role !== user.role;
+  const name = user.full_name || user.email;
   useReportDirty(valuesDiffer(form, start), onDirty);
   const save = useMutation({
-    mutationFn: () => portalApi.updateStaff(user.id, form),
-    onSuccess: () => { onSaved(); toast.success('Cuenta actualizada.'); onClose(); },
+    mutationFn: () => {
+      const { role, ...rest } = form;
+      return portalApi.updateStaff(user.id, roleChanged ? { ...rest, role } : rest);
+    },
+    onSuccess: () => {
+      onSaved();
+      toast.success(roleChanged ? `${name} ahora es ${ROLE[form.role] ?? form.role}.` : 'Cuenta actualizada.');
+      onClose();
+    },
     onError: (e: unknown) => {
+      setConfirmingRole(false);
       const f = fieldErrorsOrNull(e);
       if (f && Object.keys(f).length) setErrors(f);
       else toast.error(apiErrorMessage(e, 'No se pudo guardar.'));
     },
   });
-  const field = (k: keyof typeof form) => ({
+  const field = (k: 'first_name' | 'last_name' | 'email') => ({
     value: form[k],
     error: errors[k],
     onChange: (e: { target: { value: string } }) => { setForm({ ...form, [k]: e.target.value }); setErrors({ ...errors, [k]: undefined }); },
@@ -580,8 +587,25 @@ function EditStaffForm({ user, onClose, onCancel, onDirty, onSaved }: {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!form.first_name.trim()) { setErrors({ first_name: 'Requerido.' }); return; }
+    if (roleChanged) { setConfirmingRole(true); return; }
     save.mutate();
   };
+
+  if (confirmingRole) {
+    return (
+      <div className="space-y-4" role="group" aria-labelledby="role-confirm-title">
+        <p id="role-confirm-title" className="font-head text-base font-semibold text-ink">
+          ¿Cambiar el rol de {name} de {ROLE[user.role] ?? user.role} a {ROLE[form.role] ?? form.role}?
+        </p>
+        <p className="text-sm text-muted">{name} {ROLE_MEANS[form.role]}</p>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button type="button" variant="secondary" onClick={() => setConfirmingRole(false)} disabled={save.isPending} className="min-h-[44px]">Volver</Button>
+          <Button type="button" onClick={() => save.mutate()} loading={save.isPending} className="min-h-[44px]">Cambiar rol</Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -589,6 +613,25 @@ function EditStaffForm({ user, onClose, onCancel, onDirty, onSaved }: {
         <Input label="Apellidos" autoComplete="off" {...field('last_name')} />
       </div>
       <Input label="Correo" type="email" inputMode="email" autoComplete="off" required hint="También es el correo con el que entra con «Continuar con Google»." {...field('email')} />
+      <div>
+        <label className="label" htmlFor={`edit-role-${user.id}`}>Rol</label>
+        <select
+          id={`edit-role-${user.id}`}
+          className="input-field min-h-[44px]"
+          value={form.role}
+          disabled={own}
+          aria-describedby={`edit-role-${user.id}-hint`}
+          onChange={(e) => setForm({ ...form, role: e.target.value as StaffUser['role'] })}
+        >
+          <option value="staff">Personal (solo las áreas de su puesto)</option>
+          <option value="admin">Administrador (todo el portal)</option>
+        </select>
+        <p id={`edit-role-${user.id}-hint`} className="mt-1 text-xs text-subtle">
+          {own
+            ? 'No puede cambiar su propio rol: otro administrador puede hacerlo.'
+            : 'Al guardar un rol nuevo se le pedirá confirmarlo.'}
+        </p>
+      </div>
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button type="button" variant="secondary" onClick={onCancel} className="min-h-[44px]">Cancelar</Button>
         <Button type="submit" loading={save.isPending} className="min-h-[44px]">Guardar cambios</Button>

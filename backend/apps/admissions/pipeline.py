@@ -30,9 +30,18 @@ from apps.core.permissions import IsAdmin
 from .models import Registration
 from .required_docs import active_catalog, build_checklist, prefetch_checklist
 
+# «Plantillas de admisiones» uses the Spanish data names of «Mensajes del
+# expediente» (process_messages.PLACEHOLDERS: {tutor}, {alumno}, {faltantes},
+# {liga}; LIVE-CHECK 2026-12-02, C28). Texts saved before used the English
+# names: those stay valid and render exactly as before (each English name is
+# an alias of its Spanish one, with the same value).
+MISSING_DOCS_PLACEHOLDERS = ('tutor', 'alumno', 'faltantes', 'liga')
+LEGACY_MISSING_DOCS_PLACEHOLDERS = {
+    'parent_name': 'tutor', 'child_name': 'alumno', 'missing_list': 'faltantes', 'upload_url': 'liga',
+}
 DEFAULT_MISSING_DOCS_TEMPLATE = (
-    'Hola {parent_name}:\n\nPara completar la inscripción de {child_name} nos falta recibir:\n{missing_list}\n\n'
-    'Puede subirlos desde este enlace: {upload_url}\n\nGracias,\nAdmisiones Colegio Interlaken'
+    'Hola {tutor}:\n\nPara completar la inscripción de {alumno} nos falta recibir:\n{faltantes}\n\n'
+    'Puede subirlos desde este enlace: {liga}\n\nGracias,\nAdmisiones Colegio Interlaken'
 )
 STATUS_ORDER = [Registration.Status.SUBMITTED, Registration.Status.REVIEWING, Registration.Status.APPROVED,
                 Registration.Status.COMPLETE, Registration.Status.REJECTED]
@@ -110,10 +119,18 @@ def render_missing_docs(reg: Registration, template: str | None = None, upload_u
     the pipeline uses a placeholder so previewing never rotates a family's link."""
     c = checklist(reg)
     upload_url = upload_url or f"{(settings.FRONTEND_URL or '').rstrip('/')}/inscripcion/documentos?rid={reg.id}&token=…"
-    text = (template or _template()).format(
-        parent_name=name_case(reg.parent1_name), child_name=name_case(f'{reg.child_first_name} {reg.child_last_name}'),
-        missing_list='\n'.join(f'• {m}' for m in c['missing']) or '• (nada pendiente)', upload_url=upload_url)
+    text = (template or _template()).format(**missing_docs_values(
+        tutor=name_case(reg.parent1_name), alumno=name_case(f'{reg.child_first_name} {reg.child_last_name}'),
+        faltantes='\n'.join(f'• {m}' for m in c['missing']) or '• (nada pendiente)', liga=upload_url))
     return text, c['missing']
+
+
+def missing_docs_values(*, tutor: str, alumno: str, faltantes: str, liga: str) -> dict[str, str]:
+    """Every name the missing-documents template may use, the Spanish ones and
+    their older English aliases, each alias with its Spanish name's value."""
+    values = {'tutor': tutor, 'alumno': alumno, 'faltantes': faltantes, 'liga': liga}
+    values.update({old: values[new] for old, new in LEGACY_MISSING_DOCS_PLACEHOLDERS.items()})
+    return values
 
 
 def _password() -> str:
@@ -151,15 +168,19 @@ class TemplatesView(APIView):
 
     def get(self, request):
         return Response({'missing_docs': _template(), 'default_missing_docs': DEFAULT_MISSING_DOCS_TEMPLATE,
-                         'placeholders': ['{parent_name}', '{child_name}', '{missing_list}', '{upload_url}']})
+                         'placeholders': ['{' + p + '}' for p in MISSING_DOCS_PLACEHOLDERS],
+                         # The older English names a saved text may still use (they keep working).
+                         'legacy_placeholders': {'{' + old + '}': '{' + new + '}'
+                                                 for old, new in LEGACY_MISSING_DOCS_PLACEHOLDERS.items()}})
 
     def patch(self, request):
         from apps.content.models import SiteSettings
         tpl = str(request.data.get('missing_docs') or '')[:4000]
         try:
-            tpl.format(parent_name='', child_name='', missing_list='', upload_url='')
+            tpl.format(**missing_docs_values(tutor='', alumno='', faltantes='', liga=''))
         except (KeyError, IndexError, ValueError):
-            return Response({'missing_docs': ['Solo puede usar {parent_name}, {child_name}, {missing_list} y {upload_url}.']}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'missing_docs': ['Solo puede usar {tutor}, {alumno}, {faltantes} y {liga}.']},
+                            status=status.HTTP_400_BAD_REQUEST)
         s = SiteSettings.load()
         s.tpl_missing_docs = tpl
         s.save()

@@ -97,6 +97,8 @@ export default function AdminArco() {
   const from = get('desde');
   const to = get('hasta');
   const sort = parseSort(get('orden'));
+  // A search or filter with no match is «Sin resultados», not an empty queue (C25).
+  const arcoFiltered = !!(q || tipo || vencidas || from || to);
   const filters: Omit<ArcoListParams, 'page'> = {
     q: q || undefined,
     status: estado === 'all' ? undefined : estado || 'open',
@@ -223,7 +225,16 @@ export default function AdminArco() {
               exportMenu={<ExportMenu label="Exportar seleccionadas" filenamePrefix="solicitudes_arco" selectedCount={selection.count} forceSelected fetch={fetchExport} />}
             />
           )}
-          empty={{ icon: ShieldCheck, title: 'Sin solicitudes', description: 'Cuando una familia ejerza sus derechos ARCO aparecerá aquí con su fecha límite.' }}
+          noResults={arcoFiltered ? {
+            onClear: () => set({ q: null, tipo: null, vencidas: null, desde: null, hasta: null, page: null }),
+            description: 'Ninguna solicitud coincide con la búsqueda o los filtros.',
+          } : undefined}
+          empty={{
+            icon: ShieldCheck,
+            title: estado && estado !== 'all' ? 'Ninguna solicitud en este estado' : 'Sin solicitudes ARCO abiertas',
+            description: 'Las familias las envían desde «Privacidad» en su portal y llegan aquí solas, con su fecha límite. Las que lleguen a privacidad@ o por WhatsApp, regístrelas usted.',
+            action: <Button size="sm" onClick={() => setIntake(true)}><Plus size={16} aria-hidden="true" /> Registrar solicitud recibida</Button>,
+          }}
         />
       </Card>
 

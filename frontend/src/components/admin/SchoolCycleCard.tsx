@@ -151,6 +151,7 @@ export function SchoolCycleCard({ value, loaded }: { value: number | undefined; 
           >
             {NEXT_CYCLE_MONTHS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
           </select>
+          <p className="mt-1 text-xs text-subtle">Se guarda en cuanto lo cambia.</p>
         </div>
         <p className="mt-3 inline-flex items-start gap-1.5 font-medium text-ink" aria-live="polite">
           <CalendarRange className="mt-0.5 h-4 w-4 flex-shrink-0 text-purple" aria-hidden="true" />

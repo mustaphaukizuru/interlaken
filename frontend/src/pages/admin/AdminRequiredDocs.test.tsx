@@ -41,6 +41,8 @@ describe('AdminRequiredDocs', () => {
     expect(within(card('Acta de nacimiento')).getByText('Original y 2 copias')).toBeInTheDocument();
     expect(within(card('Acta de nacimiento')).getByText('3 archivos de familias')).toBeInTheDocument();
     expect(within(card('Cartilla de vacunación')).getByText('Varios archivos')).toBeInTheDocument();
+    // C34: the level chips say what they mean.
+    expect(within(card('Acta de nacimiento')).getByText('Se pide en:')).toBeInTheDocument();
     const summary = screen.getByRole('complementary', { name: 'Resumen por nivel' });
     expect(within(summary).getByText('Preescolar').nextSibling).toHaveTextContent('3 documentos');
     expect(within(summary).getByText('Primaria').nextSibling).toHaveTextContent('3 documentos');

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowDown, ArrowUp, Blocks, BookOpen, CalendarDays, Camera, CircleDollarSign, ClipboardList, Coffee, CornerDownRight, CreditCard, FileText, GraduationCap,
+  ArrowDown, ArrowUp, Blocks, Check, BookOpen, CalendarDays, Camera, CircleDollarSign, ClipboardList, Coffee, CornerDownRight, CreditCard, FileText, GraduationCap,
   Mail, MapPin, MonitorSmartphone, Pencil, Phone, Plus, Receipt, RotateCcw, Trash2, Upload, UserPlus, Users,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -33,7 +33,9 @@ import { CHROME_DEFAULTS, copyrightWithToken, fixedCopyrightYear, resolveChrome,
 import { CHROME_KEYS, mergeChrome } from '@/lib/chromeMerge';
 import { SiteTextsEditor } from '@/components/admin/SiteTextsEditor';
 import { apiFieldErrors } from '@/lib/apiErrors';
-import { HrefInput } from '@/cms/editor/fields/LinkField';
+import { HrefInput, useSitePages } from '@/cms/editor/fields/LinkField';
+import { describeHref } from '@/cms/editor/fields/links';
+import { SaveBar, SaveButton, UNSAVED_NOTE } from '@/components/admin/SaveBar';
 import { IconField, type IconChoice } from '@/cms/editor/fields/IconField';
 import { TextField } from '@/cms/editor/fields/TextField';
 
@@ -96,6 +98,7 @@ function ChromeEditor() {
   const [draft, setDraft] = useState<SiteChrome | null>(null);
   const [error, setError] = useState('');
   const value = draft ?? resolveChrome(data?.chrome);
+  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(resolveChrome(data?.chrome));
   const set = (patch: Partial<SiteChrome>) => setDraft({ ...value, ...patch });
   const setButton = (i: number, patch: Partial<SiteChrome['header_buttons'][number]>) => set({ header_buttons: value.header_buttons.map((b, j) => (j === i ? { ...b, ...patch } : b)) });
   const save = useMutation({
@@ -134,7 +137,7 @@ function ChromeEditor() {
                 <Input label="Texto" value={b.label} onChange={(e) => setButton(i, { label: e.target.value })} />
                 <HrefInput id={`chrome-btn-${i}`} label="Destino" value={b.href} onChange={(href) => setButton(i, { href })} />
                 <label className="flex min-h-[44px] items-center gap-2 text-sm"><input type="checkbox" checked={!!b.primary} onChange={(e) => setButton(i, { primary: e.target.checked })} /> Destacado</label>
-                <Button type="button" size="sm" variant="ghost" aria-label={`Quitar botón ${b.label}`} onClick={() => set({ header_buttons: value.header_buttons.filter((_, j) => j !== i) })}><Trash2 size={14} aria-hidden="true" /></Button>
+                <button type="button" className={ROW_BTN_DANGER} aria-label={`Quitar el botón ${b.label || i + 1}`} onClick={() => set({ header_buttons: value.header_buttons.filter((_, j) => j !== i) })}><Trash2 size={15} aria-hidden="true" /> Quitar</button>
               </div>
               <IconField id={`chrome-btn-icon-${i}`} label="Ícono" value={b.icon ?? ''} onChange={(icon) => setButton(i, { icon: icon || undefined })} choices={NAV_ICON_CHOICES} allowNone compact />
             </div>
@@ -168,12 +171,42 @@ function ChromeEditor() {
           <IconField id="chrome-sticky-icon" label="Ícono del botón de la barra móvil" value={value.sticky_icon} onChange={(icon) => set({ sticky_icon: icon })} choices={NAV_ICON_CHOICES} allowNone compact hint="Sin elegir: una tarjeta si lleva a /pagos, un calendario si lleva a la visita." />
         </div>
         {error && <p className="text-sm text-coral-600" role="alert">{error}</p>}
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={() => save.mutate({})} disabled={save.isPending}><RotateCcw size={14} aria-hidden="true" /> Restablecer textos originales</Button>
-          <Button type="submit" loading={save.isPending} disabled={!draft}>Guardar</Button>
-        </div>
+        <SaveBar note={dirty ? UNSAVED_NOTE : undefined}>
+          <Button type="button" size="sm" variant="ghost" className="text-sm" onClick={() => save.mutate({})} disabled={save.isPending}><RotateCcw size={14} aria-hidden="true" /> Restablecer textos originales</Button>
+          <SaveButton type="submit" label="Guardar encabezado y pie" dirty={dirty} loading={save.isPending} />
+        </SaveBar>
       </form>
     </Card>
+  );
+}
+
+/** A small labelled control of the menu editor: icon and word, never an icon alone (C19). */
+const ROW_BTN =
+  'inline-flex min-h-[44px] items-center gap-1 rounded-sm border border-line bg-white px-2 text-sm font-medium text-ink transition-colors hover:border-purple/40 hover:bg-purple/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple/30 disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-[36px]';
+const ROW_BTN_DANGER = `${ROW_BTN} text-coral-700 hover:border-coral-600/40 hover:bg-coral-50`;
+
+/** «Subir» / «Bajar» with the item's name, so a screen reader hears what moves. */
+function MoveButtons({ name, index, total, onMove }: { name: string; index: number; total: number; onMove: (d: -1 | 1) => void }) {
+  return (
+    <>
+      <button type="button" className={ROW_BTN} disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Subir ${name}`}>
+        <ArrowUp size={15} aria-hidden="true" /> Subir
+      </button>
+      <button type="button" className={ROW_BTN} disabled={index === total - 1} onClick={() => onMove(1)} aria-label={`Bajar ${name}`}>
+        <ArrowDown size={15} aria-hidden="true" /> Bajar
+      </button>
+    </>
+  );
+}
+
+/** Where a link goes, by page name and address, wrapping instead of «Colegiaturas y caf…». */
+function LinkDestination({ to }: { to: string }) {
+  const info = describeHref(to, useSitePages());
+  return (
+    <p className="mt-0.5 text-sm text-muted [overflow-wrap:anywhere]">
+      <CornerDownRight size={13} className="mr-1 inline align-[-2px] text-subtle" aria-hidden="true" />
+      {info.title}{info.detail && info.detail !== info.title ? <span className="text-subtle"> · {info.detail}</span> : null}
+    </p>
   );
 }
 
@@ -184,16 +217,21 @@ function MenuEditor() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [customOverride, setCustomOverride] = useState<boolean | null>(null);
   const [error, setError] = useState('');
+  // The one link open for editing («g-i»); the rest stay a compact row (C19:
+  // three nested cards of about 590 px per link on a phone).
+  const [editing, setEditing] = useState<string | null>(null);
   const stored = data?.menu ?? [];
   const custom = customOverride ?? stored.length > 0;
-  const menu = draft ?? (stored.length > 0 ? stored : DEFAULT_MENU);
+  const base = stored.length > 0 ? stored : DEFAULT_MENU;
+  const menu = draft ?? base;
+  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(base);
   const setMenu = (next: MenuGroup[] | ((m: MenuGroup[]) => MenuGroup[])) => setDraft(typeof next === 'function' ? next(menu) : next);
   const setCustom = setCustomOverride;
   const save = useMutation({
     mutationFn: (value: MenuGroup[]) => contentApi.adminUpdateSettings({ menu: value }),
     onSuccess: (_res, value) => {
       toast.success(value.length ? 'Menú guardado. El sitio lo muestra en unos minutos.' : 'El sitio vuelve a usar el menú integrado.');
-      setError(''); setDraft(null); setCustomOverride(null); setConfirmReset(false);
+      setError(''); setDraft(null); setCustomOverride(null); setConfirmReset(false); setEditing(null);
       qc.setQueryData<{ menu?: MenuGroup[] }>(['admin-site-settings'], (prev) => (prev ? { ...prev, menu: value } : prev));
       qc.invalidateQueries({ queryKey: ['admin-site-settings'] }); qc.invalidateQueries({ queryKey: ['site-settings'] });
     },
@@ -201,6 +239,17 @@ function MenuEditor() {
   });
   const setGroup = (gi: number, patch: Partial<MenuGroup>) => setMenu((m) => m.map((g, i) => (i === gi ? { ...g, ...patch } : g)));
   const setItem = (gi: number, ii: number, patch: Partial<MenuGroup['items'][number]>) => setGroup(gi, { items: menu[gi].items.map((it, j) => (j === ii ? { ...it, ...patch } : it)) });
+  /** Moving a group or link keeps the open editor on the same link. */
+  const moveGroup = (gi: number, d: -1 | 1) => {
+    setMenu((m) => moveAt(m, gi, d));
+    if (editing?.startsWith(`${gi}-`)) setEditing(`${gi + d}-${editing.split('-')[1]}`);
+    else if (editing?.startsWith(`${gi + d}-`)) setEditing(`${gi}-${editing.split('-')[1]}`);
+  };
+  const moveItem = (gi: number, ii: number, d: -1 | 1) => {
+    setGroup(gi, { items: moveAt(menu[gi].items, ii, d) });
+    if (editing === `${gi}-${ii}`) setEditing(`${gi}-${ii + d}`);
+    else if (editing === `${gi}-${ii + d}`) setEditing(`${gi}-${ii}`);
+  };
   if (isLoading) return <Card><ListSkeleton /></Card>;
   // Without the stored menu the editor would show the built-in one and
   // «Guardar menú» would overwrite the real custom menu: no editing until it loads.
@@ -216,44 +265,82 @@ function MenuEditor() {
     );
   }
   return (
-    <Card>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+    <Card className="max-sm:p-4">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-head text-lg font-bold text-ink">Menú del sitio</h2>
-        <div className="flex gap-2">
-          {custom && <Button size="sm" variant="ghost" onClick={() => setConfirmReset(true)}><RotateCcw size={14} aria-hidden="true" /> Volver al menú integrado</Button>}
-          <Button size="sm" onClick={() => { setCustom(true); save.mutate(menu); }} loading={save.isPending}>Guardar menú</Button>
-        </div>
+        {custom && <Button size="sm" variant="ghost" className="text-sm" onClick={() => setConfirmReset(true)}><RotateCcw size={14} aria-hidden="true" /> Volver al menú integrado</Button>}
       </div>
-      {!custom && <p className="mb-3 rounded-sm bg-cream-2 px-3 py-2 text-xs text-muted">Actualmente el sitio usa el menú integrado. Edite y guarde para reemplazarlo.</p>}
+      <p className="mb-4 text-sm text-muted">Cada grupo es un título del menú y abre sus enlaces. Use «Subir» y «Bajar» para cambiar el orden y «Editar» para cambiar el texto, el destino o el ícono de un enlace.</p>
+      {!custom && <p className="mb-3 rounded-sm bg-cream-2 px-3 py-2 text-sm text-muted">Actualmente el sitio usa el menú integrado. Edite y guarde para reemplazarlo.</p>}
       {error && <p className="mb-3 text-sm text-coral-600" role="alert">{error}</p>}
       <div className="space-y-4">
-        {menu.map((g, gi) => (
-          <fieldset key={gi} className="rounded-md border border-line p-3">
-            <div className="mb-2 flex items-end gap-2">
-              <div className="flex-1"><Input label="Grupo" value={g.label} onChange={(e) => setGroup(gi, { label: e.target.value })} /></div>
-              <button type="button" aria-label="Subir grupo" disabled={gi === 0} className="rounded-sm p-2 text-subtle hover:text-ink disabled:opacity-30" onClick={() => setMenu((m) => moveAt(m, gi, -1))}><ArrowUp size={16} /></button>
-              <button type="button" aria-label="Bajar grupo" disabled={gi === menu.length - 1} className="rounded-sm p-2 text-subtle hover:text-ink disabled:opacity-30" onClick={() => setMenu((m) => moveAt(m, gi, 1))}><ArrowDown size={16} /></button>
-              <button type="button" aria-label="Eliminar grupo" className="rounded-sm p-2 text-subtle hover:text-coral-600" onClick={() => setMenu((m) => m.filter((_, i) => i !== gi))}><Trash2 size={16} /></button>
-            </div>
-            <ul className="space-y-2">
-              {g.items.map((it, ii) => (
-                <li key={ii} className="grid items-end gap-2 rounded-sm bg-cream-2 p-2 sm:grid-cols-2 xl:grid-cols-[1fr_1.4fr_190px_auto]">
-                  <Input label="Texto" value={it.label} onChange={(e) => setItem(gi, ii, { label: e.target.value })} />
-                  <HrefInput id={`menu-to-${gi}-${ii}`} label="Destino" value={it.to} onChange={(to) => setItem(gi, ii, { to })} />
-                  <IconField id={`ic-${gi}-${ii}`} label="Ícono" value={it.icon ?? ''} onChange={(icon) => setItem(gi, ii, { icon })} choices={NAV_ICON_CHOICES} allowNone compact />
-                  <div className="flex gap-1 pb-1">
-                    <button type="button" aria-label="Subir enlace" disabled={ii === 0} className="rounded-sm p-1 text-subtle hover:text-ink disabled:opacity-30" onClick={() => setGroup(gi, { items: moveAt(g.items, ii, -1) })}><ArrowUp size={14} /></button>
-                    <button type="button" aria-label="Bajar enlace" disabled={ii === g.items.length - 1} className="rounded-sm p-1 text-subtle hover:text-ink disabled:opacity-30" onClick={() => setGroup(gi, { items: moveAt(g.items, ii, 1) })}><ArrowDown size={14} /></button>
-                    <button type="button" aria-label="Quitar enlace" className="rounded-sm p-1 text-subtle hover:text-coral-600" onClick={() => setGroup(gi, { items: g.items.filter((_, j) => j !== ii) })}><Trash2 size={14} /></button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <Button type="button" size="sm" variant="ghost" className="mt-2" onClick={() => setGroup(gi, { items: [...g.items, { label: '', to: '/', icon: '' }] })}><Plus size={14} aria-hidden="true" /> Agregar enlace</Button>
-          </fieldset>
-        ))}
-        <Button type="button" size="sm" variant="secondary" onClick={() => setMenu((m) => [...m, { label: 'Nuevo grupo', items: [{ label: '', to: '/', icon: '' }] }])} disabled={menu.length >= 8}><Plus size={14} aria-hidden="true" /> Agregar grupo</Button>
+        {menu.map((g, gi) => {
+          const groupName = g.label.trim() ? `el grupo «${g.label.trim()}»` : `el grupo ${gi + 1}`;
+          return (
+            <section key={gi} aria-label={`Grupo ${gi + 1}: ${g.label || 'sin nombre'}`} data-menu-group="" className="overflow-hidden rounded-md border border-purple/20 bg-white">
+              {/* The group: a tinted bar with its name and its own controls. */}
+              <div className="flex flex-wrap items-end gap-2 border-l-4 border-purple bg-purple/5 px-3 py-3">
+                <div className="min-w-[12rem] flex-1">
+                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-purple" htmlFor={`menu-group-${gi}`}>
+                    Grupo {gi + 1} de {menu.length}<span className="sr-only">: nombre del grupo</span>
+                  </label>
+                  <input id={`menu-group-${gi}`} className="input-field font-semibold" value={g.label} onChange={(e) => setGroup(gi, { label: e.target.value })} />
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  <MoveButtons name={groupName} index={gi} total={menu.length} onMove={(d) => moveGroup(gi, d)} />
+                  <button type="button" className={ROW_BTN_DANGER} aria-label={`Eliminar ${groupName}`} onClick={() => { setMenu((m) => m.filter((_, i) => i !== gi)); setEditing(null); }}>
+                    <Trash2 size={15} className="max-sm:hidden" aria-hidden="true" /> Eliminar grupo
+                  </button>
+                </div>
+              </div>
+              {/* Its links: plain rows, indented under the group. */}
+              <ol className="divide-y divide-line" aria-label={`Enlaces de ${groupName}`}>
+                {g.items.map((it, ii) => {
+                  const key = `${gi}-${ii}`;
+                  const open = editing === key;
+                  const name = it.label.trim() ? `«${it.label.trim()}»` : `el enlace ${ii + 1}`;
+                  return (
+                    <li key={ii} data-menu-link="" className={`py-3 pl-3 pr-2 sm:pl-8 sm:pr-3 ${open ? 'bg-cream/60' : ''}`}>
+                      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+                        <div className="min-w-[12rem] flex-1">
+                          <p className="font-medium text-ink">{it.label.trim() || <span className="italic text-subtle">Sin texto</span>}</p>
+                          <LinkDestination to={it.to} />
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          <button type="button" className={ROW_BTN} aria-expanded={open} aria-label={`${open ? 'Cerrar' : 'Editar'} ${name}`} onClick={() => setEditing(open ? null : key)}>
+                            {open ? <><Check size={15} className="max-sm:hidden" aria-hidden="true" /> Listo</> : <><Pencil size={15} className="max-sm:hidden" aria-hidden="true" /> Editar</>}
+                          </button>
+                          <MoveButtons name={name} index={ii} total={g.items.length} onMove={(d) => moveItem(gi, ii, d)} />
+                          <button type="button" className={ROW_BTN_DANGER} aria-label={`Quitar ${name}`} onClick={() => { setGroup(gi, { items: g.items.filter((_, j) => j !== ii) }); setEditing(null); }}>
+                            <Trash2 size={15} className="max-sm:hidden" aria-hidden="true" /> Quitar
+                          </button>
+                        </div>
+                      </div>
+                      {open && (
+                        <div className="mt-3 grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_1.4fr_200px]">
+                          <Input label="Texto" value={it.label} onChange={(e) => setItem(gi, ii, { label: e.target.value })} />
+                          <HrefInput id={`menu-to-${gi}-${ii}`} label="Destino" value={it.to} onChange={(to) => setItem(gi, ii, { to })} />
+                          <IconField id={`ic-${gi}-${ii}`} label="Ícono" value={it.icon ?? ''} onChange={(icon) => setItem(gi, ii, { icon })} choices={NAV_ICON_CHOICES} allowNone compact />
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+              <div className="border-t border-line px-3 py-2 sm:pl-8">
+                <Button type="button" size="sm" variant="ghost" className="text-sm" onClick={() => { setGroup(gi, { items: [...g.items, { label: '', to: '/', icon: '' }] }); setEditing(`${gi}-${g.items.length}`); }}>
+                  <Plus size={14} aria-hidden="true" /> Agregar enlace a {g.label.trim() ? `«${g.label.trim()}»` : 'este grupo'}
+                </Button>
+              </div>
+            </section>
+          );
+        })}
+        <Button type="button" size="sm" variant="secondary" className="text-sm" onClick={() => { setMenu((m) => [...m, { label: 'Nuevo grupo', items: [{ label: '', to: '/', icon: '' }] }]); setEditing(`${menu.length}-0`); }} disabled={menu.length >= 8}><Plus size={14} aria-hidden="true" /> Agregar grupo</Button>
       </div>
+      <SaveBar note={dirty ? UNSAVED_NOTE : undefined}>
+        {dirty && <Button type="button" size="sm" variant="ghost" className="text-sm" onClick={() => { setDraft(null); setEditing(null); setError(''); }}>Descartar cambios</Button>}
+        <SaveButton label="Guardar menú" dirty={dirty} loading={save.isPending} onClick={() => { setCustom(true); save.mutate(menu); }} />
+      </SaveBar>
       <ConfirmDialog
         open={confirmReset}
         onClose={() => setConfirmReset(false)}
@@ -271,8 +358,8 @@ const REDIRECT_BULK: BulkActionDef[] = [
   { name: 'delete', label: 'Eliminar', planVerb: 'Se eliminarán', danger: true, icon: Trash2 },
 ];
 const PERMANENT_OPTIONS = [
-  { value: '1', label: '301 permanentes' },
-  { value: '0', label: '302 temporales' },
+  { value: '1', label: 'Permanentes' },
+  { value: '0', label: 'Temporales' },
 ];
 const REDIRECT_IMPORT_HEADERS = [{ key: 'de', required: true }, { key: 'a', required: true }, { key: 'permanente' }];
 
@@ -320,7 +407,7 @@ function RedirectsPanel() {
   const columns: Column<SiteRedirect>[] = [
     { id: 'from', header: 'Ruta antigua', sortKey: 'from', hideable: false, minWidth: 160, className: 'font-mono text-xs text-ink break-all', cell: (r) => r.from_path },
     { id: 'to', header: 'Enviar a', sortKey: 'to', minWidth: 180, className: 'font-mono text-xs text-muted break-all', cell: (r) => r.to_path },
-    { id: 'permanent', header: 'Tipo', sortKey: 'permanent', minWidth: 80, cell: (r) => <Badge variant={r.permanent ? 'info' : 'neutral'}>{r.permanent ? '301' : '302'}</Badge> },
+    { id: 'permanent', header: 'Tipo', sortKey: 'permanent', minWidth: 80, cell: (r) => <Badge variant={r.permanent ? 'info' : 'neutral'}>{r.permanent ? 'Permanente' : 'Temporal'}</Badge> },
     { id: 'hits', header: 'Visitas', sortKey: 'hits', align: 'right', minWidth: 80, className: 'tabular-nums text-muted', cell: (r) => r.hits.toLocaleString('es-MX') },
     { id: 'created', header: 'Creada', sortKey: 'created', minWidth: 140, defaultHidden: true, className: 'whitespace-nowrap text-xs text-muted', cell: (r) => formatDateTime(r.created_at) },
   ];
@@ -337,7 +424,7 @@ function RedirectsPanel() {
       <form onSubmit={submit} className="mb-4 grid items-end gap-2 sm:grid-cols-[1fr_1fr_auto_auto]">
         <Input label="Ruta antigua" value={from} onChange={(e) => setFrom(e.target.value)} placeholder="/inscripciones" error={errors.from_path} required />
         <Input label="Enviar a" value={to} onChange={(e) => setTo(e.target.value)} placeholder="/admisiones" error={errors.to_path} required />
-        <label className="flex min-h-[44px] items-center gap-2 text-sm"><input type="checkbox" checked={permanent} onChange={(e) => setPermanent(e.target.checked)} /> Permanente (301)</label>
+        <label className="flex min-h-[44px] items-center gap-2 text-sm" title="Permanente: los buscadores cambian la dirección vieja por la nueva. Temporal: la vieja volverá a usarse."><input type="checkbox" checked={permanent} onChange={(e) => setPermanent(e.target.checked)} /> Permanente</label>
         <Button type="submit" size="sm" loading={create.isPending} className="min-h-[44px]"><Plus size={14} aria-hidden="true" /> Agregar</Button>
       </form>
       <DataTable<SiteRedirect>
@@ -402,7 +489,7 @@ function RedirectsPanel() {
         api={redirectsAdminApi.import}
         headers={REDIRECT_IMPORT_HEADERS}
         templatePrefix="plantilla_redirecciones"
-        description={<>Una fila por ruta antigua. Si la ruta ya existe se actualiza su destino. «permanente»: sí (301) o no (302); vacío = sí.</>}
+        description={<>Una fila por ruta antigua. Si la ruta ya existe se actualiza su destino. «permanente»: sí o no (temporal); si la deja vacía, cuenta como sí.</>}
         onImported={() => { void qc.invalidateQueries({ queryKey: ['cms-redirects'] }); }}
       />
     </Card>

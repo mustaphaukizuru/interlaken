@@ -50,6 +50,38 @@ function longDate(iso: string | null | undefined): string {
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
+/** The day a published version went live on the site («2 de diciembre de 2026»), local time. */
+function publishedDay(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+/**
+ * What one row of «Todas las versiones» says about its time on the site
+ * (LIVE-CHECK 2026-12-02, C24): only the current one is «Vigente desde…»;
+ * an earlier one says it is earlier, from when to when, and which version
+ * replaced it (the next one published), instead of a second «Vigente desde».
+ */
+function versionPeriod(v: NoticeVersion, all: NoticeVersion[]): string {
+  if (v.status === 'borrador') return `Borrador creado el ${formatDateTime(v.created_at)}`;
+  if (v.status === 'vigente') {
+    return `Vigente desde el ${longDate(v.effective_date)}${v.published_at ? ` · publicada el ${formatDateTime(v.published_at)}` : ''}`;
+  }
+  const published = all
+    .filter((x) => x.status !== 'borrador' && x.published_at)
+    .sort((a, b) => String(a.published_at).localeCompare(String(b.published_at)));
+  const next = v.published_at ? published.find((x) => String(x.published_at) > String(v.published_at)) : undefined;
+  if (!next) return `Versión anterior: fue vigente desde el ${longDate(v.effective_date)}`;
+  const until = publishedDay(next.published_at);
+  const from = longDate(v.effective_date);
+  const startDate = new Date(`${v.effective_date}T00:00:00`);
+  const sane = from && until && !(startDate > new Date(String(next.published_at)));
+  return sane
+    ? `Versión anterior: vigente del ${from} al ${until} · la reemplazó la ${next.version}`
+    : `Versión anterior: la reemplazó la ${next.version} el ${until}`;
+}
+
 export default function AdminPrivacyNotice() {
   const { id } = useParams();
   return id ? <VersionView id={Number(id)} /> : <VersionsOverview />;
@@ -140,9 +172,7 @@ function VersionsOverview() {
                       <span className="truncate text-sm text-muted">{v.title}</span>
                     </p>
                     <p className="mt-0.5 text-xs text-subtle">
-                      {v.status === 'borrador'
-                        ? `Borrador creado el ${formatDateTime(v.created_at)}`
-                        : `Vigente desde el ${longDate(v.effective_date)}${v.published_at ? ` · publicada el ${formatDateTime(v.published_at)}` : ''}`}
+                      {versionPeriod(v, versions)}
                       {v.status !== 'borrador' && ` · ${plural(v.consent_count, 'consentimiento', 'consentimientos')} · ${plural(v.registration_count, 'inscripción', 'inscripciones')}`}
                     </p>
                   </div>
@@ -191,7 +221,10 @@ function PublishedView({ notice }: { notice: NoticeVersion }) {
               <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">Versión publicada <Badge variant={STATUS[notice.status].variant}>{STATUS[notice.status].label}</Badge></p>
               <p className="mt-1 text-muted">Su texto quedó fijo: es lo que aceptaron las familias. Para cambiarlo, cree una versión nueva desde la lista.</p>
               <p className="mt-2 text-xs text-subtle">
-                Vigente desde el {longDate(notice.effective_date)}{notice.published_at && ` · publicada el ${formatDateTime(notice.published_at)}`} · {plural(notice.consent_count, 'consentimiento', 'consentimientos')} · {plural(notice.registration_count, 'inscripción', 'inscripciones')}
+                {notice.status === 'anterior'
+                  ? `Versión anterior: fue vigente desde el ${longDate(notice.effective_date)}; el sitio ya muestra una versión más nueva`
+                  : `Vigente desde el ${longDate(notice.effective_date)}`}
+                {notice.published_at && ` · publicada el ${formatDateTime(notice.published_at)}`} · {plural(notice.consent_count, 'consentimiento', 'consentimientos')} · {plural(notice.registration_count, 'inscripción', 'inscripciones')}
               </p>
             </div>
           </div>

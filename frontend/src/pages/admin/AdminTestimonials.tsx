@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Eye, EyeOff, Pencil, Plus, Quote, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, Pencil, Plus, Quote, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card } from '@/components/ui/Card';
@@ -23,6 +23,8 @@ import { invalidateEntity } from '@/hooks/queries/keys';
 import { contentApi, type BulkActionDef, type Testimonial, type TestimonialWrite } from '@/services/api';
 import { idsParam, type ExportFormat } from '@/services/dataOps';
 import { LEVELS, PUBLISHED_OPTIONS, levelLabel, publishedMeta } from '@/lib/status/AdminContentStatus';
+import { ADMIN_PAGE_SIZE } from '@/lib/pagination';
+import { reorderPatches } from '@/components/admin/testimonials/reorderPatches';
 
 const EMPTY: TestimonialWrite = { quote: '', author: '', role: '', level: '', is_published: true, order: 0 };
 
@@ -32,32 +34,35 @@ const BULK_ACTIONS: BulkActionDef[] = [
   { name: 'delete', label: 'Eliminar', planVerb: 'Se eliminarán', danger: true, icon: Trash2 },
 ];
 
-/** Inline "Orden" editor: saves on blur or Enter, only when the number changed. */
-function OrderCell({ item, onSave }: { item: Testimonial; onSave: (order: number) => void }) {
-  const [value, setValue] = useState(String(item.order));
-  const commit = () => {
-    const next = Number.parseInt(value, 10);
-    if (Number.isNaN(next) || next < 0) { setValue(String(item.order)); return; }
-    if (next !== item.order) onSave(next);
-  };
+const MOVE_BTN =
+  'inline-flex h-11 w-11 items-center justify-center rounded-sm text-muted hover:bg-cream-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 disabled:cursor-not-allowed disabled:opacity-30 lg:h-9 lg:w-9';
+
+/** Position in the site's order, with Subir / Bajar when the whole list is shown in that order. */
+function PositionCell({ item, index, position, total, canMove, busy, onMove }: {
+  item: Testimonial; index: number; position: number | null; total: number; canMove: boolean; busy: boolean; onMove: (to: number) => void;
+}) {
   return (
-    <input
-      type="number"
-      inputMode="numeric"
-      min={0}
-      className="input-field w-20 !py-1 text-right tabular-nums"
-      aria-label={`Orden de ${item.author}`}
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur(); } }}
-    />
+    <span className="inline-flex items-center gap-1">
+      <span className="w-6 text-right font-semibold tabular-nums text-ink">{position ?? '—'}</span>
+      {canMove && (
+        <>
+          <button type="button" className={MOVE_BTN} disabled={busy || index === 0} onClick={() => onMove(index - 1)}
+            aria-label={`Subir el testimonio de ${item.author}`} title="Subir">
+            <ArrowUp className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button type="button" className={MOVE_BTN} disabled={busy || index === total - 1} onClick={() => onMove(index + 1)}
+            aria-label={`Bajar el testimonio de ${item.author}`} title="Bajar">
+            <ArrowDown className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </>
+      )}
+    </span>
   );
 }
 
 /** /admin/testimonios — quotes shown on Home and Admisiones (BACKLOG P2-15) on the
  *  Data Ops list contract (Phase 8): search, filters and sort in the URL, bulk
- *  publish/unpublish/delete, export and inline order editing. */
+ *  publish/unpublish/delete, export, and Subir / Bajar for the site's order. */
 export default function AdminTestimonials() {
   const qc = useQueryClient();
   const [page, setPage] = useUrlPage();
@@ -87,19 +92,31 @@ export default function AdminTestimonials() {
     onSuccess: () => { toast.success('Eliminado.'); setToDelete(null); invalidate(); },
     onError: () => toast.error('No se pudo eliminar.'),
   });
+  // Subir / Bajar renumber the list 1..n and save only the rows that change.
   const reorder = useMutation({
-    mutationFn: ({ id, order }: { id: number; order: number }) => contentApi.adminUpdateTestimonial(id, { order }),
+    mutationFn: async (patches: { id: number; order: number }[]) => {
+      for (const p of patches) await contentApi.adminUpdateTestimonial(p.id, { order: p.order });
+    },
     onSuccess: () => { toast.success('Orden actualizado.'); invalidate(); },
-    onError: () => toast.error('No se pudo cambiar el orden.'),
+    onError: () => { toast.error('No se pudo cambiar el orden.'); invalidate(); },
   });
+  // Moving only makes sense on the whole list in the site's order: no search,
+  // filter or other sort, and every testimonio on this page.
+  const inSiteOrder = !filters.q && !filters.published && !filters.level && (!filters.ordering || filters.ordering === 'order');
+  const canMove = inSiteOrder && !!rows && rows.length === count && count > 1;
+  const indexOf = (t: Testimonial) => rows?.findIndex((r) => r.id === t.id) ?? 0;
 
   const fetchExport = (fmt: ExportFormat, { selectedOnly }: { selectedOnly: boolean }) =>
     exportTestimonials.mutateAsync({ ...filters, fmt, ids: selectedOnly && !selection.allMatching ? idsParam(selection.ids) : undefined });
 
   const columns: Column<Testimonial>[] = [
     {
-      id: 'order', header: 'Orden', sortKey: 'order', minWidth: 96,
-      cell: (t) => <OrderCell key={`${t.id}-${t.order}`} item={t} onSave={(order) => reorder.mutate({ id: t.id, order })} />,
+      id: 'order', header: 'Posición', sortKey: 'order', minWidth: canMove ? 132 : 96,
+      cell: (t) => (
+        <PositionCell item={t} index={indexOf(t)} position={inSiteOrder ? (page - 1) * ADMIN_PAGE_SIZE + indexOf(t) + 1 : null}
+          total={rows?.length ?? 0} canMove={canMove} busy={reorder.isPending}
+          onMove={(to) => rows && reorder.mutate(reorderPatches(rows, indexOf(t), to))} />
+      ),
     },
     { id: 'quote', header: 'Testimonio', hideable: false, minWidth: 260, className: 'text-sm text-ink', cell: (t) => <span className="line-clamp-2">“{t.quote}”</span> },
     { id: 'author', header: 'Nombre', sortKey: 'author', minWidth: 140, className: 'font-medium text-ink', cell: (t) => t.author },
@@ -113,7 +130,7 @@ export default function AdminTestimonials() {
 
   return (
     <>
-      <PageHeader title="Testimonios" subtitle="Frases de familias y egresados que aparecen en Inicio y Admisiones. El orden menor aparece primero."
+      <PageHeader title="Testimonios" subtitle="Frases de familias y egresados que aparecen en Inicio y Admisiones, en el orden de esta lista. Use Subir y Bajar para cambiarlo."
         actions={(
           <div className="flex flex-wrap gap-2">
             <ExportMenu filenamePrefix="testimonios" selectedCount={selection.count} fetch={fetchExport} />
@@ -121,6 +138,9 @@ export default function AdminTestimonials() {
           </div>
         )} />
       <Card title={`${count.toLocaleString('es-MX')} testimonios`}>
+        {!inSiteOrder && count > 1 && (
+          <p className="mb-3 text-sm text-muted">Para cambiar el orden, quite la búsqueda, los filtros y el orden por columna.</p>
+        )}
         <DataTable<Testimonial>
           tableId="testimonials"
           columns={columns}
@@ -226,7 +246,6 @@ function TestimonialForm({ item, onClose, onCancel, onDirty, onSaved }: {
             {LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
           </select>
         </div>
-        <Input label="Orden" type="number" inputMode="numeric" value={String(form.order)} onChange={(e) => setForm({ ...form, order: Number(e.target.value) || 0 })} />
       </div>
       <label className="flex min-h-[44px] items-center gap-2 text-sm text-ink"><input type="checkbox" checked={form.is_published} onChange={(e) => setForm({ ...form, is_published: e.target.checked })} /> Publicado</label>
       {error && <p className="text-xs text-coral-600">{error}</p>}
