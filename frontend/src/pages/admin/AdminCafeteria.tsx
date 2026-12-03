@@ -20,8 +20,8 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { parseSort, serializeSort, type SortState } from '@/components/ui/SortableTh';
 import { LiveBadge } from '@/components/ui/LiveBadge';
-import { PageHeader } from '@/components/layout/PageHeader';
-import { TabStrip } from '@/components/ui/TabStrip';
+import { InPageHeader, PageHeader, PageHeaderSlot } from '@/components/layout/PageHeader';
+import { Tab, TabStrip } from '@/components/ui/TabStrip';
 import { BulkTopUpDialog } from '@/components/admin/BulkTopUpDialog';
 import { SyncHealthPanel } from '@/components/admin/SyncHealthPanel';
 import { FilterBar } from '@/components/admin/FilterBar';
@@ -65,6 +65,7 @@ import { PosMirrorDialog, type PosMirrorAsk } from '@/components/admin/PosMirror
 import { PAYMENT_FAILURE, gatewayLabel } from '@/lib/status/payment';
 import type { CafeteriaBalance, TopUpLogEntry } from '@/types';
 import { plural } from '@/lib/plural';
+import { displayName } from '@/lib/names';
 
 type Tab = 'roster' | 'movements' | 'deposits' | 'pos' | 'reconcile' | 'low' | 'customers';
 
@@ -129,24 +130,16 @@ export default function AdminCafeteria() {
       <PageHeader
         title="Cafetería"
         subtitle="Saldos, movimientos, depósitos, carga/quita en POS, ajustes, devoluciones y reconciliación."
-        actions={<HeaderActions />}
+        secondary={<HeaderActions />}
       />
 
       {/* One scrolling row at every width (A7/B15): no tab alone on a second
           row at iPad width, a fade where more tabs wait, the chosen one in view. */}
-      <TabStrip label="Secciones de cafetería" activeKey={tab} className="border-b border-line" listClassName="snap-x gap-1">
-        {TABS.map(({ key, label, icon: Icon }) => (
-          <button
-            key={key}
-            role="tab"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-            className={`inline-flex min-h-[44px] shrink-0 snap-start items-center gap-1.5 whitespace-nowrap px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
-              tab === key ? 'border-brand-600 text-brand-700' : 'border-transparent text-muted hover:text-ink'
-            }`}
-          >
-            <Icon className="w-4 h-4" aria-hidden="true" /> {label}
-          </button>
+      <TabStrip label="Secciones de cafetería" activeKey={tab} listClassName="snap-x">
+        {TABS.map(({ key, label, icon }) => (
+          <Tab key={key} selected={tab === key} icon={icon} onClick={() => setTab(key)}>
+            {label}
+          </Tab>
         ))}
       </TabStrip>
 
@@ -184,15 +177,18 @@ function HeaderActions() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exportParam]);
 
+  // Header buttons share one height and style (C10): no small size here.
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <>
       <BulkTopUpDialog />
-      <Button size="sm" variant="secondary" onClick={() => setImportOpen(true)}>
-        <FileUp className="w-3.5 h-3.5" aria-hidden="true" /> Ajuste masivo
+      <Button variant="secondary" onClick={() => setImportOpen(true)}>
+        <FileUp size={16} aria-hidden="true" /> Ajuste masivo
       </Button>
+      {/* The open tab's own «Exportar» (its filters and selection) joins here (C3). */}
+      <PageHeaderSlot name="lista" />
       <ExportMenu label="Toda la escuela" filenamePrefix="saldos_cafeteria_escuela" fetch={(fmt) => fetchSchool(fmt)} />
       <AdjustmentImport open={importOpen} onClose={() => setImportOpen(false)} />
-    </div>
+    </>
   );
 }
 
@@ -258,7 +254,7 @@ function balanceColumns(name: string): Column<CafeteriaBalance>[] {
       id: 'student', header: 'Alumno', sortKey: 'student', hideable: false, minWidth: 180, className: 'font-medium text-ink',
       cell: (b) => (
         <span className="flex flex-wrap items-center gap-1.5">
-          <Link to={`/admin/cafeteria/${b.student.id}`} className="hover:text-brand-700">{b.student.user.full_name}</Link>
+          <Link to={`/admin/cafeteria/${b.student.id}`} className="hover:text-brand-700">{displayName(b.student.user.full_name)}</Link>
           {b.student.tipo === 'personal' && <PersonalTag />}
           <AllergyTag student={b.student} />
         </span>
@@ -445,6 +441,8 @@ function RosterTab() {
         pinFirstColumn
         selection={selection}
         toolbar={(
+          <>
+            <InPageHeader slot="lista"><ExportMenu filenamePrefix="saldos_cafeteria" selectedCount={selection.count} fetch={fetchExport} /></InPageHeader>
           <FilterBar
             search={{ placeholder: 'Nombre, matrícula, código Loyverse o correo del tutor…', label: 'Buscar alumno, matrícula o código Loyverse' }}
             selects={[
@@ -454,9 +452,8 @@ function RosterTab() {
               { key: 'saldo', label: 'Saldo', options: [{ value: 'bajo', label: 'Saldo bajo' }, { value: 'normal', label: 'Normal' }], allLabel: 'Cualquier saldo' },
               { key: 'vinculo', label: 'Loyverse', options: [{ value: 'sin', label: 'Sin vincular' }, { value: 'con', label: 'Vinculados' }], allLabel: 'Vinculados o no' },
             ]}
-          >
-            <ExportMenu filenamePrefix="saldos_cafeteria" selectedCount={selection.count} fetch={fetchExport} />
-          </FilterBar>
+          />
+          </>
         )}
         bulkBar={(
           <BulkActionBar
@@ -557,7 +554,7 @@ const TX_COLUMNS: Column<AdminTransaction>[] = [
     cell: (t) => (
       <span className="block">
         <span className="flex flex-wrap items-center gap-1.5">
-          <Link to={`/admin/cafeteria/${t.student_id}`} className="hover:text-brand-700">{t.student_name}</Link>
+          <Link to={`/admin/cafeteria/${t.student_id}`} className="hover:text-brand-700">{displayName(t.student_name)}</Link>
           {t.student_tipo === 'personal' && <PersonalTag />}
         </span>
         <span className="block text-xs text-subtle">{t.student_code}</span>
@@ -632,15 +629,16 @@ function MovementsTab() {
         pinFirstColumn
         selection={selection}
         toolbar={(
+          <>
+            <InPageHeader slot="lista"><ExportMenu filenamePrefix="movimientos_cafeteria" selectedCount={selection.count} fetch={fetchExport} /></InPageHeader>
           <FilterBar
             search={{ placeholder: 'Alumno, matrícula, descripción o recibo…', label: 'Buscar movimientos' }}
             tabs={{ paramKey: 'tipo', options: options(TX_TYPE), allLabel: 'Todos', label: 'Filtrar por tipo' }}
             selects={student ? [] : [ESTADO_SELECT, PERSONA_SELECT]}
             dateRange={{ idPrefix: 'caf-mov' }}
             extraChips={student ? [{ key: 'alumno', label: `Alumno: #${student}`, onClear: () => set({ alumno: null, page: null }) }] : []}
-          >
-            <ExportMenu filenamePrefix="movimientos_cafeteria" selectedCount={selection.count} fetch={fetchExport} />
-          </FilterBar>
+          />
+          </>
         )}
         bulkBar={(
           <BulkActionBar
@@ -710,7 +708,7 @@ const topupStatusBadge = (d: TopUpLogEntry) => {
 
 const studentCell = (d: TopUpLogEntry) => (
   <span className="block">
-    <Link to={`/admin/cafeteria/${d.student_id}`} className="hover:text-brand-700">{d.student_name}</Link>
+    <Link to={`/admin/cafeteria/${d.student_id}`} className="hover:text-brand-700">{displayName(d.student_name)}</Link>
     <span className="block text-xs text-subtle">{d.student_code}</span>
   </span>
 );
@@ -834,6 +832,8 @@ function DepositsTab() {
         pinFirstColumn
         selection={selection}
         toolbar={(
+          <>
+            <InPageHeader slot="lista"><ExportMenu filenamePrefix="depositos_cafeteria" selectedCount={selection.count} fetch={fetchExport} /></InPageHeader>
           <FilterBar
             search={{ placeholder: 'Alumno, matrícula o referencia de pago…', label: 'Buscar depósitos' }}
             tabs={{ paramKey: 'estado', options: options(TOPUP_STATUS), allLabel: 'Todos', label: 'Filtrar por estado' }}
@@ -844,8 +844,8 @@ function DepositsTab() {
             dateRange={{ idPrefix: 'caf-dep' }}
           >
             <MulticobrosUploadButton />
-            <ExportMenu filenamePrefix="depositos_cafeteria" selectedCount={selection.count} fetch={fetchExport} />
           </FilterBar>
+          </>
         )}
         bulkBar={(
           <BulkActionBar
@@ -1132,7 +1132,7 @@ function ReconcileTab() {
   const columns: Column<ReconcileRowV2>[] = [
     {
       id: 'student', header: 'Alumno', sortKey: 'student', hideable: false, minWidth: 170, className: 'font-medium text-ink',
-      cell: (r) => <Link to={`/admin/cafeteria/${r.student_id}`} className="hover:text-brand-700">{r.student_name}</Link>,
+      cell: (r) => <Link to={`/admin/cafeteria/${r.student_id}`} className="hover:text-brand-700">{displayName(r.student_name)}</Link>,
     },
     {
       id: 'state', header: 'Estado',
@@ -1211,12 +1211,13 @@ function ReconcileTab() {
             columnControls
             selection={{ selected: selection.selected, onChange: selection.onChange }}
             toolbar={(
+              <>
+                <InPageHeader slot="lista"><ExportMenu filenamePrefix="reconciliacion_cafeteria" selectedCount={selection.count} fetch={fetchExport} /></InPageHeader>
               <FilterBar
                 search={{ placeholder: 'Alumno, matrícula o código Loyverse…', label: 'Buscar en la reconciliación' }}
                 selects={[PERSONA_SELECT, { key: 'grado', label: 'Grado', options: GRADE_OPTIONS, allLabel: 'Todos los grados' }]}
-              >
-                <ExportMenu filenamePrefix="reconciliacion_cafeteria" selectedCount={selection.count} fetch={fetchExport} />
-              </FilterBar>
+              />
+              </>
             )}
             bulkBar={(
               <BulkActionBar
@@ -1303,12 +1304,13 @@ function LowBalanceTab() {
         pinFirstColumn
         selection={selection}
         toolbar={(
+          <>
+            <InPageHeader slot="lista"><ExportMenu filenamePrefix="saldo_bajo_cafeteria" selectedCount={selection.count} fetch={fetchExport} /></InPageHeader>
           <FilterBar
             search={{ placeholder: 'Alumno, matrícula o correo del tutor…', label: 'Buscar alumnos con saldo bajo' }}
             selects={[{ key: 'grado', label: 'Grado', options: GRADE_OPTIONS, allLabel: 'Todos los grados' }]}
-          >
-            <ExportMenu filenamePrefix="saldo_bajo_cafeteria" selectedCount={selection.count} fetch={fetchExport} />
-          </FilterBar>
+          />
+          </>
         )}
         bulkBar={(
           <BulkActionBar
@@ -1357,7 +1359,7 @@ function CustomersTab() {
     {
       id: 'name', header: 'Nombre', sortKey: 'name', hideable: false, minWidth: 180, className: 'font-medium text-ink',
       cell: (c) => c.student
-        ? <Link to={`/admin/cafeteria/${c.student.id}`} className="hover:text-brand-700">{c.name || c.student.name}</Link>
+        ? <Link to={`/admin/cafeteria/${c.student.id}`} className="hover:text-brand-700">{displayName(c.name || c.student.name)}</Link>
         : (c.name || '—'),
     },
     { id: 'code', priority: 'low', header: 'Código', sortKey: 'code', className: 'font-mono text-xs text-muted', cell: (c) => c.customer_code || '—' },
@@ -1413,12 +1415,13 @@ function CustomersTab() {
         columnControls
         pinFirstColumn
         toolbar={(
+          <>
+            <InPageHeader slot="lista"><ExportMenu filenamePrefix="clientes_loyverse" fetch={fetchExport} /></InPageHeader>
           <FilterBar
             search={{ placeholder: 'Buscar por nombre, código o correo…', label: 'Buscar cliente de Loyverse' }}
             tabs={{ paramKey: 'tipo', options: CUSTOMER_TABS, allLabel: 'Todos', label: 'Filtrar por tipo' }}
-          >
-            <ExportMenu filenamePrefix="clientes_loyverse" fetch={fetchExport} />
-          </FilterBar>
+          />
+          </>
         )}
         empty={{ icon: Users, title: 'Sin clientes que coincidan', description: 'Las tarjetas se llenan en la siguiente pasada de sincronización (cada 5 minutos).' }}
       />

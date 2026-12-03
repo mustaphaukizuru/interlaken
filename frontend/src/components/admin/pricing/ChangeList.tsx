@@ -20,8 +20,8 @@ export function ChangeList({ def, changes }: { def: TableDef; changes: RowChange
         {changes.map((c) => (
           <li key={`${c.kind}-${c.rowKey}`} className="px-4 py-3 text-sm">
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {c.kind === 'added' && <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-700"><Plus className="h-3 w-3" aria-hidden="true" />Nueva fila</span>}
-              {c.kind === 'removed' && <span className="inline-flex items-center gap-1 rounded-full bg-coral-50 px-2 py-0.5 text-[11px] font-semibold text-coral-700"><Trash2 className="h-3 w-3" aria-hidden="true" />Se elimina</span>}
+              {c.kind === 'added' && <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 text-xs font-semibold text-green-700"><Plus className="h-3 w-3" aria-hidden="true" />Nueva fila</span>}
+              {c.kind === 'removed' && <span className="inline-flex items-center gap-1 rounded-full bg-coral-50 px-2 py-0.5 text-xs font-semibold text-coral-700"><Trash2 className="h-3 w-3" aria-hidden="true" />Se elimina</span>}
               <span className={`font-semibold ${c.kind === 'removed' ? 'text-coral-700 line-through decoration-coral-600/50' : 'text-ink'}`}>{c.title}</span>
               {c.group && <span className="text-xs text-subtle">· {c.group}</span>}
             </p>

@@ -35,6 +35,8 @@
   --green-strong: #38801e;
   /* Amber darkened from #d97706 so warning TEXT passes AA (5.02:1 on white). */
   --amber: #b45309;
+  /* Amber text on an amber tint (chips: 6.2:1 on amber/10, where --amber is 4.39:1, A9). */
+  --amber-dark: #92400e;
 
   /* Nivel educativo (school instruction 2026-08-21): used on nivel pages, chips, charts */
   --nivel-preescolar: #8ac6a4;
@@ -307,7 +309,7 @@
     font-family: 'Poppins', sans-serif;
   }
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-sm border-2 border-purple bg-white px-5 py-2.5 text-sm font-semibold text-purple shadow-sm transition-colors hover:bg-purple hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-purple/30 focus-visible:ring-offset-2 disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-sm border-2 border-purple bg-white px-5 sm:whitespace-nowrap py-2.5 text-sm font-semibold text-purple shadow-sm transition-colors hover:bg-purple hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-purple/30 focus-visible:ring-offset-2 disabled:opacity-50;
     font-family: 'Poppins', sans-serif;
   }
   .btn-danger {
@@ -381,8 +383,9 @@
   .section-label-pink   { @apply badge-pink;   font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 16px; border-radius: var(--radius-sm); }
 
   /* ── Tab strips (TabStrip.tsx, A7/B15) ── one row that scrolls; a fade at
-     the edge that has more tabs, and on pointer screens a small arrow there. */
-  .tab-strip > [role="tablist"] { -webkit-mask-image: var(--tab-mask); mask-image: var(--tab-mask); }
+     the edge that has more tabs, and on pointer screens a small arrow there.
+     ChipRow (filter chips) scrolls the same way. */
+  .tab-strip > .tab-strip__list { -webkit-mask-image: var(--tab-mask); mask-image: var(--tab-mask); }
   .tab-strip[data-more-right] { --tab-mask: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
   .tab-strip[data-more-left] { --tab-mask: linear-gradient(to left, #000 calc(100% - 48px), transparent); }
   .tab-strip[data-more-left][data-more-right] { --tab-mask: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
@@ -395,6 +398,59 @@
     .tab-strip[data-more-left] .tab-strip__arrow--left,
     .tab-strip[data-more-right] .tab-strip__arrow--right { display: inline-flex; }
   }
+
+  /* ── One tab style (C2, live check 2026-12-02) ── navigation between the
+     sections of a page is a row of labels on a hairline; the chosen one is
+     underlined in purple. Never a filled pill or a segmented box: those read
+     as filters or as buttons. */
+  .tab-strip--line { @apply border-b border-line; }
+  .tab {
+    @apply -mb-px inline-flex min-h-[44px] shrink-0 snap-start items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 py-2 font-head text-sm font-medium text-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple/40;
+  }
+  .tab[aria-selected="true"] { @apply border-purple font-semibold text-purple; }
+
+  /* ── Filter chips (FilterChip.tsx, C2) ── «show me only these», never «go
+     elsewhere»: outlined, a check while on. One row that scrolls (ChipRow). */
+  .filter-chip {
+    @apply inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm border bg-white px-3 text-sm font-medium text-ink transition-colors hover:border-purple/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 sm:min-h-[36px];
+    border-color: #d6d1e4; /* a visible outline on white and cream (3:1 is not needed for a chip, but it must read as a control) */
+  }
+  .filter-chip[data-on] { @apply border-purple bg-purple-light font-semibold text-purple; }
+  .filter-chip__count { @apply rounded-full bg-cream px-1.5 text-xs font-semibold tabular-nums text-muted; }
+  .filter-chip[data-on] .filter-chip__count { @apply bg-white text-purple; }
+
+  /* ── Page header (PageHeader.tsx, C3) ── the primary action top right
+     (full width under the description on a phone), the secondary ones
+     always to its left (one row under it on a phone), every button one
+     height. */
+  .page-header__actions { @apply flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row-reverse sm:flex-wrap sm:items-center; }
+  .page-header__primary,
+  .page-header__secondary { @apply flex flex-wrap items-center gap-2; }
+  .page-header__actions :is(button, a) { @apply min-h-[44px]; }
+  /* A slot a section has not filled (PageHeaderSlot) takes no room. */
+  .page-header__primary:has(> .contents:only-child:empty) { display: none; }
+  @media (max-width: 639px) {
+    .page-header__primary > :not(.contents),
+    .page-header__primary > .contents > *,
+    .page-header__primary > * > button { width: 100%; }
+    /* Two to a row (a lone one fills the row), so three or four secondary
+       actions take two rows, not four. */
+    .page-header__secondary > :not(.contents),
+    .page-header__secondary > .contents > * { flex: 1 1 calc(50% - 0.25rem); min-width: 0; }
+    .page-header__secondary { align-items: stretch; }
+    .page-header__secondary :is(button, a) { width: 100%; height: 100%; white-space: normal; text-align: center; }
+  }
+  /* «231 alumnos» above every console list (DataTable, C25). */
+  .table-count { @apply mb-3 font-head text-[15px] font-bold tabular-nums text-ink; }
+  /* The way back from a record to its list (BackLink.tsx): one look everywhere. */
+  .back-link { @apply inline-flex min-h-[44px] items-center gap-1.5 rounded-sm text-sm font-semibold text-purple hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40; }
+
+  /* ── Console buttons (C10) ── in the portal and console every secondary
+     button has one shape: .btn-outline (the public site's) matches
+     .btn-secondary and the Button component (white face, 2 px purple ring,
+     44 px, 14 px label), and a label stays on one line. */
+  .app-shell .btn-outline { @apply min-h-[44px] bg-white px-5 py-2.5 text-sm shadow-sm; }
+  .app-shell .btn-outline:hover { @apply bg-purple text-white; }
 
   /* ── Admin data tables (DENSE variant — single source of admin table density) ──
      No box of its own to scroll up and down (B2, live check 2026-12-02: a
@@ -426,7 +482,7 @@
   .admin-table--dense tbody td { @apply py-1.5 text-[13px]; }
   .admin-table { @apply w-full border-collapse text-sm; }
   .admin-table thead th {
-    @apply sticky top-0 z-10 whitespace-nowrap bg-cream-2 px-3 py-2.5 text-left font-head text-[11px] font-bold uppercase tracking-wider text-muted;
+    @apply sticky top-0 z-10 whitespace-nowrap bg-cream-2 px-3 py-2.5 text-left font-head text-xs font-bold uppercase tracking-wide text-muted;
   }
   .admin-table tbody td { @apply px-3 py-2.5 align-middle; }
   .admin-table tbody tr { @apply border-t border-line; }
@@ -519,7 +575,7 @@
     .admin-table-wrap:not(.hidden) tbody td.admin-table__blank { display: none; }
     .admin-table-wrap:not(.hidden) tbody td::before {
       content: attr(data-label); display: block; margin-bottom: 2px;
-      @apply font-head text-[11px] font-bold uppercase leading-tight tracking-wide text-subtle;
+      @apply font-head text-xs font-bold uppercase leading-tight tracking-wide text-subtle;
     }
     .admin-table-wrap:not(.hidden) tbody td:not([data-label])::before { content: none; }
     .admin-table-wrap:not(.hidden) .num { @apply text-left; }

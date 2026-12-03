@@ -34,6 +34,7 @@ import {
   countErrors, diffRows, fromServer, ordered, parseMoney, rowTitle, TABLES, toPayload, validateRows,
   type EditRow, type RowChange, type RowErrors, type TableDef,
 } from '@/components/admin/pricing/model';
+import { Tab, TabStrip } from '@/components/ui/TabStrip';
 
 const PricingPreview = lazy(() => import('@/components/admin/pricing/PricingPreview'));
 
@@ -232,14 +233,13 @@ export default function AdminPricing() {
       <PageHeader
         title="Costos y precios"
         subtitle="Las cifras de Admisiones › Costos y del estimador de Admisiones. Edite como en una hoja de cálculo y guarde una sola vez."
-        actions={(
+        secondary={(
           <>
-            <a href="/admisiones/costos" target="_blank" rel="noopener noreferrer" style={{ fontFamily: "'Poppins', sans-serif" }}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-sm border-2 border-purple bg-white px-3 py-1.5 text-xs font-semibold text-purple shadow-sm transition hover:bg-purple hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-purple/30 focus-visible:ring-offset-2 sm:min-h-[36px]">
-              <ExternalLink size={15} aria-hidden="true" /> Ver en el sitio<span className="sr-only"> (se abre en otra pestaña)</span>
+            <a href="/admisiones/costos" target="_blank" rel="noopener noreferrer" className="btn-secondary">
+              <ExternalLink size={16} aria-hidden="true" /> Ver en el sitio<span className="sr-only"> (se abre en otra pestaña)</span>
             </a>
-            <Button variant="secondary" size="sm" onClick={exportXlsx}><FileDown size={15} aria-hidden="true" /> Exportar Excel</Button>
-            <Button variant="secondary" size="sm" onClick={() => setImporting(true)}><FileUp size={15} aria-hidden="true" /> Importar Excel</Button>
+            <Button variant="secondary" onClick={() => setImporting(true)}><FileUp size={16} aria-hidden="true" /> Importar Excel</Button>
+            <Button variant="secondary" onClick={exportXlsx}><FileDown size={16} aria-hidden="true" /> Exportar Excel</Button>
           </>
         )}
       />
@@ -247,26 +247,25 @@ export default function AdminPricing() {
       <PriceYearsPanel />
 
       {/* Tabs that look like tabs, named like their sections (LIVE-CHECK 2026-12-02, C9); they scroll sideways on a phone. */}
-      <div role="tablist" aria-label="Tablas de precios" className="-mx-1 mb-4 flex overflow-x-auto border-b border-line px-1 [scrollbar-width:thin]">
+      <TabStrip label="Tablas de precios" activeKey={tab} className="mb-4">
         {TABLES.map((t) => {
           const selected = t.key === tab;
           const n = changes[t.key].length;
           const errs = tabErrors(t.key);
           return (
-            <button key={t.key} id={`tab-${t.key}`} type="button" role="tab" aria-selected={selected} aria-controls="pricing-panel" tabIndex={selected ? 0 : -1}
+            <Tab key={t.key} id={`tab-${t.key}`} selected={selected} aria-controls="pricing-panel" tabIndex={selected ? 0 : -1}
               onClick={() => setTab(t.key)}
-              onKeyDown={onTabKey}
-              className={`-mb-px inline-flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple/40 ${selected ? 'border-purple font-semibold text-purple' : 'border-transparent font-medium text-muted hover:border-line hover:text-ink'}`}>
+              onKeyDown={onTabKey}>
               {t.tab}
               {errs > 0 ? (
-                <span className="rounded-full bg-coral-600 px-1.5 text-[11px] font-bold tabular-nums text-white">{errs}<span className="sr-only"> {errs === 1 ? 'dato por corregir' : 'datos por corregir'}</span></span>
+                <span className="rounded-full bg-coral-600 px-1.5 text-xs font-bold tabular-nums text-white">{errs}<span className="sr-only"> {errs === 1 ? 'dato por corregir' : 'datos por corregir'}</span></span>
               ) : n > 0 ? (
                 <span className="h-2 w-2 rounded-full bg-coral-600"><span className="sr-only">, {changesLabel(n)} sin guardar</span></span>
               ) : null}
-            </button>
+            </Tab>
           );
         })}
-      </div>
+      </TabStrip>
 
       <div id="pricing-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} ref={panelRef} className="card !p-4 sm:!p-5">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-1">

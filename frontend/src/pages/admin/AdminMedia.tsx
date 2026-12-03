@@ -144,12 +144,12 @@ export default function AdminMedia() {
       <PageHeader
         title="Biblioteca de medios"
         subtitle="Imágenes del sitio público. Cada imagen necesita texto alternativo antes de publicarse."
-        actions={(
-          <div className="flex flex-wrap gap-2">
-            <ExportMenu filenamePrefix="medios" selectedCount={selection.count} fetch={fetchExport} />
+        secondary={<ExportMenu filenamePrefix="medios" selectedCount={selection.count} fetch={fetchExport} />}
+        primary={(
+          <>
             <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple className="sr-only" aria-label="Elegir imágenes para subir" onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; void uploadFiles(files); }} />
             <Button loading={uploading} onClick={() => fileRef.current?.click()}><UploadCloud size={16} aria-hidden="true" /> Subir imágenes</Button>
-          </div>
+          </>
         )}
       />
 

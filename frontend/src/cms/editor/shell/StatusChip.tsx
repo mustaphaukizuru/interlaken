@@ -13,7 +13,7 @@ const ICONS: Record<PageStateKey, LucideIcon> = {
 
 const TONES: Record<PageState['tone'], string> = {
   success: 'bg-green-50 text-green-700 ring-green-600/20',
-  warning: 'bg-amber/10 text-amber ring-amber/30',
+  warning: 'bg-amber/10 text-amber-dark ring-amber/30',
   error: 'bg-coral-50 text-coral-700 ring-coral-600/20',
   info: 'bg-brand-50 text-brand-700 ring-brand-600/20',
   neutral: 'bg-cream text-muted ring-subtle/25',

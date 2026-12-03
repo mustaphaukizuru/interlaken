@@ -10,6 +10,7 @@
 import { Lock } from 'lucide-react';
 import { displayValue, isHidden } from '@/components/admissions/ficha/choices';
 import type { FichaPayload, FichaSchema, FichaStep } from '@/components/admissions/ficha/types';
+import { shortDateTime } from '@/lib/tableFormat';
 
 /** Excel order; the contact (step 0) closes the list. */
 const ORDER = ['alumno', 'domicilio', 'salud', 'padre', 'madre', 'emergencia'] as const;
@@ -17,11 +18,7 @@ const YES_NO = { yes: 'Sí', no: 'No' };
 
 const fmtDateTime = (iso: string | null | undefined) => {
   if (!iso) return '';
-  try {
-    return new Date(iso).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
-  } catch {
-    return iso;
-  }
+  return shortDateTime(iso) || iso;
 };
 
 function Rows({ rows }: { rows: [string, string | null][] }) {
@@ -42,8 +39,8 @@ function Group({ title, missing, curpWarned, children }: { title: string; missin
     <section className="rounded-md border border-line px-3 py-2.5">
       <h3 className="mb-1 flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wide text-subtle">
         {title}
-        {missing ? <span className="rounded-full bg-amber-bright/20 px-2 py-0.5 text-[11px] normal-case tracking-normal text-amber">Faltan datos</span> : null}
-        {curpWarned ? <span className="rounded-full bg-amber-bright/20 px-2 py-0.5 text-[11px] normal-case tracking-normal text-amber">CURP con advertencia</span> : null}
+        {missing ? <span className="rounded-full bg-amber-bright/20 px-2 py-0.5 text-xs normal-case tracking-normal text-amber-dark">Faltan datos</span> : null}
+        {curpWarned ? <span className="rounded-full bg-amber-bright/20 px-2 py-0.5 text-xs normal-case tracking-normal text-amber-dark">CURP con advertencia</span> : null}
       </h3>
       {children}
     </section>

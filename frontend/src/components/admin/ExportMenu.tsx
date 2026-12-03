@@ -52,7 +52,8 @@ interface V2Props {
 type Props = LegacyProps | V2Props;
 
 const FORMAT_ICON: Record<ExportFormat, typeof FileDown> = { csv: FileDown, xlsx: FileSpreadsheet, pdf: FileText };
-const BTN = 'btn-outline min-h-[44px] text-sm sm:min-h-[40px]';
+// One secondary style and one height with the buttons beside it (C10).
+const BTN = 'btn-secondary min-h-[44px]';
 const failMessage = (err: unknown) => apiErrorMessage(err, 'No se pudo generar el archivo.');
 
 async function runDownload(job: () => Promise<Blob>, filename: string, what: string) {

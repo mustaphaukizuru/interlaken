@@ -6,7 +6,8 @@ import { es } from 'date-fns/locale';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import { PageHeader } from '@/components/layout/PageHeader';
+import { InPageHeader, PageHeader, PageHeaderSlot } from '@/components/layout/PageHeader';
+import { Tab, TabStrip } from '@/components/ui/TabStrip';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { parseSort, serializeSort, type SortState } from '@/components/ui/SortableTh';
 import { ExportMenu } from '@/components/admin/ExportMenu';
@@ -31,6 +32,7 @@ import { useExport } from '@/hooks/queries/dataOpsHooks';
 import { PREREG_LEVELS, STATUS_BADGE } from '@/lib/admissionsStatus';
 import { ALL_STAGES, STAGE_TABS, isStale, waitingText } from '@/lib/caseStages';
 import { idsParam, type BulkActionDef, type ExportFormat } from '@/services/dataOps';
+import { displayName } from '@/lib/names';
 
 const fmtDate = (iso: string | null | undefined) => (iso ? format(new Date(iso), 'd MMM yyyy', { locale: es }) : '—');
 
@@ -89,22 +91,18 @@ export default function AdminAdmissions() {
   };
 
   const tab = (value: View, label: string, Icon: typeof ClipboardList) => (
-    <button
+    <Tab
       ref={(el) => { tabRefs.current[value] = el; }}
-      type="button"
-      role="tab"
+      icon={Icon}
+      selected={view === value}
       id={`adm-tab-${value}`}
-      aria-selected={view === value}
       aria-controls={`adm-panel-${value}`}
       tabIndex={view === value ? 0 : -1}
       onClick={() => switchTo(value)}
       onKeyDown={onTabKey}
-      className={`inline-flex min-h-[44px] items-center gap-2 rounded-sm px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 ${
-        view === value ? 'bg-purple text-white' : 'bg-white text-muted ring-1 ring-line hover:text-ink'
-      }`}
     >
-      <Icon size={16} aria-hidden="true" /> {label}
-    </button>
+      {label}
+    </Tab>
   );
 
   return (
@@ -112,23 +110,27 @@ export default function AdminAdmissions() {
       <PageHeader
         title="Admisiones"
         subtitle="Cada prospecto, de la primera llamada a la inscripción, y las fichas que envían las familias."
-        actions={(
+        // C3: «Nuevo prospecto» and the list's Importar / Exportar come from the
+        // section below (InPageHeader), so they sit where every page has them.
+        primary={<PageHeaderSlot name="crear" />}
+        secondary={(
           <>
-            <button type="button" onClick={() => setBecasOpen(true)} className="btn-outline inline-flex min-h-[44px] items-center gap-2">
-              <BadgePercent size={16} aria-hidden="true" /> Exportar becas y descuentos
-            </button>
-            <Link to="/admin/admisiones/pipeline" className="btn-secondary inline-flex min-h-[44px] items-center gap-2">
+            <Link to="/admin/admisiones/pipeline" className="btn-secondary">
               <KanbanSquare size={16} aria-hidden="true" /> Pipeline
             </Link>
+            <button type="button" onClick={() => setBecasOpen(true)} className="btn-secondary">
+              <BadgePercent size={16} aria-hidden="true" /> Exportar becas y descuentos
+            </button>
+            <PageHeaderSlot name="lista" />
           </>
         )}
       />
       <BecasExportDialog open={becasOpen} onClose={() => setBecasOpen(false)} />
 
-      <div role="tablist" aria-label="Sección de admisiones" className="flex flex-wrap gap-2">
+      <TabStrip label="Sección de admisiones" activeKey={view}>
         {tab('pre', 'Expedientes', FolderOpenDot)}
         {tab('inscripciones', 'Inscripciones', GraduationCap)}
-      </div>
+      </TabStrip>
 
       <div role="tabpanel" id={`adm-panel-${view}`} aria-labelledby={`adm-tab-${view}`}>
         {view === 'pre' ? <CasesSection /> : <RegistrationsSection onReview={setReviewId} />}
@@ -208,14 +210,14 @@ function CasesSection() {
     {
       id: 'child', header: 'Alumno', sortKey: 'child', hideable: false, minWidth: 150,
       cell: (c) => (
-        <Link to={`/admin/admisiones/${c.id}`} className="font-semibold text-ink hover:text-purple hover:underline">{c.child_name}</Link>
+        <Link to={`/admin/admisiones/${c.id}`} className="font-semibold text-ink hover:text-purple hover:underline">{displayName(c.child_name)}</Link>
       ),
     },
     {
       id: 'parent', priority: 'low', header: 'Tutor', minWidth: 140,
       cell: (c) => (
         <>
-          <div className="text-ink">{c.parent_name}</div>
+          <div className="text-ink">{displayName(c.parent_name)}</div>
           <div className="text-xs text-subtle">{c.parent_phone}</div>
         </>
       ),
@@ -250,14 +252,18 @@ function CasesSection() {
   const filtered = !!(filters.q || filters.stage || filters.level || filters.cycle || filters.from || filters.to);
 
   return (
-    <Card
-      title={`${count.toLocaleString('es-MX')} ${count === 1 ? 'expediente' : 'expedientes'}`}
-      action={(
+    <Card>
+      <InPageHeader slot="crear">
         <Button type="button" onClick={() => setCreating(true)}>
           <UserPlus size={16} aria-hidden="true" /> Nuevo prospecto
         </Button>
-      )}
-    >
+      </InPageHeader>
+      <InPageHeader slot="lista">
+        <button type="button" onClick={() => setImportOpen(true)} className="btn-secondary">
+          <FileUp size={16} aria-hidden="true" /> Importar
+        </button>
+        <ExportMenu filenamePrefix="expedientes" selectedCount={selection.count} fetch={fetchExport} />
+      </InPageHeader>
       <DataTable<CaseRow>
         tableId="admissions-cases"
         columns={columns}
@@ -294,12 +300,7 @@ function CasesSection() {
               { key: 'ciclo', label: 'Ciclo', options: cycleOptions(), allLabel: 'Todos los ciclos' },
             ]}
             dateRange={{ idPrefix: 'expedientes' }}
-          >
-            <ExportMenu filenamePrefix="expedientes" selectedCount={selection.count} fetch={fetchExport} />
-            <button type="button" onClick={() => setImportOpen(true)} className="btn-secondary inline-flex min-h-[44px] items-center gap-2">
-              <FileUp size={16} aria-hidden="true" /> Importar
-            </button>
-          </FilterBar>
+          />
         )}
         bulkBar={(
           <BulkActionBar
@@ -378,7 +379,7 @@ function RegistrationsSection({ onReview }: { onReview: (id: number) => void }) 
   const selectedIds = selection.ids.map(Number);
 
   const columns: Column<RegistrationRow>[] = [
-    { id: 'child', header: 'Alumno', sortKey: 'child', hideable: false, minWidth: 160, className: 'font-medium text-ink', cell: (r) => r.child_name },
+    { id: 'child', header: 'Alumno', sortKey: 'child', hideable: false, minWidth: 160, className: 'font-medium text-ink', cell: (r) => displayName(r.child_name) },
     {
       id: 'status', header: 'Estado', sortKey: 'status', minWidth: 120,
       cell: (r) => { const meta = STATUS_BADGE[r.status] ?? STATUS_BADGE.draft; return <Badge variant={meta.variant}>{meta.label}</Badge>; },
@@ -403,7 +404,11 @@ function RegistrationsSection({ onReview }: { onReview: (id: number) => void }) 
   ];
 
   return (
-    <Card title={`${count.toLocaleString('es-MX')} inscripciones`} subtitle="Expedientes de inscripción para revisión y verificación de documentos.">
+    <Card>
+      <p className="mb-3 text-sm text-muted">Expedientes de inscripción para revisión y verificación de documentos.</p>
+      <InPageHeader slot="lista">
+        <ExportMenu filenamePrefix="inscripciones" selectedCount={selection.count} fetch={fetchExport} extraItems={fichaExtras} />
+      </InPageHeader>
       <DataTable<RegistrationRow>
         tableId="admissions-registrations"
         columns={columns}
@@ -449,9 +454,7 @@ function RegistrationsSection({ onReview }: { onReview: (id: number) => void }) 
               { key: 'docs', label: 'Documentos', options: [{ value: 'true', label: 'Con documentos pendientes' }, { value: 'false', label: 'Documentos completos' }], allLabel: 'Documentos: todos' },
             ]}
             dateRange={{ idPrefix: 'inscripciones' }}
-          >
-            <ExportMenu filenamePrefix="inscripciones" selectedCount={selection.count} fetch={fetchExport} extraItems={fichaExtras} />
-          </FilterBar>
+          />
         )}
         bulkBar={(
           <BulkActionBar

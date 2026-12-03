@@ -31,8 +31,8 @@ import { apiErrorMessage, fieldErrorsOrNull } from '@/lib/apiErrors';
 import { RestrictedAction } from '@/components/admin/RestrictedAction';
 import { RowActionsMenu, type RowMenuItem } from '@/components/admin/RowActionsMenu';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { formatDateTime } from '@/lib/format';
 import { AUDIENCES as AUDIENCE, announcementStatus, audienceMeta, type AdminAnnouncement as Announcement } from '@/lib/status/AdminAnnouncementStatus';
+import { shortDateTime } from '@/lib/tableFormat';
 
 const STATE_OPTIONS = [
   { value: '1', label: 'Activos' },
@@ -160,7 +160,7 @@ export default function AdminAnnouncements() {
       void invalidate();
       setToActivate(null);
       if (a.is_active) toast.success('Comunicado desactivado.');
-      else if (isFuture(a.publish_at)) toast.success(`Comunicado activado: se enviará el ${formatDateTime(a.publish_at)}.`);
+      else if (isFuture(a.publish_at)) toast.success(`Comunicado activado: se enviará el ${shortDateTime(a.publish_at)}.`);
       else toast.success(a.fanout_at ? 'Comunicado activado (ya se había enviado; no se reenvía).' : 'Comunicado activado y enviado.');
     },
     onError: (e: unknown) => { setToActivate(null); toast.error(apiErrorMessage(e, 'No se pudo cambiar el estado.')); },
@@ -261,8 +261,8 @@ export default function AdminAnnouncements() {
     },
     { id: 'status', header: 'Estado', sortKey: 'active', minWidth: 110, cell: (a) => { const s = announcementStatus(a); return <Badge variant={s.variant}>{s.label}</Badge>; } },
     { id: 'audience', header: 'Dirigido a', sortKey: 'audience', minWidth: 110, cell: (a) => { const m = audienceMeta(a.audience); return <Badge variant={m.variant}>{m.label}</Badge>; } },
-    { id: 'created', priority: 'low', header: 'Creado', sortKey: 'created', minWidth: 150, className: 'whitespace-nowrap text-xs text-muted', cell: (a) => formatDateTime(a.created_at) },
-    { id: 'publish_at', header: 'Programado', sortKey: 'publish_at', minWidth: 150, defaultHidden: true, className: 'whitespace-nowrap text-xs text-muted', cell: (a) => formatDateTime(a.publish_at) || '—' },
+    { id: 'created', priority: 'low', header: 'Creado', sortKey: 'created', minWidth: 150, className: 'whitespace-nowrap text-xs text-muted', cell: (a) => shortDateTime(a.created_at) },
+    { id: 'publish_at', header: 'Programado', sortKey: 'publish_at', minWidth: 150, defaultHidden: true, className: 'whitespace-nowrap text-xs text-muted', cell: (a) => shortDateTime(a.publish_at) || '—' },
     {
       id: 'reads', priority: 'low', header: 'Leídos', sortKey: 'reads', align: 'right', minWidth: 90, className: 'tabular-nums text-muted',
       cell: (a) => <span className="inline-flex items-center gap-1"><Eye className="h-3 w-3" aria-hidden="true" /> {a.read_count} leídos</span>,
@@ -298,12 +298,12 @@ export default function AdminAnnouncements() {
       <PageHeader
         title="Comunicados"
         subtitle="Publica avisos para las familias, alumnos y personal."
-        actions={(
-          <div className="flex flex-wrap gap-2">
-            <ExportMenu formats={['csv', 'xlsx']} filenamePrefix="comunicados" selectedCount={selection.count} fetch={fetchExport} />
+        primary={<Button onClick={openNew}><Plus className="h-4 w-4" aria-hidden="true" /> Nuevo comunicado</Button>}
+        secondary={(
+          <>
             {/* Outlined in coral: reachable, but «Nuevo comunicado» stays the one filled button (C22). */}
             {canBroadcast ? (
-              <button type="button" onClick={openAlert} className="btn-outline min-h-[44px] border-coral-600 text-sm text-coral-700 hover:border-coral-700 hover:bg-coral-50 hover:text-coral-700 sm:min-h-[40px]">
+              <button type="button" onClick={openAlert} className="btn-secondary border-coral-600 text-coral-700 hover:border-coral-700 hover:bg-coral-50 hover:text-coral-700">
                 <Siren className="h-4 w-4" aria-hidden="true" /> Aviso urgente
               </button>
             ) : (
@@ -311,12 +311,12 @@ export default function AdminAnnouncements() {
                 <Siren size={16} aria-hidden="true" /> Aviso urgente
               </RestrictedAction>
             )}
-            <Button onClick={openNew}><Plus className="h-4 w-4" /> Nuevo comunicado</Button>
-          </div>
+            <ExportMenu formats={['csv', 'xlsx']} filenamePrefix="comunicados" selectedCount={selection.count} fetch={fetchExport} />
+          </>
         )}
       />
 
-      <Card title={`${count.toLocaleString('es-MX')} comunicados`}>
+      <Card>
         <DataTable<Announcement>
           tableId="announcements"
           columns={columns}
@@ -616,7 +616,7 @@ function sendsOnSave(editing: Announcement | null, form: typeof EMPTY): boolean 
 
 function saveToast(editing: Announcement | null, form: typeof EMPTY): string {
   if (!form.is_active) return editing ? 'Comunicado guardado como inactivo (no se envía).' : 'Borrador guardado (no se envía hasta activarlo).';
-  if (isFuture(form.publish_at)) return `Comunicado programado: se enviará el ${formatDateTime(form.publish_at)}.`;
+  if (isFuture(form.publish_at)) return `Comunicado programado: se enviará el ${shortDateTime(form.publish_at)}.`;
   if (!editing || (!editing.is_active && !editing.fanout_at)) return 'Comunicado publicado y enviado.';
   return editing.fanout_at ? 'Comunicado actualizado (los cambios no se reenvían).' : 'Comunicado actualizado.';
 }
@@ -624,8 +624,8 @@ function saveToast(editing: Announcement | null, form: typeof EMPTY): string {
 function activateMessage(a: Announcement | null): string {
   if (!a) return '';
   const who = audienceMeta(a.audience).label.toLowerCase();
-  if (isFuture(a.publish_at)) return `«${a.title}» se enviará a: ${who}, el ${formatDateTime(a.publish_at)}.`;
-  if (a.fanout_at) return `«${a.title}» ya se envió el ${formatDateTime(a.fanout_at)}; activarlo no lo reenvía.`;
+  if (isFuture(a.publish_at)) return `«${a.title}» se enviará a: ${who}, el ${shortDateTime(a.publish_at)}.`;
+  if (a.fanout_at) return `«${a.title}» ya se envió el ${shortDateTime(a.fanout_at)}; activarlo no lo reenvía.`;
   return `«${a.title}» se enviará ahora a: ${who} (notificación en el portal, correo y push si está activado). No se puede deshacer.`;
 }
 

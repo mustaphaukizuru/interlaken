@@ -28,6 +28,7 @@ import {
   PASSWORD_REQUESTS_ENTITY, usePasswordRequestsBulk, usePasswordRequestsExport, usePasswordRequestsList,
   type PasswordRequestsListParams,
 } from '@/hooks/queries/passwordRequests';
+import { shortDate, shortDateTime } from '@/lib/tableFormat';
 
 const CHANNEL: Record<string, string> = { whatsapp: 'WhatsApp', email: 'Correo', phone: 'Teléfono', in_person: 'Presencial' };
 const CHANNEL_OPTIONS = Object.entries(CHANNEL).map(([value, label]) => ({ value, label }));
@@ -145,14 +146,14 @@ export default function AdminPasswordRequests() {
     },
     {
       id: 'created_at', header: 'Fecha', sortKey: 'created_at', hideable: false, minWidth: 140, className: 'whitespace-nowrap text-xs text-muted',
-      cell: (r) => new Date(r.created_at).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }),
+      cell: (r) => shortDateTime(r.created_at),
     },
     { id: 'requester', header: 'Solicitante', minWidth: 130, className: 'text-xs text-muted', cell: (r) => r.requester_name || '—' },
     { id: 'channel', header: 'Canal', sortKey: 'channel', minWidth: 100, className: 'text-xs text-muted', cell: (r) => CHANNEL[r.channel] ?? r.channel },
     { id: 'note', header: 'Nota', minWidth: 160, truncate: 300, className: 'text-xs text-muted', cell: (r) => r.note },
     {
       id: 'resolved', header: 'Atendió', sortKey: 'resolved_at', defaultHidden: true, minWidth: 140, className: 'text-xs text-subtle',
-      cell: (r) => (r.resolved_at ? `${r.resolved_by_name || '—'} · ${new Date(r.resolved_at).toLocaleDateString('es-MX')}` : '—'),
+      cell: (r) => (r.resolved_at ? `${r.resolved_by_name || '—'} · ${shortDate(r.resolved_at)}` : '—'),
     },
   ];
 
@@ -163,12 +164,8 @@ export default function AdminPasswordRequests() {
       <PageHeader
         title="Solicitudes de contraseña"
         subtitle="Las familias piden su contraseña por WhatsApp o correo; aquí se registra y se resuelve cada solicitud."
-        actions={(
-          <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={() => setLogOpen(true)}><Plus size={16} aria-hidden="true" /> Registrar solicitud</Button>
-            <ExportMenu filenamePrefix="solicitudes_contrasena" selectedCount={selection.count} fetch={fetchExport} />
-          </div>
-        )}
+        primary={<Button onClick={() => setLogOpen(true)}><Plus size={16} aria-hidden="true" /> Registrar solicitud</Button>}
+        secondary={<ExportMenu filenamePrefix="solicitudes_contrasena" selectedCount={selection.count} fetch={fetchExport} />}
       />
 
       <Card>

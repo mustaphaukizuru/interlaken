@@ -19,6 +19,7 @@ import {
   refreshBoards, requiredDocsApi, useChecklistState, useRegistrationChecklist,
   type ChecklistFile, type ChecklistItem, type FileStatus, type ManualState, type ReminderResult,
 } from '@/hooks/queries/requiredDocs';
+import { shortDate } from '@/lib/tableFormat';
 
 /** 44 px targets: the office reviews on the iPad. */
 const ACTION = 'inline-flex min-h-[44px] items-center gap-1.5 rounded-sm px-3 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 disabled:cursor-not-allowed disabled:opacity-50';
@@ -44,7 +45,7 @@ const MANUAL_COPY: Record<ManualState, { title: string; confirm: string; hint: s
 
 const fmtDate = (iso?: string) => {
   if (!iso) return '';
-  try { return new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }); } catch { return iso; }
+  return shortDate(iso) || iso;
 };
 
 /**
@@ -290,7 +291,7 @@ export function DocumentChecklist({ registrationId, columns = 1, onSendLink }: {
                 <MessageCircle size={16} aria-hidden="true" /> Abrir WhatsApp
               </a>
             ) : (
-              <p className="rounded-md bg-amber/10 px-3 py-2 text-sm text-amber" role="status">La familia no tiene celular registrado. Copie el mensaje y envíelo por otro medio.</p>
+              <p className="rounded-md bg-amber/10 px-3 py-2 text-sm text-amber-dark" role="status">La familia no tiene celular registrado. Copie el mensaje y envíelo por otro medio.</p>
             )}
           </div>
         )}

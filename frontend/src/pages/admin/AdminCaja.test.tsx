@@ -217,7 +217,7 @@ describe('AdminCaja: reporte de ingresos (owner 2026-12-01, D2/Q13)', () => {
     expect(screen.queryByText('Portal (tarjeta en línea)')).toBeNull();
     const call = vi.mocked(ingresosApi.deskReport).mock.calls[0][0];
     expect(call.from).toBe(call.to); // «Hoy» first: the day's money
-    expect(screen.getByRole('tab', { name: 'Hoy' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('radio', { name: 'Hoy' })).toHaveAttribute('aria-checked', 'true');
     await user.click(screen.getByRole('button', { name: /Imprimir/ }));
     await waitFor(() => expect(print).toHaveBeenCalled());
     expect(screen.getByText('Recibió: Caja Prueba')).toBeInTheDocument();

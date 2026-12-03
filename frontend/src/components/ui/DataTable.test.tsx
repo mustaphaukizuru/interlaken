@@ -466,3 +466,38 @@ describe('DataTable · back to the same row', () => {
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 });
+
+// C25 (live check 2026-12-02): every console list says how many records it has.
+describe('DataTable count heading', () => {
+  it('a console list (tableId) says «N <itemLabel>», singular for one', () => {
+    const { rerender } = render(<DataTable<Row> tableId="t-count" itemLabel="alumnos" columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} count={231} page={1} onPage={() => {}} />);
+    expect(screen.getByTestId('table-count')).toHaveTextContent('231 alumnos');
+    rerender(<DataTable<Row> tableId="t-count" itemLabel="alumnos" columns={COLUMNS} rows={ROWS.slice(0, 1)} rowKey={(r) => r.id} count={1} page={1} onPage={() => {}} />);
+    expect(screen.getByTestId('table-count')).toHaveTextContent('1 alumno');
+    rerender(<DataTable<Row> tableId="t-count" itemLabel="solicitudes" columns={COLUMNS} rows={ROWS.slice(0, 1)} rowKey={(r) => r.id} count={1} />);
+    expect(screen.getByTestId('table-count')).toHaveTextContent('1 solicitud');
+  });
+
+  it('counts the rows when the list is not paged, and says 0 when it is empty', () => {
+    const { rerender } = render(<DataTable<Row> tableId="t-count2" itemLabel="familias" columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} />);
+    expect(screen.getByTestId('table-count')).toHaveTextContent('2 familias');
+    rerender(<DataTable<Row> tableId="t-count2" itemLabel="familias" columns={COLUMNS} rows={[]} rowKey={(r) => r.id} empty={{ icon: Inbox, title: 'Sin familias' }} />);
+    expect(screen.getByTestId('table-count')).toHaveTextContent('0 familias');
+  });
+
+  it('takes both forms for a longer noun, and can be turned off', () => {
+    const { rerender } = render(<DataTable<Row> columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} countLabel={['persona del personal', 'personas del personal']} />);
+    expect(screen.getByTestId('table-count')).toHaveTextContent('2 personas del personal');
+    rerender(<DataTable<Row> tableId="t-count3" columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} countLabel={false} />);
+    expect(screen.queryByTestId('table-count')).toBeNull();
+  });
+
+  it('shows no number while the first page loads or after an error, and none for a plain table', () => {
+    const { rerender } = render(<DataTable<Row> tableId="t-count4" itemLabel="pagos" columns={COLUMNS} rows={undefined} rowKey={(r) => r.id} isLoading />);
+    expect(screen.queryByTestId('table-count')).toBeNull();
+    rerender(<DataTable<Row> tableId="t-count4" itemLabel="pagos" columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} isError />);
+    expect(screen.queryByTestId('table-count')).toBeNull();
+    rerender(<DataTable<Row> columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} />);
+    expect(screen.queryByTestId('table-count')).toBeNull();
+  });
+});

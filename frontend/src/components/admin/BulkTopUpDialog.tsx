@@ -63,7 +63,7 @@ export function BulkTopUpDialog() {
   });
   return (
     <>
-      <Button size="sm" variant="secondary" onClick={() => setOpen(true)}><Coins size={14} aria-hidden="true" /> Recarga masiva</Button>
+      <Button variant="secondary" onClick={() => setOpen(true)}><Coins size={16} aria-hidden="true" /> Recarga masiva</Button>
       <Modal open={open} onClose={() => setOpen(false)} title="Recarga masiva por grupo" maxWidth={520}>
         <div className="space-y-3">
           <p className="text-sm text-muted">Acredita el mismo monto a todos los alumnos activos del grado/grupo elegido (beca, día de campo, devolución general). Cada familia ve su movimiento y recibe aviso.</p>

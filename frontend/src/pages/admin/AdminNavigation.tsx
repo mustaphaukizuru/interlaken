@@ -27,7 +27,6 @@ import { invalidateEntity } from '@/hooks/queries/keys';
 import { redirectsAdminApi } from '@/services/AdminContentApi';
 import { contentApi, type BulkActionDef, type SiteRedirect } from '@/services/api';
 import { idsParam, type ExportFormat } from '@/services/dataOps';
-import { formatDateTime } from '@/lib/format';
 import type { MenuGroup } from '@/types/content';
 import { CHROME_DEFAULTS, copyrightWithToken, fixedCopyrightYear, resolveChrome, VISIT_HREF, type SiteChrome } from '@/lib/siteChrome';
 import { CHROME_KEYS, mergeChrome } from '@/lib/chromeMerge';
@@ -38,6 +37,7 @@ import { describeHref } from '@/cms/editor/fields/links';
 import { SaveBar, SaveButton, UNSAVED_NOTE } from '@/components/admin/SaveBar';
 import { IconField, type IconChoice } from '@/cms/editor/fields/IconField';
 import { TextField } from '@/cms/editor/fields/TextField';
+import { shortDateTime } from '@/lib/tableFormat';
 
 /** The icons the public menu can draw (components/layout/PublicLayout ICONS), shown with their Spanish names. */
 const NAV_ICON_CHOICES: IconChoice[] = Object.entries({
@@ -409,7 +409,7 @@ function RedirectsPanel() {
     { id: 'to', header: 'Enviar a', sortKey: 'to', minWidth: 180, className: 'font-mono text-xs text-muted break-all', cell: (r) => r.to_path },
     { id: 'permanent', header: 'Tipo', sortKey: 'permanent', minWidth: 80, cell: (r) => <Badge variant={r.permanent ? 'info' : 'neutral'}>{r.permanent ? 'Permanente' : 'Temporal'}</Badge> },
     { id: 'hits', header: 'Visitas', sortKey: 'hits', align: 'right', minWidth: 80, className: 'tabular-nums text-muted', cell: (r) => r.hits.toLocaleString('es-MX') },
-    { id: 'created', header: 'Creada', sortKey: 'created', minWidth: 140, defaultHidden: true, className: 'whitespace-nowrap text-xs text-muted', cell: (r) => formatDateTime(r.created_at) },
+    { id: 'created', header: 'Creada', sortKey: 'created', minWidth: 140, defaultHidden: true, className: 'whitespace-nowrap text-xs text-muted', cell: (r) => shortDateTime(r.created_at) },
   ];
 
   return (

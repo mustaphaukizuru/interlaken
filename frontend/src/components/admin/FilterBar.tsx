@@ -147,7 +147,7 @@ export function FilterBar({ search, tabs, selects = [], dateRange, extraChips = 
             <SlidersHorizontal size={16} aria-hidden="true" />
             Filtros
             {n > 0 && (
-              <span aria-hidden="true" className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-purple px-1.5 text-[11px] font-bold text-white">
+              <span aria-hidden="true" className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-purple px-1.5 text-xs font-bold text-white">
                 {n}
               </span>
             )}

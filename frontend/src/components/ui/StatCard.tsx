@@ -88,7 +88,7 @@ export function StatCard({ title, value, suffix, icon: Icon, color, trend, subti
         </div>
         {trend && (
           <span
-            className="flex items-center gap-1 rounded-full px-2.5 py-[3px] text-[11.5px] font-bold"
+            className="flex items-center gap-1 rounded-full px-2.5 py-[3px] text-xs font-bold"
             style={{
               background: trend.up ? 'rgba(71,160,24,0.1)' : 'rgba(239,37,88,0.1)',
               color: trend.up ? 'var(--green-dark)' : 'var(--pink)',

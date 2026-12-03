@@ -234,7 +234,9 @@ describe('AdminAnnouncements', () => {
     renderWithProviders(<AdminAnnouncements />, { route: '/admin/comunicados' });
     await screen.findByText('Junta de padres');
     const urgent = screen.getByRole('button', { name: /Aviso urgente/i });
-    expect(urgent.className).toContain('btn-outline');
+    // Outlined (the console's one secondary style, C10) in coral, never filled.
+    expect(urgent.className.split(' ')).toContain('btn-secondary');
+    expect(urgent.className.split(' ')).toContain('border-coral-600');
     expect(urgent.className.split(' ')).not.toContain('bg-pink');
     expect(screen.getAllByRole('button', { name: /Nuevo comunicado/i })[0].className.split(' ')).toContain('bg-purple');
   });

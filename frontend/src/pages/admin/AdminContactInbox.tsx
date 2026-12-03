@@ -24,6 +24,8 @@ import {
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { idsParam, type BulkActionDef, type ExportFormat } from '@/services/dataOps';
 import type { ContactMessage } from '@/services/api';
+import { displayName } from '@/lib/names';
+import { shortDateTime } from '@/lib/tableFormat';
 
 /** `?estado=` (URL) → `handled` (API). Absent = the pending queue, the page's default. */
 const HANDLED_PARAM: Record<string, string | undefined> = { '': '0', '1': '1', all: undefined };
@@ -57,7 +59,7 @@ function ConfirmationNote({ m }: { m: ContactMessage }) {
   if (!isInvoice(m) || !m.ack_sent_at) return null;
   return <span className="block text-xs text-green-700">Confirmación enviada el {when(m.ack_sent_at)}</span>;
 }
-const when = (iso: string) => new Date(iso).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
+const when = (iso: string) => shortDateTime(iso);
 const replyHref = (m: ContactMessage) => `mailto:${m.email}?subject=${encodeURIComponent(`Re: ${m.subject}`)}`;
 
 function StatusBadge({ m }: { m: ContactMessage }) {
@@ -70,7 +72,7 @@ const COLUMNS: Column<ContactMessage>[] = [
     id: 'name', header: 'Nombre', sortKey: 'name', minWidth: 160,
     cell: (m) => (
       <span className="block min-w-0">
-        <span className="block font-medium text-ink">{m.name}</span>
+        <span className="block font-medium text-ink">{displayName(m.name)}</span>
         <span className="block max-w-[220px] truncate text-xs text-subtle" title={m.email}>{m.email}</span>
       </span>
     ),
@@ -146,9 +148,9 @@ export default function AdminContactInbox() {
       <PageHeader
         title="Mensajes del sitio"
         subtitle="Formulario de contacto y solicitudes de factura. Responda por correo y marque como atendido."
-        actions={<ExportMenu filenamePrefix="mensajes" selectedCount={selection.count} fetch={fetchExport} />}
+        secondary={<ExportMenu filenamePrefix="mensajes" selectedCount={selection.count} fetch={fetchExport} />}
       />
-      <Card title={`${count.toLocaleString('es-MX')} mensajes`}>
+      <Card>
         <DataTable<ContactMessage>
           tableId="contact-messages"
           columns={COLUMNS}

@@ -17,6 +17,7 @@ import { invalidateEntity } from '@/hooks/queries/keys';
 import {
   STATUS_BADGE, REGISTRATION_STATUS_OPTIONS, REGISTRATION_TRANSITIONS, isReverseTransition,
 } from '@/lib/admissionsStatus';
+import { shortDateTime } from '@/lib/tableFormat';
 
 interface Doc { id: number; doc_type: string; filename: string; is_verified: boolean; status?: 'pending' | 'approved' | 'rejected'; review_note?: string; download_url: string }
 interface Reg {
@@ -62,13 +63,7 @@ export function RegistrationReviewModal({ id, open, onClose }: {
   ));
   const fmtPrivacyAt = (iso: string | null) => {
     if (!iso) return 'No registrado';
-    try {
-      return new Date(iso).toLocaleString('es-MX', {
-        dateStyle: 'medium', timeStyle: 'short',
-      });
-    } catch {
-      return iso;
-    }
+    return shortDateTime(iso) || iso;
   };
 
   return (

@@ -18,7 +18,7 @@ import type { StepState } from './StageBar';
 const DOC_STATE: Record<DocumentsState['state'], { label: string; icon: typeof CheckCircle2; cls: string }> = {
   complete: { label: 'Documentos completos', icon: CheckCircle2, cls: 'bg-green-50 text-green-700' },
   waived: { label: 'Documentos dispensados', icon: ShieldCheck, cls: 'bg-brand-50 text-brand-700' },
-  incomplete: { label: 'Faltan documentos', icon: CircleAlert, cls: 'bg-amber/10 text-amber' },
+  incomplete: { label: 'Faltan documentos', icon: CircleAlert, cls: 'bg-amber/10 text-amber-dark' },
   unknown: { label: 'Revisión manual', icon: Info, cls: 'bg-cream text-muted' },
 };
 

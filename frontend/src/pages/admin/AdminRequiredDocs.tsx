@@ -21,6 +21,8 @@ import {
   type LevelCode, type RequiredDoc, type RequiredDocWrite,
 } from '@/hooks/queries/requiredDocs';
 import { LEVELS, levelLabel } from '@/lib/requiredDocs';
+import { FilterChip } from '@/components/ui/FilterChip';
+import { ChipRow } from '@/components/ui/TabStrip';
 
 type LevelTab = LevelCode | 'todos';
 
@@ -102,34 +104,23 @@ export default function AdminRequiredDocs() {
       <PageHeader
         title="Documentos requeridos"
         subtitle="La lista que ven las familias en «Documentación» y al subir sus documentos, y la que revisa Admisiones en cada inscripción."
-        actions={<Button onClick={() => setEditing('new')}><Plus size={16} aria-hidden="true" /> Agregar documento</Button>}
+        primary={<Button onClick={() => setEditing('new')}><Plus size={16} aria-hidden="true" /> Agregar documento</Button>}
       />
       <p className="sr-only" aria-live="polite">{announce}</p>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <section aria-labelledby="docs-list-title" className="min-w-0">
           <h2 id="docs-list-title" className="sr-only">Lista de documentos</h2>
-          <div role="group" aria-label="Filtrar por nivel" className="mb-4 flex flex-wrap gap-2">
+          <ChipRow kind="group" label="Filtrar por nivel" activeKey={tab} className="mb-4">
             {([{ value: 'todos', label: 'Todos' }, ...LEVELS] as { value: LevelTab; label: string }[]).map((t) => {
               const n = t.value === 'todos' ? docs.length : counts[t.value as LevelCode];
-              const on = tab === t.value;
               return (
-                <button
-                  key={t.value}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setTab(t.value)}
-                  className={clsx(
-                    'inline-flex min-h-[44px] items-center gap-2 rounded-sm border px-4 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-purple/40',
-                    on ? 'border-purple bg-purple text-white' : 'border-line bg-white text-muted hover:border-purple/40 hover:text-ink',
-                  )}
-                >
+                <FilterChip key={t.value} kind="toggle" on={tab === t.value} onClick={() => setTab(t.value)} count={data ? n : undefined}>
                   {t.label}
-                  {data && <span className={clsx('rounded-full px-2 text-xs tabular-nums', on ? 'bg-white/20' : 'bg-cream')}>{n}</span>}
-                </button>
+                </FilterChip>
               );
             })}
-          </div>
+          </ChipRow>
 
           {isError ? (
             <div className="card"><ErrorState onRetry={() => refetch()} /></div>

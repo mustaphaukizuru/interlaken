@@ -15,7 +15,16 @@ const EMERGENCY = { icon: Siren, label: 'Emergencia (a todos)', to: '/admin/comu
 
 const ITEM = 'flex min-h-[44px] items-center gap-3 rounded-sm px-2.5 py-1.5 text-[15px] font-medium leading-snug focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple/40';
 
-/** Admin "+ Nuevo" menu in the shell header (BACKLOG P1-E8). Stays on screen on phones (Dropdown clamps it). */
+/**
+ * Admin quick-create menu in the shell header (BACKLOG P1-E8). Stays on
+ * screen on phones (Dropdown clamps it).
+ *
+ * A quiet shortcut, not the page's main action (C4, live check 2026-12-02:
+ * the filled purple «+ Nuevo» was the loudest thing on every page and
+ * competed with «Nuevo alumno», «Nuevo prospecto»…). It looks like the other
+ * header controls (avisos, cuenta); the page's own create button is the one
+ * filled button.
+ */
 export function QuickActions() {
   return (
     <Dropdown
@@ -27,9 +36,13 @@ export function QuickActions() {
           aria-label="Crear"
           aria-expanded={open}
           aria-haspopup="menu"
-          className="flex h-11 items-center gap-1.5 rounded-sm bg-purple px-3.5 text-[13px] font-semibold text-white shadow-[0_8px_20px_-6px_rgba(64,26,142,0.6)] hover:bg-purple-mid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40"
+          title="Crear (atajos)"
+          data-testid="quick-create"
+          className={`relative flex h-11 min-w-[44px] shrink-0 items-center justify-center gap-1 rounded-sm px-2.5 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 ${
+            open ? 'bg-ink/5 text-ink' : 'text-muted hover:bg-ink/5 hover:text-ink'
+          }`}
         >
-          <Plus size={17} aria-hidden="true" /> <span className="hidden sm:inline">Nuevo</span>
+          <Plus size={20} aria-hidden="true" /> <span className="hidden xl:inline">Crear</span>
         </button>
       )}
     >

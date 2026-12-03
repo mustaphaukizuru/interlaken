@@ -241,11 +241,11 @@ describe('AdminStudents on DataTable v2 (Data Ops Phase 3)', () => {
       renderWithProviders(<><AdminStudents /><LocationProbe /></>, { route: '/admin/alumnos' });
       await screen.findByText('Ana López');
       expect(mockedStudents).toHaveBeenCalledWith({ page: 1, status: 'active' });
-      expect(screen.getByRole('tab', { name: 'Activo' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('radio', { name: 'Activo' })).toHaveAttribute('aria-checked', 'true');
 
-      await userEvent.click(screen.getByRole('tab', { name: 'Todos' }));
+      await userEvent.click(screen.getByRole('radio', { name: 'Todos' }));
       await waitFor(() => expect(mockedStudents).toHaveBeenLastCalledWith({ page: 1 }));
-      await userEvent.click(screen.getByRole('tab', { name: 'Activo' }));
+      await userEvent.click(screen.getByRole('radio', { name: 'Activo' }));
       await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/admin\/alumnos$/));
     });
 
@@ -253,7 +253,7 @@ describe('AdminStudents on DataTable v2 (Data Ops Phase 3)', () => {
       roster({ archived: 1 });
       const user = userEvent.setup();
       renderWithProviders(<AdminStudents />, { route: '/admin/alumnos' });
-      const tab = await screen.findByRole('tab', { name: /Archivados/ });
+      const tab = await screen.findByRole('radio', { name: /Archivados/ });
       await waitFor(() => expect(tab).toHaveTextContent('1'));
 
       await user.click(tab);
@@ -562,5 +562,36 @@ describe('AdminStudents · Personal', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Más acciones/ }));
     expect(screen.getByRole('menuitem', { name: 'Importar personal desde Loyverse' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Importar archivo' })).toBeNull();
+  });
+});
+
+// C26 and C25/C3 (live check 2026-12-02): names as the lists show them, one count heading, one primary.
+describe('AdminStudents shared console patterns', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    stubViewport(1280);
+  });
+
+  it('shows names typed in capitals or with stray capitals in title case, display only', async () => {
+    const shouting = { ...ana, id: 7, user: { ...ana.user, id: 11, full_name: 'ARMANDO DE LA CRUZ' } };
+    const typo = { ...beto, user: { ...beto.user, full_name: 'Rene PErez' } };
+    mockedStudents.mockResolvedValue({ data: { count: 2, next: null, previous: null, results: [shouting, typo] } } as never);
+    renderWithProviders(<AdminStudents />, { route: '/admin/alumnos' });
+    expect(await screen.findByText('Armando de la Cruz')).toBeInTheDocument();
+    expect(screen.getByText('Rene Perez')).toBeInTheDocument();
+    expect(screen.queryByText('ARMANDO DE LA CRUZ')).toBeNull();
+    // The stored value is untouched: the row's accessible name still carries it as typed.
+    expect(screen.getByRole('checkbox', { name: 'Seleccionar ARMANDO DE LA CRUZ' })).toBeInTheDocument();
+  });
+
+  it('says how many records the list has, and has one primary action in the header', async () => {
+    mockedStudents.mockResolvedValue({ data: { count: 231, next: null, previous: null, results: [ana, beto] } } as never);
+    renderWithProviders(<AdminStudents />, { route: '/admin/alumnos' });
+    expect(await screen.findByRole('heading', { name: '231 alumnos' })).toBeInTheDocument();
+    const header = screen.getByTestId('page-header-actions');
+    expect(header.querySelector('.page-header__primary')).toHaveTextContent('Nuevo alumno');
+    expect(header.querySelector('.page-header__secondary')).toHaveTextContent(/Más acciones/);
+    expect(header.querySelector('.page-header__secondary')).toHaveTextContent(/Exportar/);
   });
 });

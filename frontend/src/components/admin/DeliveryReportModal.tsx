@@ -90,7 +90,7 @@ export function DeliveryReportModal({ announcementId, title, onClose }: Props) {
 function Stat({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-md bg-cream-2 p-3">
-      <dt className="text-[10.5px] font-bold uppercase tracking-wide text-subtle">{label}</dt>
+      <dt className="text-xs font-bold uppercase tracking-wide text-subtle">{label}</dt>
       <dd className="mt-0.5 font-head text-xl font-extrabold text-ink">{value}</dd>
     </div>
   );

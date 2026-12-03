@@ -112,11 +112,11 @@ describe('AdminAdmissions · Expedientes', () => {
         from: '2026-11-01', to: '2026-11-30', ordering: '-child',
       },
     });
-    const tabs = screen.getByRole('tablist', { name: 'Filtrar por etapa' });
-    expect(within(tabs).getAllByRole('tab').map((t) => t.textContent)).toEqual([
-      'Todos27', 'Informes4', 'Visita3', 'Becas0', 'Ficha y documentos1', 'Examen2', 'Inscripción0', 'Inscritos12', 'Cerrados5',
+    const tabs = screen.getByRole('radiogroup', { name: 'Filtrar por etapa' });
+    expect(within(tabs).getAllByRole('radio').map((t) => t.textContent)).toEqual([
+      'Todos 27', 'Informes 4', 'Visita 3', 'Becas 0', 'Ficha y documentos 1', 'Examen 2', 'Inscripción 0', 'Inscritos 12', 'Cerrados 5',
     ]);
-    expect(within(tabs).getByRole('tab', { name: /Examen/ })).toHaveAttribute('aria-selected', 'true');
+    expect(within(tabs).getByRole('radio', { name: /Examen/ })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('tab', { name: 'Expedientes' })).toHaveAttribute('aria-selected', 'true');
   });
 
@@ -136,7 +136,7 @@ describe('AdminAdmissions · Expedientes', () => {
     const user = userEvent.setup();
     renderPage('/admin/admisiones');
     await screen.findByText('Ana Pérez');
-    await user.click(screen.getByRole('tab', { name: /Cerrados/ }));
+    await user.click(screen.getByRole('radio', { name: /Cerrados/ }));
     await waitFor(() => expect(get).toHaveBeenLastCalledWith('/admissions/admin/cases/', { params: { page: 1, stage: 'cerrado' } }));
   });
 

@@ -28,7 +28,7 @@ import { contentApi, type BulkActionDef, type FormDefinitionAdmin, type FormFiel
 import { idsParam, type ExportFormat } from '@/services/dataOps';
 import { apiFieldErrors } from '@/lib/apiErrors';
 import { slugify } from '@/cms/editor/helpers';
-import { formatDateTime } from '@/lib/format';
+import { shortDateTime } from '@/lib/tableFormat';
 
 const FIELD_TYPES: { value: FormFieldType; label: string }[] = [
   { value: 'text', label: 'Texto corto' }, { value: 'textarea', label: 'Texto largo' }, { value: 'email', label: 'Correo' },
@@ -121,21 +121,15 @@ export default function AdminForms() {
     },
     // Where submissions go: set once per form, so it waits in «Columnas».
     { id: 'notify', header: 'Buzón', minWidth: 160, defaultHidden: true, truncate: 240, className: 'text-xs text-muted', cell: (f) => f.notify_to || 'info@ (contacto general)' },
-    { id: 'updated', header: 'Actualizado', sortKey: 'updated', minWidth: 150, defaultHidden: true, className: 'whitespace-nowrap text-xs text-muted', cell: (f) => formatDateTime(f.updated_at) },
+    { id: 'updated', header: 'Actualizado', sortKey: 'updated', minWidth: 150, defaultHidden: true, className: 'whitespace-nowrap text-xs text-muted', cell: (f) => shortDateTime(f.updated_at) },
   ];
 
   return (
     <>
       <PageHeader title="Formularios" subtitle="Cree formularios para el sitio, elija el buzón que recibe cada envío y atienda las respuestas."
-        actions={(
-          canEdit ? (
-            <div className="flex flex-wrap gap-2">
-              <ExportMenu filenamePrefix="formularios" selectedCount={selection.count} fetch={fetchExport} />
-              <Button onClick={() => setEditing(EMPTY)}><Plus size={16} aria-hidden="true" /> Nuevo formulario</Button>
-            </div>
-          ) : null
-        )} />
-      <Card title={`${count.toLocaleString('es-MX')} formularios`}>
+        primary={canEdit ? <Button onClick={() => setEditing(EMPTY)}><Plus size={16} aria-hidden="true" /> Nuevo formulario</Button> : null}
+        secondary={canEdit ? <ExportMenu filenamePrefix="formularios" selectedCount={selection.count} fetch={fetchExport} /> : null} />
+      <Card>
         <DataTable<FormDefinitionAdmin>
           tableId="forms"
           columns={columns}
@@ -339,7 +333,7 @@ function SubmissionsModal({ form, onClose }: { form: FormDefinitionAdmin; onClos
     exportSubs.mutateAsync({ ...filters, fmt, ids: selectedOnly && !selection.allMatching ? idsParam(selection.ids) : undefined });
 
   const columns = useMemo<Column<FormSubmission>[]>(() => [
-    { id: 'date', header: 'Fecha', sortKey: 'date', hideable: false, minWidth: 150, className: 'whitespace-nowrap text-xs text-muted', cell: (s) => formatDateTime(s.created_at) },
+    { id: 'date', header: 'Fecha', sortKey: 'date', hideable: false, minWidth: 150, className: 'whitespace-nowrap text-xs text-muted', cell: (s) => shortDateTime(s.created_at) },
     { id: 'handled', header: 'Estado', sortKey: 'handled', minWidth: 110, cell: (s) => (s.is_handled ? <Badge variant="success">Atendido</Badge> : <Badge variant="warning">Pendiente</Badge>) },
     ...form.fields.map((f, i): Column<FormSubmission> => ({
       id: `f:${f.key}`, header: f.label, minWidth: 140, defaultHidden: i >= 4, className: 'text-sm text-ink break-words', cell: (s) => answer(s, f.key),
@@ -357,7 +351,7 @@ function SubmissionsModal({ form, onClose }: { form: FormDefinitionAdmin; onClos
         columns={columns}
         rows={rows}
         rowKey={(s) => s.id}
-        rowLabel={(s) => `envío del ${formatDateTime(s.created_at)}`}
+        rowLabel={(s) => `envío del ${shortDateTime(s.created_at)}`}
         caption={`Envíos del formulario ${form.title}`}
         sort={sort}
         onSort={(next: SortState) => set({ eorden: serializeSort(next), epage: null })}

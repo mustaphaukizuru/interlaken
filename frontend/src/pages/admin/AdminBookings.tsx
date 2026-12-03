@@ -16,7 +16,7 @@ import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { parseSort, serializeSort, type SortState } from '@/components/ui/SortableTh';
-import { PageHeader } from '@/components/layout/PageHeader';
+import { InPageHeader, PageHeader, PageHeaderSlot } from '@/components/layout/PageHeader';
 import { ExportMenu } from '@/components/admin/ExportMenu';
 import { FilterBar } from '@/components/admin/FilterBar';
 import { BulkActionBar } from '@/components/admin/BulkActionBar';
@@ -34,7 +34,6 @@ import {
 } from '@/hooks/queries/bookings';
 import { invalidateEntity } from '@/hooks/queries/keys';
 import { apiErrorMessage } from '@/lib/apiErrors';
-import { plural } from '@/lib/plural';
 import { shortDateTime } from '@/lib/tableFormat';
 import {
   BOOKING_SOURCE_OPTIONS, BOOKING_STATUS_OPTIONS, VISIT_TYPE_LABEL, VISIT_TYPE_OPTIONS, bookingStatusMeta, canMove, visitStarted,
@@ -46,6 +45,8 @@ import type { Booking } from '@/types';
 import { canOpen } from '@/lib/areas';
 import { useAuthStore } from '@/store/authStore';
 import { PassToAdmissionsDialog } from '@/components/admin/admissions/PassToAdmissionsDialog';
+import { Tab, TabStrip } from '@/components/ui/TabStrip';
+import { displayName } from '@/lib/names';
 
 const WEEKDAYS = [
   { value: 1, label: 'Lun' },
@@ -377,7 +378,7 @@ const BOOKING_COLUMNS: Column<Booking>[] = [
       </>
     ),
   },
-  { id: 'parent', header: 'Tutor', sortKey: 'parent', hideable: false, minWidth: 140, className: 'font-medium text-ink', cell: (b) => b.parent_name },
+  { id: 'parent', header: 'Tutor', sortKey: 'parent', hideable: false, minWidth: 140, className: 'font-medium text-ink', cell: (b) => displayName(b.parent_name) },
   {
     id: 'status', header: 'Estado', sortKey: 'status', minWidth: 120,
     cell: (b) => {
@@ -386,7 +387,7 @@ const BOOKING_COLUMNS: Column<Booking>[] = [
         <span className="flex flex-col items-start gap-1">
           <Badge variant={m.variant}>{m.label}</Badge>
           {/* Already in Admisiones (owner 2026-11-26): the stage of its case. */}
-          {b.admissions_case && <span className="text-[11px] leading-tight text-muted">Admisiones: {b.admissions_case.stage_label}</span>}
+          {b.admissions_case && <span className="text-xs leading-tight text-muted">Admisiones: {b.admissions_case.stage_label}</span>}
         </span>
       );
     },
@@ -397,7 +398,7 @@ const BOOKING_COLUMNS: Column<Booking>[] = [
     id: 'child', priority: 'low', header: 'Alumno', sortKey: 'child', minWidth: 120, className: 'text-muted',
     cell: (b) => (
       <>
-        {b.child_name || '—'}
+        {displayName(b.child_name) || '—'}
         {b.child_grade && <div className="text-xs text-subtle">{b.child_grade}</div>}
         {b.child_dob && <div className="text-xs text-subtle">Nació el {fmtDate(b.child_dob)}</div>}
       </>
@@ -436,7 +437,7 @@ const BOOKING_COLUMNS_FOLDED: Column<Booking>[] = BOOKING_COLUMNS
     ...c,
     cell: (b: Booking) => (
       <>
-        <div>{b.parent_name}</div>
+        <div>{displayName(b.parent_name)}</div>
         <div className="mt-0.5 font-normal"><BookingContact booking={b} /></div>
       </>
     ),
@@ -497,7 +498,7 @@ function BookingRowActions({
   // A cancelled visit comes back only through «Deshacer cancelación» below.
   if (canMove(s, 'confirmed') && !isMarked && s !== 'cancelled') {
     moves.push({ act: 'confirm', label: 'Confirmar', ariaLabel: `Confirmar la reserva de ${who}`, Icon: Check,
-      tone: 'hover:bg-green-50 hover:text-green-600', run: () => onAct(booking, 'confirm') });
+      tone: 'hover:bg-green-50 hover:text-green-700', run: () => onAct(booking, 'confirm') });
   }
   if (started && canMove(s, 'attended')) {
     moves.push({ act: 'attended', label: 'Asistió', ariaLabel: `Marcar que ${who} asistió`, Icon: UserCheck,
@@ -719,8 +720,10 @@ function BookingsView() {
   };
 
   return (
-    <Card title={plural(count, 'reserva', 'reservas')}
-      action={<ExportMenu filenamePrefix="visitas" selectedCount={selection.count} fetch={fetchExport} />}>
+    <Card>
+      <InPageHeader slot="lista">
+        <ExportMenu filenamePrefix="visitas" selectedCount={selection.count} fetch={fetchExport} />
+      </InPageHeader>
       <DataTable<Booking>
         tableId="bookings"
         caption="Reservas de visitas"
@@ -952,12 +955,12 @@ function SlotsView({ onFormDirty }: { onFormDirty?: (dirty: boolean) => void }) 
       </Card>
 
       <Card
-        title={`${count.toLocaleString('es-MX')} horarios publicados`}
+        title="Horarios publicados"
         subtitle="Active, desactive, elimine o cargue horarios desde un archivo."
         action={(
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setImportOpen(true)}>
-              <Upload className="h-3.5 w-3.5" aria-hidden="true" /> Cargar horarios
+            <Button variant="secondary" onClick={() => setImportOpen(true)}>
+              <Upload size={16} aria-hidden="true" /> Cargar horarios
             </Button>
             <ExportMenu filenamePrefix="horarios_visita" selectedCount={selection.count} fetch={fetchExport} />
           </div>
@@ -1112,23 +1115,15 @@ export default function AdminBookings() {
       <PageHeader
         title="Visitas"
         subtitle="Reservas de visitas individuales hechas en el sitio, eventos de Puertas Abiertas (solo agenda interna, sin reserva en línea) y los horarios publicados."
+        secondary={<PageHeaderSlot name="lista" />}
       />
-      <div role="tablist" aria-label="Vista" className="inline-flex rounded-md bg-white p-1 shadow-card">
+      <TabStrip label="Vista" activeKey={view}>
         {VIEWS.map((t) => (
-          <button
-            key={t.value}
-            type="button"
-            role="tab"
-            aria-selected={view === t.value}
-            onClick={() => switchTo(t.value)}
-            className={`min-h-[44px] rounded-sm px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 ${
-              view === t.value ? 'bg-purple text-white' : 'text-muted hover:text-ink'
-            }`}
-          >
+          <Tab key={t.value} selected={view === t.value} onClick={() => switchTo(t.value)}>
             {t.label}
-          </button>
+          </Tab>
         ))}
-      </div>
+      </TabStrip>
       {view === 'reservas' ? <BookingsView /> : <SlotsView onFormDirty={setSlotFormDirty} />}
       <ConfirmDialog
         open={!!leave.pending || !!askView}

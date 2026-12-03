@@ -20,7 +20,6 @@ import {
   contextLabel, fieldLabel, objectRef, objectTypeLabel,
 } from '@/components/admin/auditLabels';
 import type { AuditLogEntry } from '@/types';
-import { plural } from '@/lib/plural';
 
 const ACTION_OPTIONS = Object.entries(ACTION_LABEL).map(([value, label]) => ({ value, label }));
 
@@ -159,7 +158,7 @@ export default function AdminAudit() {
       <PageHeader
         title="Auditoría"
         subtitle="Registro inmutable de acciones sensibles: dinero, saldos, datos de alumnos y roles."
-        actions={(
+        secondary={(
           <ExportMenu
             filenamePrefix="auditoria"
             fetch={(fmt) => exportAudit.mutateAsync({ ...filters, fmt })}
@@ -168,7 +167,7 @@ export default function AdminAudit() {
       />
 
       {/* C6: how many rows match, like every other console list. */}
-      <Card title={isLoading ? 'Registros' : plural(count, 'registro', 'registros')}>
+      <Card>
         <DataTable<AuditLogEntry>
           tableId="audit"
           columns={COLUMNS}

@@ -15,13 +15,13 @@ const OPTIONS = [{ value: 'active', label: 'Activo' }, { value: 'todos', label: 
 describe('StatusTabs with a default tab', () => {
   it('is on while the URL says nothing, and picking it clears the URL', async () => {
     renderWithProviders(<><StatusTabs options={OPTIONS} allLabel={null} defaultValue="active" /><Where /></>);
-    expect(screen.getByRole('tab', { name: 'Activo' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('radio', { name: 'Activo' })).toHaveAttribute('aria-checked', 'true');
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Todos' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Todos' }));
     expect(screen.getByRole('status')).toHaveTextContent('?estado=todos');
-    expect(screen.getByRole('tab', { name: 'Activo' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('radio', { name: 'Activo' })).toHaveAttribute('aria-checked', 'false');
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Activo' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Activo' }));
     expect(screen.getByRole('status')).toHaveTextContent('sin filtro');
   });
 });

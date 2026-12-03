@@ -21,6 +21,7 @@ import { useUrlFilters, useUrlPage } from '@/hooks/useUrlFilters';
 import { useRowSelection } from '@/hooks/useRowSelection';
 import { useArcoBulk, useArcoExport, useArcoList, useInvalidateArco, useSetArcoStatus, type ArcoListParams } from '@/hooks/queries/arco';
 import { ARCO_CHANNEL_LABEL, ARCO_STATUS_META, ARCO_TYPE_LABEL } from '@/lib/status/arco';
+import { shortDate } from '@/lib/tableFormat';
 
 const TYPE = ARCO_TYPE_LABEL;
 const STATUS = ARCO_STATUS_META;
@@ -76,7 +77,7 @@ const COLUMNS: Column<ArcoRequest>[] = [
   { id: 'channel', header: 'Canal', minWidth: 100, className: 'text-muted', cell: (r) => CHANNEL[r.channel] ?? r.channel },
   {
     id: 'date', header: 'Recibida', sortKey: 'date', minWidth: 120, className: 'whitespace-nowrap text-muted',
-    cell: (r) => new Date(r.created_at).toLocaleDateString('es-MX', { dateStyle: 'medium' }),
+    cell: (r) => shortDate(r.created_at),
   },
   { id: 'details', header: 'Detalle', minWidth: 200, defaultHidden: true, truncate: 320, className: 'text-xs text-muted', cell: (r) => r.details },
   { id: 'resolution', header: 'Resolución', minWidth: 200, defaultHidden: true, truncate: 320, className: 'text-xs text-muted', cell: (r) => r.resolution_note },
@@ -154,12 +155,8 @@ export default function AdminArco() {
       <PageHeader
         title="Solicitudes ARCO"
         subtitle="Acceso, rectificación, cancelación y oposición. Plazo legal: 20 días hábiles desde la recepción. Las que llegan a privacidad@ o por WhatsApp se registran aquí."
-        actions={(
-          <div className="flex flex-wrap gap-2">
-            <ExportMenu filenamePrefix="solicitudes_arco" selectedCount={selection.count} fetch={fetchExport} />
-            <Button onClick={() => setIntake(true)}><Plus size={16} aria-hidden="true" /> Registrar solicitud recibida</Button>
-          </div>
-        )}
+        primary={<Button onClick={() => setIntake(true)}><Plus size={16} aria-hidden="true" /> Registrar solicitud recibida</Button>}
+        secondary={<ExportMenu filenamePrefix="solicitudes_arco" selectedCount={selection.count} fetch={fetchExport} />}
       />
       {overdue > 0 && (
         <p className="mb-4 flex items-center gap-2 rounded-md border border-coral-200 bg-coral-50 px-4 py-2 text-sm text-coral-700" role="alert">

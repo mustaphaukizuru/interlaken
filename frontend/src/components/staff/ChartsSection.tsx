@@ -20,7 +20,7 @@ import type { AnalyticsPayload } from '@/types/analytics';
  * motion (tooltip) stays on unless prefers-reduced-motion.
  */
 
-const AXIS_FONT = 11;
+const AXIS_FONT = 12; // C27: no console text under 12 px
 
 function useTheme() {
   // Light theme only (the app has no dark mode): never follow the OS setting.
@@ -213,11 +213,12 @@ function CafeteriaChart({ data }: { data: AnalyticsPayload }) {
         />
       ) : (
         <>
-          {/* Direct labels (no legend): series named inline, color-matched. */}
+          {/* Direct labels (no legend): the swatch carries the series colour,
+              the words stay ink (A9: «Recargas» in wordmark green was 3.3:1). */}
           <p className="mb-2 text-xs text-muted" aria-hidden="true">
-            <span className="font-semibold" style={{ color: theme.semantic.inflow }}>■ Recargas</span>
+            <span className="font-semibold text-ink"><span style={{ color: theme.semantic.inflow }}>■</span> Recargas</span>
             <span className="mx-2">·</span>
-            <span className="font-semibold" style={{ color: theme.semantic.outflow }}>■ Consumo</span>
+            <span className="font-semibold text-ink"><span style={{ color: theme.semantic.outflow }}>■</span> Consumo</span>
           </p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">

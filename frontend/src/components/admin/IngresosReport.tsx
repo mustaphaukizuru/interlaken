@@ -13,6 +13,8 @@ import { schoolToday } from '@/lib/schoolDay';
 import { PERIOD_PRESETS, periodLabel, presetPeriod, type Period, type PeriodPreset } from '@/lib/reportPeriod';
 import { useAuthStore } from '@/store/authStore';
 import type { IngresosReport as Report } from '@/services/ingresos';
+import { FilterChip } from '@/components/ui/FilterChip';
+import { ChipRow } from '@/components/ui/TabStrip';
 
 /** «Jue 26 nov»: short, one line, only the first letter capitalized. */
 const dayLabel = (iso: string) => {
@@ -98,23 +100,21 @@ export function IngresosReport({
 
       <Card data-print="hide">
         <div className="flex flex-wrap items-end gap-4">
-          <div role="tablist" aria-label="Periodo" className="inline-flex flex-wrap gap-1 rounded-md bg-cream-2 p-1">
+          {/* A period is a filter, so chips, not tabs (C2). */}
+          <ChipRow label="Periodo" activeKey={preset} className="min-w-0 max-w-full">
             {PERIOD_PRESETS.map(({ value, label }) => (
-              <button
+              <FilterChip
                 key={value}
-                type="button"
-                role="tab"
-                aria-selected={preset === value}
+                on={preset === value}
                 onClick={() => {
                   if (value === 'rango' && preset !== 'rango') setCustom(period);
                   setPreset(value);
                 }}
-                className={`min-h-[44px] rounded-sm px-3 text-sm font-semibold ${preset === value ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'}`}
               >
                 {label}
-              </button>
+              </FilterChip>
             ))}
-          </div>
+          </ChipRow>
           {preset === 'rango' && (
             <>
               <label className="text-sm font-medium text-ink">

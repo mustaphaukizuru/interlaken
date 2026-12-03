@@ -32,7 +32,7 @@ describe('FilterBar', () => {
     expect(screen.getByRole('button', { name: 'Quitar filtro: Fechas: 01/09/2026 a 24/09/2026' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Quitar filtro: Alumno: 12' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Pasarela' })).toHaveValue('banorte');
-    expect(screen.getByRole('tab', { name: 'Completado' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('radio', { name: 'Completado' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('a chip clears its own param; "Limpiar todo" clears every known param and the extra chips', async () => {

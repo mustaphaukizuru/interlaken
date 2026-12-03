@@ -295,7 +295,7 @@ describe('AdminStaffUsers: edit, activity, archive and delete', () => {
 
   it('the Archivadas tab lists archived accounts', async () => {
     renderWithProviders(<AdminStaffUsers />, { route: '/admin/usuarios' });
-    await userEvent.click(await screen.findByRole('tab', { name: /Archivadas/ }));
+    await userEvent.click(await screen.findByRole('radio', { name: /Archivadas/ }));
     await waitFor(() => expect(portalApi.listStaff).toHaveBeenLastCalledWith(expect.objectContaining({ active: 'archivadas' })));
   });
 

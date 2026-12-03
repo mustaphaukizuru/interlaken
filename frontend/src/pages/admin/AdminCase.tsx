@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
-  ArrowLeft, ArrowRight, ArrowRightLeft, Ban, ChevronDown, Clock, FileText, Mail, MessageCircle, Phone, RotateCcw,
+  ArrowRight, ArrowRightLeft, Ban, ChevronDown, Clock, FileText, Mail, MessageCircle, Phone, RotateCcw,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/Button';
@@ -71,6 +71,9 @@ function cardFor(d: CaseDetail): CardKey {
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /** /admin/admisiones/:caseId — the admission Expediente of one prospect (Fase 5). */
+/** C3: every state of the page has the same way back to the list. */
+const BACK = { to: '/admin/admisiones', label: 'Expedientes' };
+
 export default function AdminCase() {
   const { caseId } = useParams();
   const id = Number(caseId);
@@ -81,18 +84,18 @@ export default function AdminCase() {
   if (!valid || apiErrorStatus(error) === 404) {
     return (
       <>
-        <PageHeader title="Expediente" />
+        <PageHeader title="Expediente" back={BACK} />
         <EmptyState icon={FileText} title="No encontramos este expediente"
           description="Puede que el enlace esté incompleto o que el expediente ya no exista."
           action={<Link to="/admin/admisiones" className="btn-secondary inline-flex min-h-[44px] items-center gap-2">Ir a Expedientes</Link>} />
       </>
     );
   }
-  if (isError) return <><PageHeader title="Expediente" /><ErrorState onRetry={() => refetch()} /></>;
+  if (isError) return <><PageHeader title="Expediente" back={BACK} /><ErrorState onRetry={() => refetch()} /></>;
   if (isLoading || !data) {
     return (
       <div aria-busy="true">
-        <PageHeader title="Expediente" />
+        <PageHeader title="Expediente" back={BACK} />
         <ListSkeleton rows={6} />
       </div>
     );
@@ -144,13 +147,11 @@ function CaseView({ detail, isAdmin }: { detail: CaseDetail; isAdmin: boolean })
 
   return (
     <>
-      <Link to="/admin/admisiones" className="mb-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-sm text-sm font-semibold text-purple hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-purple/40">
-        <ArrowLeft size={16} aria-hidden="true" /> Expedientes
-      </Link>
       <PageHeader
+        back={BACK}
         title={detail.child_name}
         subtitle={[detail.grade_applying, detail.level_label, detail.cycle ? `Ciclo ${detail.cycle}` : ''].filter(Boolean).join(' · ')}
-        actions={<CaseMenu detail={detail} onPick={setDialog} />}
+        secondary={<CaseMenu detail={detail} onPick={setDialog} />}
       />
 
       <div className="card mb-6 space-y-5">
@@ -231,7 +232,8 @@ function CaseView({ detail, isAdmin }: { detail: CaseDetail; isAdmin: boolean })
   );
 }
 
-const QUICK = 'inline-flex min-h-[44px] items-center gap-1.5 rounded-sm border border-line bg-white px-3.5 text-sm font-semibold text-ink transition hover:border-purple/40 hover:text-purple focus:outline-none focus-visible:ring-2 focus-visible:ring-purple/40';
+// The console's one secondary style (C10: these grey-bordered buttons were the Expediente's third one).
+const QUICK = 'btn-secondary min-h-[44px] px-4';
 
 /** WhatsApp, llamar, correo and «Exportar ficha». The «Cuotas» PDF preview lives
  *  beside «Enviar cuotas» in Informes (C16: it duplicated that action here). */
@@ -272,7 +274,7 @@ function CaseMenu({ detail, onPick }: { detail: CaseDetail; onPick: (d: 'move' |
       width={260}
       trigger={({ open, toggle }) => (
         <button type="button" onClick={toggle} aria-expanded={open} aria-haspopup="true"
-          className="btn-outline inline-flex min-h-[44px] items-center gap-2 text-sm">
+          className="btn-secondary">
           Más acciones <ChevronDown size={15} aria-hidden="true" />
         </button>
       )}

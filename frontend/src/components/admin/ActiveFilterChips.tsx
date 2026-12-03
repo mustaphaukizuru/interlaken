@@ -17,7 +17,7 @@ export function ActiveFilterChips({ chips, onClearAll }: {
   if (!chips.length) return null;
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Filtros activos">
-      <span className="text-[11px] font-semibold uppercase tracking-wide text-subtle">
+      <span className="text-xs font-semibold uppercase tracking-wide text-subtle">
         Filtros activos:
       </span>
       {chips.map((chip) => (

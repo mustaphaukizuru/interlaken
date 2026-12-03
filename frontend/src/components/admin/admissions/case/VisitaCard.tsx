@@ -25,7 +25,7 @@ export const VISIT_OUTCOMES: { value: Exclude<VisitOutcome, ''>; label: string; 
 ];
 
 const STATUS_TONE: Record<string, string> = {
-  pending: 'bg-amber/10 text-amber ring-amber/30',
+  pending: 'bg-amber/10 text-amber-dark ring-amber/30',
   confirmed: 'bg-brand-50 text-brand-700 ring-brand-600/20',
   attended: 'bg-green-50 text-green-700 ring-green-600/20',
   no_show: 'bg-coral-50 text-coral-700 ring-coral-600/20',

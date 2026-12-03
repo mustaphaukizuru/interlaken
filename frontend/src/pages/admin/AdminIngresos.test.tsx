@@ -47,7 +47,7 @@ describe('AdminIngresos', () => {
     expect(screen.getByText(/pendiente de cargar en Loyverse/)).toBeInTheDocument();
     expect(screen.getByText(/por verificar \(MultiCobros o el banco\)/)).toBeInTheDocument();
     // «Esta semana» first: Monday to today.
-    expect(screen.getByRole('tab', { name: 'Esta semana' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('radio', { name: 'Esta semana' })).toHaveAttribute('aria-checked', 'true');
     expect(api.report).toHaveBeenCalledWith(presetPeriod('semana', schoolToday()));
   });
 
@@ -80,14 +80,14 @@ describe('AdminIngresos', () => {
   it('opens on «Este mes» from the «Ingresos este mes» cards (A14)', async () => {
     renderWithProviders(<AdminIngresos />, { route: '/admin/ingresos?periodo=mes' });
     await screen.findByRole('table', { name: 'Ingresos por día y canal' });
-    expect(screen.getByRole('tab', { name: 'Este mes' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('radio', { name: 'Este mes' })).toHaveAttribute('aria-checked', 'true');
     expect(api.report).toHaveBeenCalledWith(presetPeriod('mes', schoolToday()));
   });
 
   it('ignores an unknown «periodo» and keeps «Esta semana»', async () => {
     renderWithProviders(<AdminIngresos />, { route: '/admin/ingresos?periodo=siempre' });
     await screen.findByRole('table', { name: 'Ingresos por día y canal' });
-    expect(screen.getByRole('tab', { name: 'Esta semana' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('radio', { name: 'Esta semana' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('offers «Hoy», «Esta semana», «Este mes», «Mes anterior» and a date range', async () => {
@@ -95,13 +95,13 @@ describe('AdminIngresos', () => {
     const today = schoolToday();
     renderWithProviders(<AdminIngresos />, { route: '/admin/ingresos' });
     await screen.findByRole('table', { name: 'Ingresos por día y canal' });
-    const tabs = within(screen.getByRole('tablist', { name: 'Periodo' })).getAllByRole('tab').map((t) => t.textContent);
+    const tabs = within(screen.getByRole('radiogroup', { name: 'Periodo' })).getAllByRole('radio').map((t) => t.textContent);
     expect(tabs).toEqual(['Hoy', 'Esta semana', 'Este mes', 'Mes anterior', 'Rango de fechas']);
-    await user.click(screen.getByRole('tab', { name: 'Hoy' }));
+    await user.click(screen.getByRole('radio', { name: 'Hoy' }));
     await waitFor(() => expect(api.report).toHaveBeenLastCalledWith({ from: today, to: today }));
-    await user.click(screen.getByRole('tab', { name: 'Mes anterior' }));
+    await user.click(screen.getByRole('radio', { name: 'Mes anterior' }));
     await waitFor(() => expect(api.report).toHaveBeenLastCalledWith(presetPeriod('mes_anterior', today)));
-    await user.click(screen.getByRole('tab', { name: 'Rango de fechas' }));
+    await user.click(screen.getByRole('radio', { name: 'Rango de fechas' }));
     expect(screen.getByLabelText('Desde')).toHaveValue(presetPeriod('mes_anterior', today).from);
   });
 
