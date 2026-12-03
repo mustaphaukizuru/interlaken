@@ -170,6 +170,8 @@ function Roster({ personal }: { personal: boolean }) {
   const missingCount = missing?.count ?? 0;
   const { data: archivedList } = useStudentsList({ page: 1, page_size: 1, archived: '1', tipo: tipoParam });
   const archivedCount = archivedList?.count ?? 0;
+  // Anyone at all on this list, in any state (archived counted above).
+  const { data: everyone } = useStudentsList({ page: 1, page_size: 1, tipo: tipoParam }, { enabled: personal });
   const [granting, setGranting] = useState<ConsolePerson | null>(null);
   const [removing, setRemoving] = useState<ConsolePerson | null>(null);
   const personOf = (s: RosterStudent): ConsolePerson => ({ userId: s.user.id, name: s.user.full_name, email: s.user.email });
@@ -387,6 +389,10 @@ function Roster({ personal }: { personal: boolean }) {
       { key: 'link', label: 'Vincular Loyverse', icon: Link2, run: () => setLinkOpen(true) },
     ];
   const anyFilter = !!estado || Object.entries(filters).some(([k, v]) => k !== 'ordering' && k !== 'status' && k !== 'tipo' && v);
+  // C33 (live check 2026-12-02): with nobody on the staff list yet, 3 selects
+  // and 6 state chips sat above «Sin personal registrado». Nothing to filter:
+  // only the empty state and its «Importar personal desde Loyverse».
+  const nobodyYet = personal && !anyFilter && !isLoading && count === 0 && everyone?.count === 0 && archivedCount === 0;
   const startOne = (action: BulkActionDef, one: RosterStudent) => setConfirming({ action, payload: action.payload, one });
   const lifecycleItems = (s: RosterStudent): RowMenuItem[] => [
     s.archived_at
@@ -566,11 +572,11 @@ function Roster({ personal }: { personal: boolean }) {
             isLoading={isLoading}
             isError={isError}
             onRetry={() => refetch()}
-            columnControls
+            columnControls={!nobodyYet}
             resizable
             pinFirstColumn
             pinActions
-            selection={selection}
+            selection={nobodyYet ? undefined : selection}
             // 2xl: the student opens in the panel beside the list; closing it points at the row.
             openKey={twoPane ? selectedId : null}
             rowActions={(s) => (
@@ -614,7 +620,7 @@ function Roster({ personal }: { personal: boolean }) {
                 })}
               </>
             )}
-            toolbar={(
+            toolbar={nobodyYet ? undefined : (
               <FilterBar
                 search={personal
                   ? { placeholder: 'Buscar por nombre, código o correo…', label: 'Buscar personal' }

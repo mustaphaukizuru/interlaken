@@ -155,7 +155,7 @@ function SlotGenerator({ onDone, onDirty }: { onDone: () => void; onDirty?: (dir
             Use una duración igual a la ventana (ej. 09:00 a 11:00 y 120 min) para un solo evento por día.
           </p>
         ) : (
-          <p className="mt-1.5 text-xs text-subtle">Se publica en /agendar-visita como horarios cortos de recorrido personalizado.</p>
+          <p className="mt-1.5 text-xs text-subtle">Se publica en la página «Agendar visita» del sitio como horarios cortos de recorrido personalizado.</p>
         )}
       </div>
 
@@ -392,7 +392,8 @@ const BOOKING_COLUMNS: Column<Booking>[] = [
       );
     },
   },
-  { id: 'type', priority: 'low', header: 'Tipo', minWidth: 110, cell: (b) => <Badge variant="neutral">{VISIT_TYPE_LABEL[b.visit_type] ?? b.visit_type}</Badge> },
+  // C13: «Puertas Abiertas» on one line.
+  { id: 'type', priority: 'low', header: 'Tipo', minWidth: 160, cell: (b) => <Badge variant="neutral" className="whitespace-nowrap">{VISIT_TYPE_LABEL[b.visit_type] ?? b.visit_type}</Badge> },
   {
     id: 'child', priority: 'low', header: 'Alumno', sortKey: 'child', minWidth: 120, className: 'text-muted',
     cell: (b) => (
@@ -593,7 +594,24 @@ function RowMoves({ moves, isLg, busy, busyAct, menuLabel }: {
       </div>
     );
   }
-  const [primary, ...rest] = moves;
+  // C13: a destructive move («Cancelar», «Eliminar») is never a bare icon
+  // (the «×» beside «⋯» on every row): it goes in the menu with its words.
+  const primary = moves[0].danger ? null : moves[0];
+  const rest = primary ? moves.slice(1) : moves;
+  if (!primary) {
+    return (
+      <div className="flex items-center gap-1">
+        <span className="h-9 w-9 flex-shrink-0" aria-hidden="true" />
+        <RowActionsMenu
+          label={menuLabel}
+          items={rest.map((m) => ({
+            key: m.act, label: m.label, ariaLabel: m.ariaLabel, icon: m.Icon, danger: m.danger,
+            onSelect: () => { if (!busy) m.run(); },
+          }))}
+        />
+      </div>
+    );
+  }
   return (
     <div className="flex items-center gap-1">
       <button type="button" title={primary.label} aria-label={primary.ariaLabel} disabled={busy}
@@ -859,7 +877,7 @@ const SLOT_COLUMNS: Column<AdminSlot>[] = [
     id: 'booked', header: 'Reservados', sortKey: 'booked', align: 'right', minWidth: 110,
     cell: (s) => <span className={s.is_full ? 'font-semibold text-coral-700' : ''}>{s.booked_count}/{s.capacity}</span>,
   },
-  { id: 'type', header: 'Tipo', sortKey: 'type', minWidth: 110, cell: (s) => <Badge variant="neutral">{VISIT_TYPE_LABEL[s.visit_type] ?? s.visit_type}</Badge> },
+  { id: 'type', header: 'Tipo', sortKey: 'type', minWidth: 160, cell: (s) => <Badge variant="neutral" className="whitespace-nowrap">{VISIT_TYPE_LABEL[s.visit_type] ?? s.visit_type}</Badge> },
   { id: 'title', priority: 'low', header: 'Evento', minWidth: 140, className: 'text-muted', cell: (s) => (s.title ? <FitText text={s.title} max={220} /> : '') },
   { id: 'location', priority: 'low', header: 'Lugar', minWidth: 140, className: 'text-muted', cell: (s) => (s.location ? <FitText text={s.location} max={220} /> : '') },
   { id: 'capacity', header: 'Cupo', sortKey: 'capacity', align: 'right', minWidth: 80, defaultHidden: true, cell: (s) => s.capacity },
@@ -1096,7 +1114,7 @@ export default function AdminBookings() {
     <div className="space-y-6">
       <PageHeader
         title="Visitas"
-        subtitle="Reservas de visitas individuales (/agendar-visita), eventos de Puertas Abiertas (solo agenda interna, sin reserva en línea) y los horarios publicados."
+        subtitle="Reservas de visitas individuales hechas en el sitio, eventos de Puertas Abiertas (solo agenda interna, sin reserva en línea) y los horarios publicados."
         secondary={<PageHeaderSlot name="lista" />}
       />
       <TabStrip label="Vista" activeKey={view}>

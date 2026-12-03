@@ -24,6 +24,22 @@ const dayLabel = (iso: string) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
+/**
+ * Column words for the day table (C11, live check 2026-12-02): the server's
+ * names («Recepción · liga de pago», «Caja de cafetería (POS)») wrapped to
+ * three lines in nine columns. One or two words here, the desk ones under a
+ * «Recepción» group; the full name stays in the tooltip and for screen readers.
+ */
+const SHORT_CHANNEL: Record<string, string> = {
+  portal: 'Portal', desk_cash: 'Efectivo', desk_card: 'Tarjeta', desk_link: 'Liga de pago', desk_transfer: 'Transferencia', pos: 'Caja POS',
+};
+const isDesk = (key: string) => key.startsWith('desk_');
+const shortChannel = (c: { key: string; label: string }) => SHORT_CHANNEL[c.key] ?? c.label;
+
+/** One mark for «nothing» in every cell: «$0.00», readable, never a faint dot (C11). */
+const money = (v: string | number | undefined | null) => formatMXN(v ?? '0');
+const zeroCls = (v: string | number | undefined | null) => (Number(v ?? 0) ? '' : 'text-muted');
+
 const nowLabel = () => new Date().toLocaleString('es-MX', { dateStyle: 'long', timeStyle: 'short', timeZone: 'America/Mexico_City' });
 
 /**
@@ -127,54 +143,85 @@ export function IngresosReport({
             className={`grid grid-cols-2 gap-3 sm:grid-cols-3 print:gap-2 ${r.channels.length > 4 ? 'lg:grid-cols-4 2xl:grid-cols-7 print:grid-cols-4' : 'lg:grid-cols-5 print:grid-cols-5'}`}
             aria-label="Totales del periodo"
           >
+            {/* C11: the figure people come for opens the row. */}
+            <div className="rounded-md bg-purple-light p-3 print:border print:border-ink print:p-2">
+              <dt className="text-xs font-semibold text-purple">Total</dt>
+              <dd className="mt-1 font-head text-lg font-bold text-ink">{formatMXN(r.totals.total)}</dd>
+              <dd className="text-xs text-muted">{plural(r.totals.count, 'recarga', 'recargas')}</dd>
+            </div>
             {r.channels.map((c) => (
               <div key={c.key} className="rounded-md bg-cream-2 p-3 print:border print:border-line print:p-2">
                 <dt className="text-xs font-semibold text-muted">{c.label}</dt>
                 <dd className="mt-1 font-head text-lg font-bold text-ink">{formatMXN(r.totals[c.key] ?? '0')}</dd>
               </div>
             ))}
-            <div className="rounded-md bg-purple-light p-3 print:border print:border-ink print:p-2">
-              <dt className="text-xs font-semibold text-purple">Total</dt>
-              <dd className="mt-1 font-head text-lg font-bold text-ink">{formatMXN(r.totals.total)}</dd>
-              <dd className="text-xs text-muted">{plural(r.totals.count, 'recarga', 'recargas')}</dd>
-            </div>
           </dl>
           <Notes pendingLoad={r.totals.pending_load} toVerify={r.totals.to_verify} />
-          {/* Sideways scroll with an edge shade on phones (A6: «RECEPCI · TARJE», «$0.»). */}
-          <ScrollX className="mt-6 print:mt-4" innerClassName="print:overflow-visible">
-            <table className={`w-full text-sm print:min-w-0 print:text-xs ${r.channels.length > 4 ? 'min-w-[760px]' : 'min-w-[560px]'}`}>
-              <caption className="sr-only">{tableLabel}</caption>
-              <thead>
-                <tr className="text-left text-xs uppercase tracking-wide text-muted">
-                  <th scope="col" className="py-2 pr-3">Día</th>
-                  {r.channels.map((c) => <th key={c.key} scope="col" className="py-2 pr-3 text-right">{c.label}</th>)}
-                  <th scope="col" className="py-2 pr-3 text-right">Total</th>
-                  <th scope="col" className="py-2 text-right">Recargas</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {r.rows.map((row) => (
-                  <tr key={row.day} className={row.count ? 'text-ink' : 'text-subtle'}>
-                    <th scope="row" className="whitespace-nowrap py-2 pr-3 text-left font-medium print:py-1">{dayLabel(row.day)}</th>
-                    {r.channels.map((c) => <td key={c.key} className="py-2 pr-3 text-right tabular-nums print:py-1">{Number(row[c.key]) ? formatMXN(row[c.key] ?? '0') : '·'}</td>)}
-                    <td className="py-2 pr-3 text-right font-semibold tabular-nums print:py-1">{Number(row.total) ? formatMXN(row.total) : '·'}</td>
-                    <td className="py-2 text-right tabular-nums print:py-1">{row.count || '·'}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t-2 border-line font-semibold text-ink">
-                  <th scope="row" className="py-2 pr-3 text-left">Total</th>
-                  {r.channels.map((c) => <td key={c.key} className="py-2 pr-3 text-right tabular-nums">{formatMXN(r.totals[c.key] ?? '0')}</td>)}
-                  <td className="py-2 pr-3 text-right tabular-nums">{formatMXN(r.totals.total)}</td>
-                  <td className="py-2 text-right tabular-nums">{r.totals.count}</td>
-                </tr>
-              </tfoot>
-            </table>
+          {/* Sideways scroll with an edge shade on phones (A6: «RECEPCI · TARJE», «$0.»);
+              A10: the scroll area takes keyboard focus and has a name. */}
+          <ScrollX className="mt-6 print:mt-4" innerClassName="print:overflow-visible" label={`${tableLabel}: desplácese para ver todas las columnas`}>
+            <IngresosTable report={r} label={tableLabel} />
           </ScrollX>
         </Card>
       )}
     </div>
+  );
+}
+
+/** One row per day, a column per channel, the period total at the foot. */
+function IngresosTable({ report: r, label }: { report: Report; label: string }) {
+  const desk = r.channels.filter((c) => isDesk(c.key));
+  // Desk columns under one «Recepción» heading when other channels sit beside
+  // them; the desk-only report (Caja) is all «Recepción» already.
+  const grouped = desk.length > 0 && desk.length < r.channels.length;
+  const head = 'whitespace-nowrap py-2 pr-3';
+  const channelHead = (c: { key: string; label: string }, extra = '') => (
+    <th key={c.key} scope="col" title={c.label} rowSpan={grouped && !isDesk(c.key) ? 2 : undefined} className={`${head} text-right align-bottom ${extra}`}>
+      <span aria-hidden="true">{shortChannel(c)}</span>
+      <span className="sr-only">{c.label}</span>
+    </th>
+  );
+  return (
+    <table className={`w-full text-sm print:min-w-0 print:text-xs ${r.channels.length > 4 ? 'min-w-[760px]' : 'min-w-[560px]'}`}>
+      <caption className="sr-only">{label}</caption>
+      <thead>
+        <tr className="text-left text-xs uppercase tracking-wide text-muted">
+          <th scope="col" rowSpan={grouped ? 2 : undefined} className={`${head} align-bottom`}>Día</th>
+          {r.channels.map((c, i) => {
+            if (!grouped || !isDesk(c.key)) return channelHead(c);
+            // The «Recepción» group heading, once, over its columns.
+            return i === r.channels.findIndex((x) => isDesk(x.key)) ? (
+              <th key="desk" scope="colgroup" colSpan={desk.length} className="whitespace-nowrap border-b border-line pb-1 pr-3 pt-2 text-left">Recepción</th>
+            ) : null;
+          })}
+          <th scope="col" rowSpan={grouped ? 2 : undefined} className={`${head} text-right align-bottom`}>Total</th>
+          <th scope="col" rowSpan={grouped ? 2 : undefined} className="whitespace-nowrap py-2 text-right align-bottom">Recargas</th>
+        </tr>
+        {grouped && (
+          <tr className="text-left text-xs uppercase tracking-wide text-muted">
+            {desk.map((c) => channelHead(c))}
+          </tr>
+        )}
+      </thead>
+      <tbody className="divide-y divide-line">
+        {r.rows.map((row) => (
+          <tr key={row.day} className="text-ink">
+            <th scope="row" className={`whitespace-nowrap py-2 pr-3 text-left font-medium print:py-1 ${row.count ? '' : 'text-muted'}`}>{dayLabel(row.day)}</th>
+            {r.channels.map((c) => <td key={c.key} className={`whitespace-nowrap py-2 pr-3 text-right tabular-nums print:py-1 ${zeroCls(row[c.key])}`}>{money(row[c.key])}</td>)}
+            <td className={`whitespace-nowrap py-2 pr-3 text-right font-semibold tabular-nums print:py-1 ${zeroCls(row.total)}`}>{money(row.total)}</td>
+            <td className={`py-2 text-right tabular-nums print:py-1 ${zeroCls(row.count)}`}>{row.count}</td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr className="border-t-2 border-line font-semibold text-ink">
+          <th scope="row" className="py-2 pr-3 text-left">Total</th>
+          {r.channels.map((c) => <td key={c.key} className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{money(r.totals[c.key])}</td>)}
+          <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{money(r.totals.total)}</td>
+          <td className="py-2 text-right tabular-nums">{r.totals.count}</td>
+        </tr>
+      </tfoot>
+    </table>
   );
 }
 

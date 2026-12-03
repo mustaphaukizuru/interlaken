@@ -202,14 +202,27 @@ describe('AdminDashboard', () => {
     expect(await screen.findByText('Alumnos activos')).toBeInTheDocument();
   });
 
-  it('shortcuts are quiet links, and a failed analytics load shows an error with retry', async () => {
+  it('no «Ir a:» row repeating the menu (C18), and a failed analytics load shows an error with retry', async () => {
     getDashboard.mockResolvedValue({ data: DASHBOARD } as never);
     getStaffAnalytics.mockRejectedValue(new Error('500'));
     renderWithProviders(<AdminDashboard />, { route: '/admin' });
     expect(await screen.findByText('No se pudieron cargar los indicadores')).toBeInTheDocument();
-    const nav = screen.getByRole('navigation', { name: 'Accesos rápidos' });
-    expect(within(nav).getByRole('link', { name: 'Cafetería' })).toHaveAttribute('href', '/admin/cafeteria');
-    expect(within(nav).getByRole('link', { name: 'Admisiones' })).toHaveAttribute('href', '/admin/admisiones');
-    expect(nav.querySelector('.btn-green, .btn-pink, .btn-outline')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Accesos rápidos' })).toBeNull();
+    expect(screen.queryByText('Ir a:')).toBeNull();
+  });
+
+  it('C18: side figures sit under the main one; three tiles across from 768 px, equal heights', async () => {
+    getDashboard.mockResolvedValue({ data: {
+      ...DASHBOARD, cafeteria_students_balance: '3200.50', cafeteria_staff_balance: '0.00', total_staff_accounts: 0,
+    } } as never);
+    renderWithProviders(<AdminDashboard />, { route: '/admin' });
+    const figure = await screen.findByText('$3,200.50');
+    const note = screen.getByText('Saldo personal: $0.00');
+    // The label, then the number, then the side figure: never wedged between them.
+    expect(figure.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('Saldo alumnos').compareDocumentPosition(figure) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const tile = screen.getByRole('link', { name: /Saldo alumnos/ });
+    expect(tile).toHaveClass('h-full');
+    expect(tile.closest('[class~="md:grid-cols-3"]')).not.toBeNull();
   });
 });

@@ -88,7 +88,10 @@ export function StageBar({ stage, closedFrom, onJump }: {
                       : state === 'current' ? <Icon className="h-5 w-5" aria-hidden="true" />
                         : meta.step}
                 </span>
-                <span className={clsx('w-full truncate text-xs leading-tight', state === 'current' ? 'font-bold text-ink' : 'font-medium text-muted')}>
+                {/* C16: never cut («Inform…» on a phone). The button centres its
+                    children, so a word a little wider than its column overflows
+                    evenly into the gaps beside it instead of being clipped. */}
+                <span className={clsx('whitespace-nowrap text-xs leading-tight', state === 'current' ? 'font-bold text-ink' : 'font-medium text-muted')}>
                   <span className="sm:hidden">{TINY[s]}</span>
                   <span className="hidden sm:inline">{SHORT[s]}</span>
                 </span>

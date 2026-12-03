@@ -539,6 +539,23 @@ describe('AdminStudents · Personal', () => {
     expect(screen.queryByRole('menuitem', { name: /acceso a la consola/ })).toBeNull();
   });
 
+  it('with nobody on the list yet, no filters above the empty state (C33)', async () => {
+    mockedStudents.mockResolvedValue({ data: { results: [], count: 0 } } as never);
+    renderWithProviders(<AdminStudents mode="personal" />, { route: '/admin/personal' });
+    expect(await screen.findByText('Sin personal registrado')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Importar personal desde Loyverse/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('combobox', { name: 'Puesto' })).toBeNull();
+    expect(screen.queryByLabelText('Buscar personal')).toBeNull();
+    expect(screen.queryByRole('tab', { name: /Baja temporal/ })).toBeNull();
+  });
+
+  it('keeps the filters while archived staff exist, so they can be found (C33)', async () => {
+    mockedStudents.mockImplementation(async (params) => (params?.archived === '1'
+      ? { data: { results: [], count: 3 } } : { data: { results: [], count: 0 } }) as never);
+    renderWithProviders(<AdminStudents mode="personal" />, { route: '/admin/personal' });
+    expect(await screen.findByRole('combobox', { name: 'Puesto' })).toBeInTheDocument();
+  });
+
   it('an admin finds «Importar personal desde Loyverse» in Más acciones', async () => {
     mockedStudents.mockResolvedValue({ data: { results: [], count: 0 } } as never);
     renderWithProviders(<AdminStudents mode="personal" />, { route: '/admin/personal' });

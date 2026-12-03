@@ -68,6 +68,19 @@ describe('AdminPipeline (stages board)', () => {
     expect(get).toHaveBeenCalledWith('/admissions/admin/cases/', { params: { stage: 'informes', page_size: 30, ordering: 'stage_changed_at' } });
   });
 
+  it('C15: one row in stage order, empty stages narrower, distinct colours', async () => {
+    renderWithProviders(<AdminPipeline />, { route: '/admin/admisiones/pipeline' });
+    await screen.findByText('Lucía Prueba');
+    const board = screen.getByRole('list', { name: 'Etapas del proceso' });
+    expect(board.className).toContain('md:[grid-template-columns:var(--board-cols)]');
+    const cols = board.style.getPropertyValue('--board-cols').split(/\s(?=minmax)/);
+    expect(cols).toHaveLength(8);
+    expect(cols[0]).toBe('minmax(184px, 1fr)'); // Informes: 2
+    expect(cols[4]).toBe('minmax(136px, 0.6fr)'); // Examen: 0, narrow
+    // The row is a named, keyboard-reachable scroll area when it needs more room.
+    expect(screen.getByRole('region', { name: /Etapas: desplácese/ })).toHaveAttribute('tabindex', '0');
+  });
+
   it('a card opens its Expediente', async () => {
     renderWithProviders(
       <Routes>

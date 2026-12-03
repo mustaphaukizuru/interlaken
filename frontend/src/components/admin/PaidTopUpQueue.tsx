@@ -19,6 +19,7 @@ import { VerifyBanorteDialog } from '@/components/admin/BanorteDialogs';
 import { CopyButton } from '@/components/admin/CopyButton';
 import { MulticobrosUploadButton } from '@/components/admin/MulticobrosUploadButton';
 import { FilterBar } from '@/components/admin/FilterBar';
+import { QuietQueue } from '@/components/admin/QuietQueue';
 import { PersonalTag } from '@/components/admin/PersonalTag';
 import { APPLY_PAID_ACTION } from '@/components/admin/paidTopUpActions';
 import { PosMirrorChoice, mirrorFromError, type PosMirrorAsk } from '@/components/admin/PosMirrorChoice';
@@ -190,6 +191,28 @@ export function PaidTopUpQueue() {
       ids: selectedOnly && !selection.allMatching ? idsParam(selection.ids) : undefined,
     });
 
+  const inactiveNote = hiddenInactive > 0 && (
+    <div role="note" className="mb-3 flex flex-col gap-2 rounded-sm bg-warning-bg px-4 py-2.5 text-sm text-ink sm:flex-row sm:items-center sm:justify-between">
+      <span>
+        <strong>{hiddenInactive} recarga{hiddenInactive === 1 ? '' : 's'} pagada{hiddenInactive === 1 ? '' : 's'}</strong> de
+        personas que ya no están activas no se muestra{hiddenInactive === 1 ? '' : 'n'} con el filtro «Activos».
+      </span>
+      <button type="button" className="font-semibold text-purple underline-offset-2 hover:underline" onClick={() => { set({ estado: 'inactive' }); setPage(1); }}>
+        Ver
+      </button>
+    </div>
+  );
+
+  // C33: a quiet morning is one line, not a 500 px empty section. With a
+  // filter on, the full card stays so the filter can be changed.
+  if (!isLoading && !isError && count === 0 && !get('estado') && !get('persona')) {
+    return (
+      <QuietQueue title="Por aplicar (carga de las 7:30)" message="Nada por aplicar: todas las recargas con tarjeta ya están en el saldo." actions={<MulticobrosUploadButton />}>
+        {inactiveNote && <div className="mt-3">{inactiveNote}</div>}
+      </QuietQueue>
+    );
+  }
+
   return (
     <Card>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -214,17 +237,7 @@ export function PaidTopUpQueue() {
           <ExportMenu filenamePrefix="recargas_por_aplicar" selectedCount={selection.count} fetch={fetchExport} />
         </div>
       </div>
-      {hiddenInactive > 0 && (
-        <div role="note" className="mb-3 flex flex-col gap-2 rounded-sm bg-warning-bg px-4 py-2.5 text-sm text-ink sm:flex-row sm:items-center sm:justify-between">
-          <span>
-            <strong>{hiddenInactive} recarga{hiddenInactive === 1 ? '' : 's'} pagada{hiddenInactive === 1 ? '' : 's'}</strong> de
-            personas que ya no están activas no se muestra{hiddenInactive === 1 ? '' : 'n'} con el filtro «Activos».
-          </span>
-          <button type="button" className="font-semibold text-purple underline-offset-2 hover:underline" onClick={() => { set({ estado: 'inactive' }); setPage(1); }}>
-            Ver
-          </button>
-        </div>
-      )}
+      {inactiveNote}
       <DataTable<TopUpLogEntry>
         tableId="cafeteria-pos-apply"
         columns={columns}
@@ -321,6 +334,10 @@ export function AppliedTodayList() {
   const filters = { applied_on: schoolToday(), ordering: '-applied_at' };
   const { data, isLoading, isError, refetch } = useTopUpsList({ page, ...filters }, LIVE);
   const count = data?.count ?? 0;
+  // C33: nothing applied yet today is one line.
+  if (!isLoading && !isError && count === 0) {
+    return <QuietQueue title="Aplicadas hoy" message="Ninguna aplicada hoy todavía." />;
+  }
   const columns: Column<TopUpLogEntry>[] = [
     { id: 'at', header: 'Hora', hideable: false, className: 'whitespace-nowrap text-muted', cell: (d) => when(d.applied_at) },
     {

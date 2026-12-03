@@ -107,26 +107,29 @@ function AdminHome() {
       {isError ? (
         <div className="card mb-6"><ErrorState onRetry={() => refetch()} /></div>
       ) : (
-        <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-[18px] lg:grid-cols-3">
+        // C18 (live check 2026-12-02): three across from 768 px (no orphan third
+        // tile at iPad width), equal heights, and each figure right under its
+        // label so the numbers line up; side figures go under the number.
+        <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-[18px] md:grid-cols-3">
           {isLoading ? (
-            [0, 1, 2].map(i => <div key={i} className={`skeleton h-[148px] ${i === 2 ? 'col-span-2 lg:col-span-1' : ''}`} />)
+            [0, 1, 2].map(i => <div key={i} className={`skeleton h-[148px] ${i === 2 ? 'col-span-2 md:col-span-1' : ''}`} />)
           ) : (
             [
-              <StatCard key="a" to="/admin/alumnos" title="Alumnos activos" value={data?.total_students ?? 0} icon={Users} color="purple" />,
+              <StatCard key="a" to="/admin/alumnos" title="Alumnos activos" value={data?.total_students ?? 0} icon={Users} color="purple" className="h-full" />,
               // Pupils and staff apart (2026-11-18): the staff wallets (three
               // institutional ones above $20,000) would distort the pupils' figure.
-              <StatCard key="b" to="/admin/cafeteria" title="Saldo alumnos" value={formatMXN(data?.cafeteria_students_balance ?? data?.cafeteria_total_balance ?? 0)} icon={Coffee} color="green"
-                subtitle={data?.cafeteria_staff_balance != null ? `Saldo personal: ${formatMXN(data.cafeteria_staff_balance)}${data.total_staff_accounts ? ` (${data.total_staff_accounts} ${data.total_staff_accounts === 1 ? 'cuenta' : 'cuentas'})` : ''}` : undefined} />,
+              <StatCard key="b" to="/admin/cafeteria" title="Saldo alumnos" value={formatMXN(data?.cafeteria_students_balance ?? data?.cafeteria_total_balance ?? 0)} icon={Coffee} color="green" className="h-full"
+                note={data?.cafeteria_staff_balance != null ? `Saldo personal: ${formatMXN(data.cafeteria_staff_balance)}${data.total_staff_accounts ? ` (${data.total_staff_accounts} ${data.total_staff_accounts === 1 ? 'cuenta' : 'cuentas'})` : ''}` : undefined} />,
               // A14: the «Ingresos» report for this month, every channel, each load once.
-              <StatCard key="c" to="/admin/ingresos?periodo=mes" title="Ingresos este mes" value={formatMXN(data?.total_revenue ?? 0)} icon={CreditCard} color="green" subtitle="En línea, recepción y caja" />,
+              <StatCard key="c" to="/admin/ingresos?periodo=mes" title="Ingresos este mes" value={formatMXN(data?.total_revenue ?? 0)} icon={CreditCard} color="green" className="h-full" note="En línea, recepción y caja" />,
             ].map((card, i) => (
-              <Reveal key={i} delay={i * 70} className={i === 2 ? 'col-span-2 lg:col-span-1' : undefined}>{card}</Reveal>
+              <Reveal key={i} delay={i * 70} className={i === 2 ? 'col-span-2 md:col-span-1' : undefined}>{card}</Reveal>
             ))
           )}
         </div>
       )}
 
-      <Shortcuts items={SHORTCUTS} />
+      {/* C18: no «Ir a:» row here: it repeated the menu beside it. */}
 
       {/* Analytics — reuses the staff chart suite (real data-viz on the landing) */}
       {analyticsError && !analytics && (

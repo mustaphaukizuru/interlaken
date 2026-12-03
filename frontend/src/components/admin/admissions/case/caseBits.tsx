@@ -39,7 +39,7 @@ export function relationshipOptionsWith(current: string) {
 }
 
 /** «Cuotas enviadas el 7 dic 2026, 09:30» or «Sin enviar», with its send button. */
-export function SentRow({ label, sentAt, buttonLabel, onSend, disabled, hint, disabledReason }: {
+export function SentRow({ label, sentAt, buttonLabel, onSend, disabled, hint, disabledReason, describedBy, extra }: {
   label: string;
   sentAt: string | null | undefined;
   buttonLabel: string;
@@ -48,9 +48,15 @@ export function SentRow({ label, sentAt, buttonLabel, onSend, disabled, hint, di
   hint?: string;
   /** Why the button is off, shown under the row and read with the button. */
   disabledReason?: string;
+  /** The id of a reason shown once for several rows (C16): read with the
+   *  button, not printed again under this row. */
+  describedBy?: string;
+  /** A quieter action beside «Enviar…» (the PDF preview of the costs). */
+  extra?: ReactNode;
 }) {
   const reasonId = useId();
-  const why = disabled && disabledReason ? disabledReason : '';
+  const why = disabled && disabledReason && !describedBy ? disabledReason : '';
+  const described = disabled && describedBy ? describedBy : why ? reasonId : undefined;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-cream-2 px-3.5 py-3">
       <div className="min-w-0">
@@ -63,16 +69,19 @@ export function SentRow({ label, sentAt, buttonLabel, onSend, disabled, hint, di
         <p className="mt-0.5 pl-6 text-xs text-muted">{sentAt ? `Enviado el ${fmtDayTime(sentAt)}` : hint || 'Sin enviar'}</p>
         {why && <p id={reasonId} className="mt-0.5 pl-6 text-xs font-medium text-ink">{why}</p>}
       </div>
-      <button
-        type="button"
-        onClick={onSend}
-        disabled={disabled}
-        aria-describedby={why ? reasonId : undefined}
-        // The console's one secondary style (C10: the Expediente had a third one).
-        className="btn-secondary min-h-[44px] disabled:cursor-not-allowed"
-      >
-        <Send size={15} aria-hidden="true" /> {sentAt ? `${buttonLabel} de nuevo` : buttonLabel}
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        {extra}
+        <button
+          type="button"
+          onClick={onSend}
+          disabled={disabled}
+          aria-describedby={described}
+          // The console's one secondary style (C10: the Expediente had a third one).
+          className="btn-secondary min-h-[44px] disabled:cursor-not-allowed"
+        >
+          <Send size={15} aria-hidden="true" /> {sentAt ? `${buttonLabel} de nuevo` : buttonLabel}
+        </button>
+      </div>
     </div>
   );
 }
@@ -99,9 +108,10 @@ export function notOpenReason(stage: string): string {
 export function ReadOnlyNote({ stage }: { stage: string }) {
   return (
     <p className="rounded-md bg-cream px-3 py-2 text-sm text-muted">
+      {/* C16: the closed state is said once, in the banner at the top; here only what it means. */}
       {stage === 'inscrito'
         ? 'El expediente ya está inscrito: esta etapa queda como registro.'
-        : 'El expediente está cerrado. Reábralo para modificar esta etapa.'}
+        : 'Solo lectura. Para cambiarla, use «Reabrir» arriba.'}
     </p>
   );
 }

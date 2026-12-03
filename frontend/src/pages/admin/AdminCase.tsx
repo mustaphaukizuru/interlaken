@@ -3,7 +3,6 @@ import { Link, useParams } from 'react-router-dom';
 import {
   ArrowRight, ArrowRightLeft, Ban, ChevronDown, Clock, FileText, Mail, MessageCircle, Phone, RotateCcw,
 } from 'lucide-react';
-import toast from 'react-hot-toast';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { Dropdown } from '@/components/ui/Dropdown';
@@ -24,12 +23,10 @@ import { CaseSidePanel, waLink } from '@/components/admin/admissions/case/CaseSi
 import { CaseHeaderFacts } from '@/components/admin/admissions/case/CaseHeaderFacts';
 import { SendDialog } from '@/components/admin/admissions/case/SendDialog';
 import { CloseDialog, MoveDialog, ReopenDialog } from '@/components/admin/admissions/case/CaseDialogs';
-import { api, downloadBlob } from '@/services/api';
 import { useAuthStore } from '@/store/authStore';
 import { apiErrorStatus } from '@/lib/apiErrors';
 import { OPEN_STAGES, fmtDay, isStale, phoneDigits, stageMeta, waitingText, type StepKey } from '@/lib/caseStages';
-import { fichaErrorMessage } from '@/hooks/queries/fichaExports';
-import { cuotasPreviewPath, useCase, type CaseAction, type CaseDetail } from '@/hooks/queries/cases';
+import { useCase, type CaseAction, type CaseDetail } from '@/hooks/queries/cases';
 
 /** The six cards, one per step (an enrolled case keeps «inscripcion» open). */
 type CardKey = StepKey;
@@ -158,10 +155,11 @@ function CaseView({ detail, isAdmin }: { detail: CaseDetail; isAdmin: boolean })
       />
 
       <div className="card mb-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className={`flex flex-wrap items-center gap-3 ${detail.closed ? 'justify-start' : 'justify-between'}`}>
           <div className="flex flex-wrap items-center gap-2">
-            {/* Announced when an outcome moves the case (aria-live). */}
-            <span data-testid="case-stage" role="status" aria-live="polite" aria-label={`Etapa: ${detail.stage_label}${detail.closed_outcome_label ? `, ${detail.closed_outcome_label}` : ''}`}>
+            {/* Announced when an outcome moves the case (aria-live). C16: a closed
+                case says so once, in the banner below; the chip stays for screen readers. */}
+            <span data-testid="case-stage" role="status" aria-live="polite" className={detail.closed ? 'sr-only' : undefined} aria-label={`Etapa: ${detail.stage_label}${detail.closed_outcome_label ? `, ${detail.closed_outcome_label}` : ''}`}>
               <StageChip stage={detail.stage} outcome={detail.closed_outcome_label} />
             </span>
             {openCase && (
@@ -237,35 +235,12 @@ function CaseView({ detail, isAdmin }: { detail: CaseDetail; isAdmin: boolean })
 // The console's one secondary style (C10: these grey-bordered buttons were the Expediente's third one).
 const QUICK = 'btn-secondary min-h-[44px] px-4';
 
-/** WhatsApp, llamar, correo, «Exportar ficha» and the staff preview of «Cuotas (PDF)». */
+/** WhatsApp, llamar, correo and «Exportar ficha». The «Cuotas» PDF preview lives
+ *  beside «Enviar cuotas» in Informes (C16: it duplicated that action here). */
 function QuickActions({ detail }: { detail: CaseDetail }) {
   const digits = phoneDigits(detail.parent_phone);
   const wa = waLink(detail);
   const ficha = detail.ficha;
-  const [busy, setBusy] = useState(false);
-
-  const openCuotas = async () => {
-    // Opened inside the tap: iPad Safari blocks a tab opened after an await.
-    let win: Window | null;
-    try { win = window.open('about:blank', '_blank'); } catch { win = null; }
-    setBusy(true);
-    try {
-      const level = detail.level || 'todos';
-      const res = await api.get<Blob>(cuotasPreviewPath(level), { responseType: 'blob' });
-      if (win && !win.closed) {
-        const url = URL.createObjectURL(res.data);
-        win.location.href = url;
-        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      } else {
-        downloadBlob(res.data, `cuotas-${level}.pdf`);
-      }
-    } catch (e) {
-      win?.close();
-      toast.error(await fichaErrorMessage(e, 'No se pudieron generar las cuotas.'));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -285,9 +260,6 @@ function QuickActions({ detail }: { detail: CaseDetail }) {
         </a>
       )}
       {ficha && ficha.status !== 'draft' && <StudentFichaDownload registrationId={ficha.id} label="Exportar ficha" />}
-      <button type="button" className={QUICK} onClick={() => void openCuotas()} disabled={busy}>
-        <FileText size={16} aria-hidden="true" /> {busy ? 'Generando…' : 'Cuotas (PDF)'}
-      </button>
     </div>
   );
 }
