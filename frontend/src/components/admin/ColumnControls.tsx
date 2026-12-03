@@ -1,4 +1,4 @@
-import { CheckSquare, ChevronDown, RotateCcw, Rows3, SlidersHorizontal } from 'lucide-react';
+import { SquareCheckBig, ChevronDown, RotateCcw, Rows3, SlidersHorizontal } from 'lucide-react';
 import { Dropdown } from '@/components/ui/Dropdown';
 import type { TablePrefsApi } from '@/hooks/useTablePrefs';
 
@@ -77,7 +77,7 @@ export function ColumnControls({
               selectMode.on ? 'bg-purple/10 text-purple' : 'text-ink hover:bg-cream-2'
             }`}
           >
-            <CheckSquare size={18} aria-hidden="true" />
+            <SquareCheckBig size={18} aria-hidden="true" />
             {selectMode.on ? 'Terminar la selección' : 'Seleccionar varios'}
           </button>
         </div>
@@ -165,7 +165,7 @@ export function ColumnControls({
                 on ? 'border-purple text-purple' : 'border-line text-muted hover:text-ink'
               }`}
             >
-              {on ? <CheckSquare size={18} aria-hidden="true" /> : <Rows3 size={18} aria-hidden="true" />}
+              {on ? <SquareCheckBig size={18} aria-hidden="true" /> : <Rows3 size={18} aria-hidden="true" />}
             </button>
           )}
         >
