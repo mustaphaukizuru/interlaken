@@ -52,6 +52,30 @@ export const ONLY_FEES: ReviewIssue = {
   value: '{{ciclo}}{{anio}}{{anios}}', preview: '2026–2027202645',
 };
 
+/** /admisiones as published on 2026-12-02 (LIVE-CHECK E3/E21): a cycle typed by hand, the ficha asked for in public. */
+export const ADMISIONES_BLOCKS: Block[] = [
+  { id: 'adm-1', type: 'admisiones.hero', props: { label: 'Ciclo Escolar 2027-2028 · Inscripciones Abiertas' } },
+];
+
+export const TYPED_CYCLE: ReviewIssue = {
+  level: 'warning', code: 'typed_cycle', key: 'typed_cycle:adm-1:label', acknowledge: true,
+  block_index: 0, block_id: 'adm-1', block_label: 'Admisiones · Portada',
+  message: 'Sección 1 (Admisiones · Portada), campo «Etiqueta superior»: «2027-2028» está escrito a mano y el ciclo automático dice hoy «2026–2027»: las familias leerían dos años distintos. Si ya debe decir 2027-2028, cambie el mes en Ajustes › Ciclo escolar; después use el ciclo automático.',
+  field: 'label', field_label: 'Etiqueta superior',
+  field_message: '«2027-2028» está escrito a mano y el ciclo automático dice hoy «2026–2027»: las familias leerían dos años distintos. Si ya debe decir 2027-2028, cambie el mes en Ajustes › Ciclo escolar; después use el ciclo automático.',
+  value: 'Ciclo Escolar 2027-2028 · Inscripciones Abiertas', preview: 'Ciclo Escolar 2027-2028 · Inscripciones Abiertas',
+  fix: { kind: 'use_cycle', label: 'Usar el ciclo automático', value: 'Ciclo Escolar {{ciclo}} · Inscripciones Abiertas', preview: 'Ciclo Escolar 2026–2027 · Inscripciones Abiertas' },
+};
+
+export const FICHA_TEXT: ReviewIssue = {
+  ...base, level: 'warning', code: 'ficha_text', key: 'ficha_text:costos-2:ctaText', acknowledge: true,
+  message: 'Sección 2 (Costos · Tablas de precios), campo «Llamado final: texto»: pide a las familias llenar la ficha de inscripción.',
+  field: 'ctaText', field_label: 'Llamado final: texto',
+  field_message: 'Pide a las familias llenar la ficha de inscripción («Llene la ficha de inscripción para el ciclo 2027-2028: toma unos 15 minutos, puede contin…»), pero la ficha es personal: el colegio envía a cada familia su enlace después de la visita. Invite a agendar una visita.',
+  value: 'Llene la ficha de inscripción para el ciclo 2027-2028: toma unos 15 minutos.', preview: 'Llene la ficha de inscripción para el ciclo 2027-2028: toma unos 15 minutos.',
+  fix: { kind: 'restore', label: 'Usar el texto del diseño', value: 'Agende una visita para el ciclo {{ciclo}} o escríbanos para recibir informes.', preview: 'Agende una visita para el ciclo 2027–2028 o escríbanos para recibir informes.' },
+};
+
 export const SEO_ADVICE: ReviewIssue = {
   level: 'warning', code: 'seo_long', key: 'seo_long:page:', acknowledge: false, block_index: null, block_id: null, block_label: '',
   message: 'SEO, campo «Descripción SEO»: tiene 170 caracteres; Google la recorta a partir de 160.', field: '', field_label: '',

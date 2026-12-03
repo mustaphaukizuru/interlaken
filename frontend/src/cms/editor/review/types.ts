@@ -6,7 +6,8 @@
 
 /** One-click correction: the field's new value (a link object, a text…). */
 export interface ReviewFix {
-  kind: 'replace_link' | 'unlink' | 'remove_token' | 'add_space' | 'replace_token' | 'clear' | 'restore' | 'show_section' | string;
+  /** `use_cycle`: a school year typed by hand becomes {{ciclo}} (2026-12-02). */
+  kind: 'replace_link' | 'unlink' | 'remove_token' | 'add_space' | 'replace_token' | 'clear' | 'restore' | 'show_section' | 'use_cycle' | string;
   /** Button text, e.g. «Cambiar por «Agendar visita»», «Quitar {{anio}}», «Vaciar». */
   label: string;
   value: unknown;

@@ -216,12 +216,24 @@ describe('AdminPricing', () => {
     await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), expect.stringMatching(/^precios_\d{4}-\d{2}-\d{2}\.xlsx$/)));
   });
 
+  it('tabs carry the names of their sections; no template code; keyboard help only with a mouse (LIVE-CHECK C9)', async () => {
+    await open();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+      'Inscripción y reinscripción', 'Colegiaturas', 'Seguros y credenciales', 'Extraescolares', 'Estancia', 'Políticas de pago',
+    ]);
+    expect(screen.getByRole('tab', { name: 'Colegiaturas' })).toHaveAttribute('aria-selected', 'true');
+    expect(document.body.textContent).not.toContain('{{ciclo}}');
+    const help = screen.getByText(/Enter y las flechas mueven entre celdas/);
+    expect(help.className).toContain('hidden');
+    expect(help.className).toContain('[@media(pointer:fine)]:inline');
+  });
+
   it('asks before leaving with unsaved changes, and discards on request', async () => {
     const u = userEvent.setup();
     await open();
     await u.click(cell('Colegiatura mensual, Primaria'));
     await u.keyboard('1{Tab}');
-    await u.click(screen.getByRole('link', { name: 'Páginas › Costos' }));
+    await u.click(screen.getByRole('link', { name: 'Contenido › Costos' }));
     expect(await screen.findByRole('dialog', { name: 'Cambios sin guardar' })).toBeInTheDocument();
     await u.click(screen.getByRole('button', { name: 'Cancelar' }));
     await u.click(screen.getByRole('button', { name: /Descartar/ }));
