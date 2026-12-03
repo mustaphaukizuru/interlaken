@@ -232,7 +232,10 @@ function DocRow({ doc, position, total, busy, onMove, onEdit, onToggle, onDelete
           {ficha && <Badge variant="info">Se llena en línea</Badge>}
         </div>
         {doc.description && <p className="mt-0.5 text-sm text-muted">{doc.description}</p>}
+        {/* C34: the chips say where the document is asked for, not what it is
+            («Certificado de Preescolar» asked in Primaria read as a mistake). */}
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-medium text-muted">Se pide en:</span>
           {LEVELS.map((l) => doc.levels.includes(l.value) && (
             <span key={l.value} className="rounded-full bg-green-50 px-2.5 py-0.5 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20">{l.label}</span>
           ))}
