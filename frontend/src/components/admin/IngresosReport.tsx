@@ -32,7 +32,7 @@ const SHORT_CHANNEL: Record<string, string> = {
   portal: 'Portal', desk_cash: 'Efectivo', desk_card: 'Tarjeta', desk_link: 'Liga de pago', desk_transfer: 'Transferencia', pos: 'Caja POS',
 };
 const isDesk = (key: string) => key.startsWith('desk_');
-export const shortChannel = (c: { key: string; label: string }) => SHORT_CHANNEL[c.key] ?? c.label;
+const shortChannel = (c: { key: string; label: string }) => SHORT_CHANNEL[c.key] ?? c.label;
 
 /** One mark for «nothing» in every cell: «$0.00», readable, never a faint dot (C11). */
 const money = (v: string | number | undefined | null) => formatMXN(v ?? '0');
