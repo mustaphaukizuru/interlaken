@@ -391,9 +391,9 @@ const BOOKING_COLUMNS: Column<Booking>[] = [
       );
     },
   },
-  { id: 'type', header: 'Tipo', minWidth: 110, cell: (b) => <Badge variant="neutral">{VISIT_TYPE_LABEL[b.visit_type] ?? b.visit_type}</Badge> },
+  { id: 'type', priority: 'low', header: 'Tipo', minWidth: 110, cell: (b) => <Badge variant="neutral">{VISIT_TYPE_LABEL[b.visit_type] ?? b.visit_type}</Badge> },
   {
-    id: 'child', header: 'Alumno', sortKey: 'child', minWidth: 120, className: 'text-muted',
+    id: 'child', priority: 'low', header: 'Alumno', sortKey: 'child', minWidth: 120, className: 'text-muted',
     cell: (b) => (
       <>
         {b.child_name || '—'}
@@ -406,7 +406,7 @@ const BOOKING_COLUMNS: Column<Booking>[] = [
     id: 'contact', header: 'Contacto', minWidth: 170,
     cell: (b) => <BookingContact booking={b} />,
   },
-  { id: 'attendees', header: 'Asistentes', sortKey: 'attendees', align: 'right', minWidth: 100, cell: (b) => b.num_attendees },
+  { id: 'attendees', priority: 'low', header: 'Asistentes', sortKey: 'attendees', align: 'right', minWidth: 100, cell: (b) => b.num_attendees },
   { id: 'source', header: 'Origen', defaultHidden: true, minWidth: 120, className: 'text-muted', cell: (b) => SOURCE_LABEL[b.source] ?? b.source },
   {
     id: 'created_at', header: 'Registrada', sortKey: 'created_at', defaultHidden: true, minWidth: 150, className: 'whitespace-nowrap text-muted',
@@ -857,8 +857,8 @@ const SLOT_COLUMNS: Column<AdminSlot>[] = [
     cell: (s) => <span className={s.is_full ? 'font-semibold text-coral-700' : ''}>{s.booked_count}/{s.capacity}</span>,
   },
   { id: 'type', header: 'Tipo', sortKey: 'type', minWidth: 110, cell: (s) => <Badge variant="neutral">{VISIT_TYPE_LABEL[s.visit_type] ?? s.visit_type}</Badge> },
-  { id: 'title', header: 'Evento', minWidth: 140, className: 'text-muted', cell: (s) => (s.title ? <FitText text={s.title} max={220} /> : '') },
-  { id: 'location', header: 'Lugar', minWidth: 140, className: 'text-muted', cell: (s) => (s.location ? <FitText text={s.location} max={220} /> : '') },
+  { id: 'title', priority: 'low', header: 'Evento', minWidth: 140, className: 'text-muted', cell: (s) => (s.title ? <FitText text={s.title} max={220} /> : '') },
+  { id: 'location', priority: 'low', header: 'Lugar', minWidth: 140, className: 'text-muted', cell: (s) => (s.location ? <FitText text={s.location} max={220} /> : '') },
   { id: 'capacity', header: 'Cupo', sortKey: 'capacity', align: 'right', minWidth: 80, defaultHidden: true, cell: (s) => s.capacity },
 ];
 

@@ -257,7 +257,7 @@ function Roster({ personal }: { personal: boolean }) {
       ? [
         { id: 'puesto', header: 'Puesto', sortKey: 'puesto', minWidth: 140, className: 'text-muted', cell: (s: RosterStudent) => s.puesto_label || 'Sin asignar' },
         // Who of the staff also uses the console, and for what (2026-11-25).
-        { id: 'console', header: 'Consola', minWidth: 170, cell: (s: RosterStudent) => <ConsoleAccessCell user={s.user} /> },
+        { id: 'console', priority: 'low' as const, header: 'Consola', minWidth: 170, cell: (s: RosterStudent) => <ConsoleAccessCell user={s.user} /> },
       ]
       : [
         { id: 'grade', header: 'Grado', sortKey: 'grade', minWidth: 120, className: 'text-muted', cell: (s: RosterStudent) => s.grade },
@@ -293,7 +293,7 @@ function Roster({ personal }: { personal: boolean }) {
     },
     ...(personal ? [] : [{
       // Siblings grouped by the office (Familias): the family opens filtered on its name.
-      id: 'family', header: 'Familia', minWidth: 150,
+      id: 'family', priority: 'low' as const, header: 'Familia', minWidth: 150,
       cell: (s: RosterStudent) => (s.family ? (
         <Link to={`/admin/familias?q=${encodeURIComponent(s.family.name)}`} title={`Ver ${s.family.name}`}
           onClick={(e) => e.stopPropagation()}
@@ -639,7 +639,7 @@ function Roster({ personal }: { personal: boolean }) {
               >
                 {!personal && (
                   <input
-                    className="input-field w-24"
+                    className="input-field w-28"
                     aria-label="Grupo"
                     placeholder="Grupo"
                     maxLength={5}

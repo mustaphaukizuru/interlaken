@@ -65,13 +65,16 @@ interface StatCardProps {
   to?: string;
 }
 
-const SURFACE = 'relative block overflow-hidden rounded-md bg-white p-4 shadow-card sm:p-[22px]';
+// Sized by the tile, not the screen (B13, live check 2026-12-02: at iPad
+// width two tiles a row printed a 36 px figure in a 44 px chip, huge): the
+// figure follows the tile's own width (container units) between 21 and 36 px.
+const SURFACE = 'relative block overflow-hidden rounded-md bg-white p-4 shadow-card [container-type:inline-size] sm:p-5 xl:p-[22px]';
 
 export function StatCard({ title, value, suffix, icon: Icon, color, trend, subtitle, to }: StatCardProps) {
   const t = theme[color];
   const body = (
     <>
-      <div className="mb-3 flex items-center justify-between sm:mb-[18px]">
+      <div className="mb-3 flex items-center justify-between xl:mb-[18px]">
         <div
           className="flex h-10 w-10 items-center justify-center rounded-md sm:h-11 sm:w-11"
           style={{ background: t.bg }}
@@ -93,7 +96,7 @@ export function StatCard({ title, value, suffix, icon: Icon, color, trend, subti
       <div className="text-[14px] font-medium text-muted">{title}</div>
       {subtitle && <div className="mt-px text-[12px] text-light">{subtitle}</div>}
       <div className="mt-1 flex items-baseline gap-1">
-        <span className="font-head text-[clamp(21px,5.5vw,36px)] font-extrabold leading-[1.1] tracking-[-1px] text-ink">
+        <span className="font-head text-[clamp(21px,5.5vw,36px)] font-extrabold leading-[1.1] tracking-[-1px] text-ink max-xl:supports-[font-size:1cqi]:text-[clamp(21px,9cqi,34px)]">
           <StatValue value={value} />
         </span>
         {suffix && <span className="text-[17px] font-semibold text-light">{suffix}</span>}

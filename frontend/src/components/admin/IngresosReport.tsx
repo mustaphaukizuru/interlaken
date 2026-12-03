@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { ScrollX } from '@/components/ui/ScrollX';
 import { useQuery } from '@tanstack/react-query';
 import { Printer } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
@@ -139,7 +140,8 @@ export function IngresosReport({
             </div>
           </dl>
           <Notes pendingLoad={r.totals.pending_load} toVerify={r.totals.to_verify} />
-          <div className="mt-6 overflow-x-auto print:mt-4 print:overflow-visible">
+          {/* Sideways scroll with an edge shade on phones (A6: «RECEPCI · TARJE», «$0.»). */}
+          <ScrollX className="mt-6 print:mt-4" innerClassName="print:overflow-visible">
             <table className={`w-full text-sm print:min-w-0 print:text-xs ${r.channels.length > 4 ? 'min-w-[760px]' : 'min-w-[560px]'}`}>
               <caption className="sr-only">{tableLabel}</caption>
               <thead>
@@ -169,7 +171,7 @@ export function IngresosReport({
                 </tr>
               </tfoot>
             </table>
-          </div>
+          </ScrollX>
         </Card>
       )}
     </div>

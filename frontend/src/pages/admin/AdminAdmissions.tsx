@@ -212,7 +212,7 @@ function CasesSection() {
       ),
     },
     {
-      id: 'parent', header: 'Tutor', minWidth: 140,
+      id: 'parent', priority: 'low', header: 'Tutor', minWidth: 140,
       cell: (c) => (
         <>
           <div className="text-ink">{c.parent_name}</div>
@@ -235,7 +235,7 @@ function CasesSection() {
       cell: (c) => (c.next_action ? <span className="text-sm text-ink">{c.next_action.label}</span> : ''),
     },
     {
-      id: 'waiting', header: 'En la etapa', sortKey: 'stage_changed_at', minWidth: 90,
+      id: 'waiting', priority: 'low', header: 'En la etapa', sortKey: 'stage_changed_at', minWidth: 90,
       cell: (c) => (c.stage === 'inscrito' || c.stage === 'cerrado' ? '' : (
         <span className={`inline-flex items-center gap-1 whitespace-nowrap ${isStale(c.days_waiting) ? 'font-semibold text-amber' : 'text-muted'}`}>
           {isStale(c.days_waiting) && <Clock size={13} aria-hidden="true" />}
@@ -388,7 +388,7 @@ function RegistrationsSection({ onReview }: { onReview: (id: number) => void }) 
     { id: 'level', header: 'Nivel', sortKey: 'level', minWidth: 100, defaultHidden: true, className: 'text-muted capitalize', cell: (r) => r.level || '—' },
     { id: 'cycle', header: 'Ciclo', minWidth: 100, defaultHidden: true, className: 'text-muted whitespace-nowrap', cell: (r) => r.cycle },
     {
-      id: 'parent', header: 'Tutor', minWidth: 180,
+      id: 'parent', priority: 'low', header: 'Tutor', minWidth: 180,
       cell: (r) => (
         <>
           <div className="text-muted">{r.parent1_name}</div>
@@ -397,7 +397,7 @@ function RegistrationsSection({ onReview }: { onReview: (id: number) => void }) 
       ),
     },
     { id: 'curp', header: 'CURP', minWidth: 150, defaultHidden: true, className: 'font-mono text-xs text-subtle', cell: (r) => r.child_curp || '—' },
-    { id: 'docs', header: 'Docs', label: 'Documentos verificados', align: 'right', minWidth: 70, className: 'text-muted', cell: (r) => `${r.doc_verified}/${r.doc_count}` },
+    { id: 'docs', priority: 'low', header: 'Docs', label: 'Documentos verificados', align: 'right', minWidth: 70, className: 'text-muted', cell: (r) => `${r.doc_verified}/${r.doc_count}` },
     { id: 'created', header: 'Creada', sortKey: 'created_at', minWidth: 110, defaultHidden: true, className: 'text-subtle whitespace-nowrap', cell: (r) => fmtDate(r.created_at) },
     { id: 'updated', header: 'Actualizada', sortKey: 'updated_at', minWidth: 110, defaultHidden: true, className: 'text-subtle whitespace-nowrap', cell: (r) => fmtDate(r.updated_at) },
   ];

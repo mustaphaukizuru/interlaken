@@ -163,10 +163,12 @@ export default function AdminRequiredDocs() {
           )}
         </section>
 
-        <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start" aria-label="Resumen por nivel">
-          <div className="card !p-5">
+        {/* Phones and tablets: the summary comes first and compact, not after
+            every card (B15, live check 2026-12-02: 13 cards, then «Por nivel»). */}
+        <aside className="order-first grid gap-4 sm:grid-cols-2 lg:order-none lg:sticky lg:top-20 lg:block lg:space-y-4 lg:self-start" aria-label="Resumen por nivel">
+          <div className="card !p-4 lg:!p-5">
             <h2 className="font-semibold text-ink">Por nivel</h2>
-            <dl className="mt-3 space-y-2 text-sm">
+            <dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-1 text-sm min-[480px]:grid-cols-2 sm:grid-cols-1 lg:mt-3 lg:block lg:space-y-2">
               {LEVELS.map((l) => (
                 <div key={l.value} className="flex items-center justify-between gap-3">
                   <dt className="text-muted">{l.label}</dt>
@@ -176,7 +178,7 @@ export default function AdminRequiredDocs() {
             </dl>
             <p className="mt-3 text-xs text-subtle">Cuentan solo los visibles. La ficha de inscripción se marca sola cuando la familia la envía.</p>
           </div>
-          <div className="card !p-5 text-sm text-muted">
+          <div className="card !p-4 text-sm text-muted lg:!p-5">
             <p>Las familias ven esta lista en la página pública y al subir sus documentos.</p>
             <Link to="/admisiones/documentacion" target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 font-semibold text-purple hover:underline">
               Ver la página Documentación <ExternalLink size={14} aria-hidden="true" />

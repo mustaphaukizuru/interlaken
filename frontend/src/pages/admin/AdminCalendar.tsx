@@ -47,9 +47,9 @@ const COLUMNS: Column<SchoolEvent>[] = [
     cell: (e) => { const m = publishedMeta(e.is_published); return <Badge variant={m.variant}>{m.label}</Badge>; },
   },
   { id: 'start', header: 'Inicio', sortKey: 'start', minWidth: 110, className: 'whitespace-nowrap text-muted tabular-nums', cell: (e) => formatDateOnly(e.start_date) },
-  { id: 'end', header: 'Fin', sortKey: 'end', minWidth: 110, className: 'whitespace-nowrap text-muted tabular-nums', cell: (e) => formatDateOnly(e.end_date) || '—' },
+  { id: 'end', priority: 'low', header: 'Fin', sortKey: 'end', minWidth: 110, className: 'whitespace-nowrap text-muted tabular-nums', cell: (e) => formatDateOnly(e.end_date) || '—' },
   { id: 'kind', header: 'Tipo', sortKey: 'kind', minWidth: 150, cell: (e) => <Badge variant="info">{e.kind_label}</Badge> },
-  { id: 'level', header: 'Nivel', sortKey: 'level', minWidth: 110, className: 'text-muted', cell: (e) => levelLabel(e.level) },
+  { id: 'level', priority: 'low', header: 'Nivel', sortKey: 'level', minWidth: 110, className: 'text-muted', cell: (e) => levelLabel(e.level) },
   { id: 'description', header: 'Descripción', minWidth: 200, defaultHidden: true, className: 'text-xs text-muted', cell: (e) => e.description || '—' },
 ];
 

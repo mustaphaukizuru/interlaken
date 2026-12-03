@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { mobileNavByRole, navByRole, type NavEntry, type Role } from './navConfig';
-import { canOpen, isAdmin } from '@/lib/areas';
+import { type NavEntry, type Role } from './navConfig';
+import { tabItemsFor } from './tabItems';
 import { useAuthStore } from '@/store/authStore';
 import { useBadges } from '@/hooks/useBadges';
 
@@ -41,25 +41,30 @@ function activeTabIndex(items: Pick<NavEntry, 'to' | 'end'>[], pathname: string)
 export default function MobileTabBar({ role }: { role: Role }) {
   const user = useAuthStore((s) => s.user);
   const { pathname } = useLocation();
-  // Staff in the console: their own sections (first five), not the admin's.
-  // Every role's tabs pass the same check: a staff account never gets the
-  // admin-only /staff tabs (QA 2026-11-24).
-  const items = (role === 'admin' && user && !isAdmin(user)
-    ? navByRole.admin.filter((item) => canOpen(user, item.to)).slice(0, 5)
-    : mobileNavByRole[role] ?? mobileNavByRole.parent
-  ).filter((item) => canOpen(user, item.to));
+  const items = tabItemsFor(role, user);
   const keyboardOpen = useKeyboardOpen();
   const badges = useBadges();
   if (keyboardOpen || items.length === 0) return null;
 
   const active = activeTabIndex(items, pathname);
 
+  // The console has the icon rail from md (Sidebar), so no bar there.
+  const consoleTablet = role === 'admin' ? 'md:hidden' : '';
+
   return (
+    <>
+    {/* A fade under the floating bar (B6, live check 2026-12-02): content
+        scrolls out of sight before it reaches the bar, so the bump and its dot
+        never sit on top of text («N●vedades», «Edit●»). */}
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-sticky h-[calc(124px+env(safe-area-inset-bottom))] bg-gradient-to-t from-cream from-60% to-cream/0 print:hidden lg:hidden ${consoleTablet}`}
+    />
     <nav
       aria-label="Navegación principal"
       // data-bottom-bar: the cookie banner lifts itself above this bar (CookieBanner.tsx).
       data-bottom-bar=""
-      className="fixed inset-x-2 bottom-[max(8px,env(safe-area-inset-bottom))] z-sticky mx-auto max-w-[560px] rounded-md bg-white px-1 shadow-[0_14px_34px_-12px_rgba(26,17,48,0.34),0_-2px_14px_-6px_rgba(26,17,48,0.14)] min-[360px]:px-2 print:hidden lg:hidden"
+      className={`fixed inset-x-2 bottom-[max(8px,env(safe-area-inset-bottom))] z-sticky mx-auto max-w-[560px] rounded-md bg-white px-1 shadow-[0_14px_34px_-12px_rgba(26,17,48,0.34),0_-2px_14px_-6px_rgba(26,17,48,0.14)] min-[360px]:px-1.5 print:hidden lg:hidden ${consoleTablet}`}
     >
       {/* Equal columns: every destination gets the same width and tap area (no label decides the layout). */}
       <div className="relative grid" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
@@ -102,8 +107,8 @@ export default function MobileTabBar({ role }: { role: Role }) {
                       </span>
                     )}
                   </span>
-                  {/* 10 px on the narrowest phones, 10.5 px from 360 px: «Comunicados» and «Admisiones» fit whole. */}
-                  <span className={`w-full truncate px-px text-center text-[10px] leading-none tracking-[-0.03em] min-[360px]:text-[10.5px] min-[360px]:tracking-[-0.01em] [@media(orientation:landscape)_and_(max-height:500px)]:sr-only ${isActive ? 'font-bold text-purple' : 'font-medium text-subtle group-hover:text-ink'}`}>{label}</span>
+                  {/* 10 px under 375 px, 10.5 px to 389 px, 11 px from 390 px (B6): «Comunicados» fits whole at every width. */}
+                  <span className={`w-full truncate px-px text-center text-[10px] leading-tight tracking-[-0.03em] min-[375px]:text-[10.5px] min-[375px]:tracking-[-0.035em] min-[390px]:text-[11px] [@media(orientation:landscape)_and_(max-height:500px)]:sr-only ${isActive ? 'font-semibold text-purple' : 'font-medium text-muted group-hover:text-ink'}`}>{label}</span>
                 </>
               )}
             </NavLink>
@@ -111,5 +116,6 @@ export default function MobileTabBar({ role }: { role: Role }) {
         })}
       </div>
     </nav>
+    </>
   );
 }
