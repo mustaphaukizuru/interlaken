@@ -62,17 +62,20 @@ export const STAGE_META: Record<StageKey, StageMeta> = {
     label: 'Ficha de inscripción y documentación', short: 'Ficha y documentos', step: 4, icon: FileSignature,
     chip: 'bg-brand-50 text-brand-700 ring-brand-600/20', dot: 'bg-purple', text: 'text-purple',
   },
+  // C15 (live check 2026-12-02): magenta, not the red of «Cerrado».
   examen: {
     label: 'Examen', short: 'Examen', step: 5, icon: PencilLine,
-    chip: 'bg-pink-light text-pink-dark ring-pink/25', dot: 'bg-pink', text: 'text-pink-dark',
+    chip: 'bg-pink-light text-ink ring-pink-hot/40', dot: 'bg-pink-hot', text: 'text-pink-hot',
   },
+  // C15: «Inscripción» (in progress) is a light, tinted green; «Inscrito»
+  // (done) a solid dark green, so the two never read as the same step.
   inscripcion: {
     label: 'Inscripción', short: 'Inscripción', step: 6, icon: ClipboardCheck,
-    chip: 'bg-green-50 text-green-700 ring-green-600/20', dot: 'bg-green-400', text: 'text-green-700',
+    chip: 'bg-green-50 text-green-700 ring-green-600/20', dot: 'bg-green-300', text: 'text-green-700',
   },
   inscrito: {
     label: 'Inscrito', short: 'Inscrito', step: 6, icon: GraduationCap,
-    chip: 'bg-green-50 text-green-700 ring-green-600/20', dot: 'bg-green-strong', text: 'text-green-700',
+    chip: 'bg-green-strong text-white ring-green-strong', dot: 'bg-green-800', text: 'text-green-800',
   },
   cerrado: {
     label: 'Cerrado', short: 'Cerrado', step: null, icon: Ban,

@@ -1,10 +1,11 @@
-import { useRef } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Clock } from 'lucide-react';
 import { clsx } from 'clsx';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { ScrollX } from '@/components/ui/ScrollX';
 import { ListSkeleton } from '@/components/ui/ListSkeleton';
 import { ALL_STAGES, STAGE_META, isStale, waitingText, type StageKey } from '@/lib/caseStages';
 import { casesApi, caseKeys, type CaseListParams, type CaseRow } from '@/hooks/queries/cases';
@@ -55,7 +56,19 @@ export default function AdminPipeline() {
         )}
       />
       {isError ? <ErrorState onRetry={() => refetch()} /> : isLoading || !data ? <ListSkeleton /> : (
-        <div ref={boardRef} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8" role="list" aria-label="Etapas del proceso">
+        // C15 (live check 2026-12-02): the stages in order, left to right, in one
+        // row from 768 px (it was a 4 x 2 grid that read in two lines). A stage
+        // with cases gets the room, an empty one stays narrow; the row scrolls
+        // sideways (keyboard too) when it needs more than the screen. Phones
+        // keep one stage under the other, still in order.
+        <ScrollX label="Etapas: desplácese para ver todas" className="pb-2">
+        <div
+          ref={boardRef}
+          className="grid grid-cols-1 gap-3 md:[grid-template-columns:var(--board-cols)]"
+          style={{ '--board-cols': ALL_STAGES.map((stage, i) => ((counts[stage] ?? (data[i]?.results ?? []).length) > 0 ? 'minmax(200px, 1fr)' : 'minmax(116px, 0.5fr)')).join(' ') } as CSSProperties}
+          role="list"
+          aria-label="Etapas del proceso"
+        >
           {ALL_STAGES.map((stage, i) => {
             const meta = STAGE_META[stage];
             const Icon = meta.icon;
@@ -79,7 +92,7 @@ export default function AdminPipeline() {
                   </span>
                 </h2>
                 <ul className="space-y-2">
-                  {cards.length === 0 && <li className="rounded-sm border border-dashed border-line p-3 text-center text-xs text-subtle">Sin expedientes</li>}
+                  {cards.length === 0 && <li className="rounded-sm border border-dashed border-line px-2 py-3 text-center text-xs text-subtle">Sin expedientes</li>}
                   {cards.map((c) => (
                     <BoardCard
                       key={c.id}
@@ -101,6 +114,7 @@ export default function AdminPipeline() {
             );
           })}
         </div>
+        </ScrollX>
       )}
     </>
   );
