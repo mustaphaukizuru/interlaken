@@ -10,7 +10,7 @@
 import { lazy, Suspense, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ExternalLink, FileDown, FileUp, Info, RotateCcw, Save } from 'lucide-react';
+import { AlertTriangle, ExternalLink, FileDown, FileUp, RotateCcw, Save } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/Button';
@@ -244,20 +244,10 @@ export default function AdminPricing() {
         )}
       />
 
-      <div className="mb-5 flex gap-3 rounded-md border border-green/25 bg-green-50/60 p-4 text-sm text-ink">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-green-700" aria-hidden="true" />
-        <div className="space-y-1">
-          <p>Estos precios se ven en <strong>Admisiones › Costos</strong> y alimentan el <strong>estimador de Admisiones</strong>: un cambio aquí cambia los dos.</p>
-          <p className="text-muted">
-            Costos es la única página cuyo ciclo no cambia solo con el calendario: sigue el año que publique para cada sección (abajo, «Año de los precios»). En los textos se escribe <code className="rounded-sm bg-white px-1 text-ink">{'{{ciclo}}'}</code>.
-            Títulos, encabezados y notas de las tablas se editan en <Link to="/admin/contenido" className="font-semibold text-green-700 underline underline-offset-2">Páginas › Costos</Link>.
-          </p>
-        </div>
-      </div>
-
       <PriceYearsPanel />
 
-      <div role="tablist" aria-label="Tablas de precios" className="mb-4 flex flex-wrap gap-2">
+      {/* Tabs that look like tabs, named like their sections (LIVE-CHECK 2026-12-02, C9); they scroll sideways on a phone. */}
+      <div role="tablist" aria-label="Tablas de precios" className="-mx-1 mb-4 flex overflow-x-auto border-b border-line px-1 [scrollbar-width:thin]">
         {TABLES.map((t) => {
           const selected = t.key === tab;
           const n = changes[t.key].length;
@@ -266,12 +256,12 @@ export default function AdminPricing() {
             <button key={t.key} id={`tab-${t.key}`} type="button" role="tab" aria-selected={selected} aria-controls="pricing-panel" tabIndex={selected ? 0 : -1}
               onClick={() => setTab(t.key)}
               onKeyDown={onTabKey}
-              className={`inline-flex min-h-[44px] items-center gap-2 rounded-sm px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 sm:min-h-[36px] ${selected ? 'bg-purple text-white' : 'bg-cream-2 text-muted hover:text-ink'}`}>
+              className={`-mb-px inline-flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple/40 ${selected ? 'border-purple font-semibold text-purple' : 'border-transparent font-medium text-muted hover:border-line hover:text-ink'}`}>
               {t.tab}
               {errs > 0 ? (
-                <span className={`rounded-full px-1.5 text-[11px] font-bold tabular-nums ${selected ? 'bg-white text-coral-700' : 'bg-coral-600 text-white'}`}>{errs}<span className="sr-only"> {errs === 1 ? 'dato por corregir' : 'datos por corregir'}</span></span>
+                <span className="rounded-full bg-coral-600 px-1.5 text-[11px] font-bold tabular-nums text-white">{errs}<span className="sr-only"> {errs === 1 ? 'dato por corregir' : 'datos por corregir'}</span></span>
               ) : n > 0 ? (
-                <span className={`h-2 w-2 rounded-full ${selected ? 'bg-white' : 'bg-coral-600'}`}><span className="sr-only">, {changesLabel(n)} sin guardar</span></span>
+                <span className="h-2 w-2 rounded-full bg-coral-600"><span className="sr-only">, {changesLabel(n)} sin guardar</span></span>
               ) : null}
             </button>
           );
@@ -302,7 +292,13 @@ export default function AdminPricing() {
             highlighted={tab === 'politicas' ? highlighted : undefined}
             onChange={(rows) => setRows(tab, rows)} onDelete={(row) => setDeleting({ table: tab, row })} />
         )}
-        <p className="mt-4 text-xs text-subtle">Enter y las flechas mueven entre celdas; Alt + ↑ / ↓ mueve la fila. «Oculta» quita la fila del sitio sin borrarla.</p>
+        <p className="mt-4 text-xs text-subtle">
+          «Oculta» quita la fila del sitio sin borrarla.
+          {/* Keyboard help only where there is a keyboard and a mouse (not on an iPad or a phone). */}
+          <span className="hidden [@media(pointer:fine)]:inline"> Enter y las flechas mueven entre celdas; Alt + ↑ / ↓ mueve la fila.</span>
+          {' '}Los textos de la página (títulos y notas) se editan en{' '}
+          <Link to="/admin/contenido" className="font-semibold text-purple underline underline-offset-2">Contenido › Costos</Link>.
+        </p>
       </div>
 
       <section aria-labelledby="preview-title" className="card mt-6 !p-0">

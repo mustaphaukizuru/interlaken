@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'vitest-axe';
 import { ReviewDialog } from './ReviewDialog';
-import { GLUED, ONLY_TUITION, PRIVATE_LINK, SEO_ADVICE, report } from './review.fixtures';
+import { FICHA_TEXT, GLUED, ONLY_TUITION, PRIVATE_LINK, SEO_ADVICE, TYPED_CYCLE, report } from './review.fixtures';
 import type { ReviewReport } from './types';
 
 function renderDialog(r: ReviewReport | null, over: Partial<Parameters<typeof ReviewDialog>[0]> = {}) {
@@ -126,5 +126,20 @@ describe('ReviewDialog: a suggestion with a quick fix (QA 2026-11-23)', () => {
     const { dialog } = renderDialog(report({ errors: [], warnings: [], suggestions: [SEO_ADVICE], changes: [] }));
     expect(dialog.querySelector('details')).not.toHaveAttribute('open');
     expect(within(dialog).queryByRole('button', { name: /Usar/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('ReviewDialog: the school year typed by hand and the ficha asked for (LIVE-CHECK 2026-12-02)', () => {
+  it('offers «Usar el ciclo automático» and the design text, and hands them back', async () => {
+    const { dialog, props } = renderDialog(report({ errors: [], warnings: [TYPED_CYCLE, FICHA_TEXT], changes: [] }));
+    const warnings = within(dialog).getByRole('region', { name: /Advertencias \(2\)/ });
+    expect(warnings).toHaveTextContent('Sección 1 · Admisiones · Portada › Etiqueta superior');
+    expect(warnings).toHaveTextContent('«2027-2028» está escrito a mano y el ciclo automático dice hoy «2026–2027»');
+    expect(warnings).toHaveTextContent('Con la corrección quedará: «Ciclo Escolar 2026–2027 · Inscripciones Abiertas»');
+    expect(warnings).toHaveTextContent('la ficha es personal');
+    await userEvent.click(within(warnings).getByRole('button', { name: 'Usar el ciclo automático' }));
+    expect(props.onFix).toHaveBeenCalledWith(TYPED_CYCLE);
+    await userEvent.click(within(warnings).getByRole('button', { name: 'Usar el texto del diseño' }));
+    expect(props.onFix).toHaveBeenLastCalledWith(FICHA_TEXT);
   });
 });

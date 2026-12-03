@@ -102,11 +102,11 @@ describe('CafeteriaPage · varios hijos en un solo pago', () => {
     const u = await openMulti();
     const fieldset = screen.getByRole('group', { name: 'Alumnos y montos' });
     await u.type(within(fieldset).getByLabelText(/Leo Quintana/), '5');
-    expect(within(fieldset).getByText('El mínimo por alumno es $20.')).toBeInTheDocument();
+    expect(within(fieldset).getByText('El mínimo por alumno es $20.00.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continuar' })).toBeDisabled();
     await u.clear(within(fieldset).getByLabelText(/Leo Quintana/));
     await u.type(within(fieldset).getByLabelText(/Leo Quintana/), '1500');
-    expect(within(fieldset).getByText('El máximo por alumno es $1,000.')).toBeInTheDocument();
+    expect(within(fieldset).getByText('El máximo por alumno es $1,000.00.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continuar' })).toBeDisabled();
   });
 
@@ -150,8 +150,11 @@ describe('CafeteriaPage · varios hijos en un solo pago', () => {
     try {
       const u = await openMulti();
       const fieldset = screen.getByRole('group', { name: 'Alumnos y montos' });
+      // D14: both limits are said up front, before any error.
+      expect(screen.getByText((_, el) => el?.tagName === 'P'
+        && (el.textContent ?? '') === 'De $20.00 a $1,000.00 por alumno, y hasta $300.00 en total por pago.')).toBeInTheDocument();
       await u.type(within(fieldset).getByLabelText(/Leo Quintana/), '250');
-      expect(await within(fieldset).findByText('El total de un solo pago no puede pasar de $300. Haga dos pagos.'))
+      expect(await within(fieldset).findByText('El total de un solo pago no puede pasar de $300.00. Haga dos pagos.'))
         .toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Continuar' })).toBeDisabled();
       await u.clear(within(fieldset).getByLabelText(/Leo Quintana/));

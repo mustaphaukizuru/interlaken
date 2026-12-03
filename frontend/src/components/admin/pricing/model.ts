@@ -48,7 +48,7 @@ export const MODALITIES: GroupDef[] = [
 
 export const TABLES: TableDef[] = [
   {
-    key: 'inscripcion', tab: 'Inscripción', title: 'Inscripción y reinscripción',
+    key: 'inscripcion', tab: 'Inscripción y reinscripción', title: 'Inscripción y reinscripción',
     where: 'Tarjeta «Inscripción y reinscripción» de Costos y el estimador de Admisiones.',
     cols: [
       text('section', 'Nivel', 60),
@@ -66,7 +66,7 @@ export const TABLES: TableDef[] = [
     unique: ['section'], addLabel: 'Agregar sección', estimatorField: 'section',
   },
   {
-    key: 'seguros', tab: 'Seguros', title: 'Seguros y credenciales',
+    key: 'seguros', tab: 'Seguros y credenciales', title: 'Seguros y credenciales',
     where: 'Tarjeta «Seguros y credenciales» de Costos; el estimador suma los visibles.',
     cols: [text('name', 'Concepto', 80), money('cost', 'Costo anual')],
     unique: ['name'], addLabel: 'Agregar concepto',
@@ -87,7 +87,7 @@ export const TABLES: TableDef[] = [
     unique: ['schedule', 'service'], addLabel: 'Agregar horario',
   },
   {
-    key: 'politicas', tab: 'Políticas', title: 'Políticas de pago',
+    key: 'politicas', tab: 'Políticas de pago', title: 'Políticas de pago',
     where: 'Recuadro «Políticas de pago» de Costos.',
     cols: [{ key: 'text', label: 'Política', kind: 'textarea', required: true, max: 600 }],
     unique: [], addLabel: 'Agregar política',

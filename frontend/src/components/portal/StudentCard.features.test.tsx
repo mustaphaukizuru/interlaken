@@ -52,18 +52,19 @@ describe('turning the card over', () => {
 });
 
 describe('brothers and sisters', () => {
-  it('dots move to a sibling through the shared pick', async () => {
+  it('a named switch, «Credencial de», moves to a sibling through the shared pick (D9)', async () => {
     const onPick = vi.fn();
     renderWithProviders(<StudentCard card={CARD} siblings={[{ id: 1, name: 'Ana Quintana' }, { id: 2, name: 'Diego Quintana' }]} onPick={onPick} />);
-    const group = screen.getByRole('group', { name: 'Credenciales de la familia' });
-    expect(within(group).getByRole('button', { name: 'Ver credencial de Ana' })).toHaveAttribute('aria-current', 'true');
-    await userEvent.click(within(group).getByRole('button', { name: 'Ver credencial de Diego' }));
+    const group = screen.getByRole('group', { name: 'Credencial de' });
+    expect(within(group).getByRole('button', { name: 'Ana' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(group).getByRole('button', { name: 'Diego' })).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(within(group).getByRole('button', { name: 'Diego' }));
     expect(onPick).toHaveBeenCalledWith(2);
   });
 
-  it('no dots for an only child', () => {
+  it('no switch for an only child', () => {
     renderWithProviders(<StudentCard card={CARD} siblings={[{ id: 1, name: 'Ana Quintana' }]} />);
-    expect(screen.queryByRole('group', { name: 'Credenciales de la familia' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Credencial de' })).toBeNull();
   });
 });
 
@@ -124,24 +125,48 @@ describe('low-balance pop-up', () => {
   });
 });
 
-describe('install pop-up', () => {
-  it('only on touch screens, after a moment, and never again once dismissed', () => {
+describe('install hint', () => {
+  it('only on touch screens, after a moment, inline (never over the balance), and never again once dismissed (D6)', () => {
     vi.useFakeTimers();
     const mm = window.matchMedia;
     window.matchMedia = ((q: string) => ({ matches: q === '(pointer: coarse)', media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
     try {
       const { unmount } = renderWithProviders(<InstallPrompt />);
-      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Tenga la credencial a un toque' })).toBeNull();
       act(() => { vi.advanceTimersByTime(1600); });
-      const sheet = screen.getByRole('dialog', { name: 'Tenga la credencial a un toque' });
-      fireEvent.click(within(sheet).getByRole('button', { name: 'Entendido' }));
+      const hint = screen.getByRole('region', { name: 'Tenga la credencial a un toque' });
+      // A card in the page flow, not a fixed sheet over the credential.
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(hint.className).not.toMatch(/\bfixed\b/);
+      fireEvent.click(within(hint).getByRole('button', { name: 'Entendido' }));
       expect(localStorage.getItem('pwa-install-hint-dismissed')).toBe('1');
       unmount();
       renderWithProviders(<InstallPrompt />);
       act(() => { vi.advanceTimersByTime(1600); });
-      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Tenga la credencial a un toque' })).toBeNull();
     } finally {
       window.matchMedia = mm;
+      vi.useRealTimers();
+    }
+  });
+
+  it('on an iPhone it gives the Safari steps: Compartir, then «Agregar a pantalla de inicio» (D6)', () => {
+    vi.useFakeTimers();
+    const mm = window.matchMedia;
+    const ua = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1');
+    window.matchMedia = ((q: string) => ({ matches: q === '(pointer: coarse)', media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+    try {
+      renderWithProviders(<InstallPrompt />);
+      act(() => { vi.advanceTimersByTime(1600); });
+      const steps = within(screen.getByRole('region', { name: 'Tenga la credencial a un toque' })).getAllByRole('listitem');
+      expect(steps).toHaveLength(3);
+      expect(steps[0]).toHaveTextContent(/Toque Compartir/);
+      expect(steps[1]).toHaveTextContent('«Agregar a pantalla de inicio»');
+      expect(steps[2]).toHaveTextContent('«Agregar»');
+    } finally {
+      window.matchMedia = mm;
+      ua.mockRestore();
       vi.useRealTimers();
     }
   });

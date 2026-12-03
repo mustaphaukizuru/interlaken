@@ -208,7 +208,7 @@ describe('CredencialPage follows the child picked anywhere in the portal (P0, 20
     useAuthStore.setState({ user: null, accessToken: null, isAuthenticated: false });
   });
 
-  it('opens on the child selected elsewhere, with no chips of its own', async () => {
+  it('opens on the child selected elsewhere; its named switch drives the same shared pick (D9)', async () => {
     act(() => useSelectedChildStore.setState({ childId: 12 }));
     getCards.mockResolvedValue({ data: [CARD, DIEGO] } as never);
     renderWithProviders(<CredencialPage />, { route: '/portal/credencial' });
@@ -216,8 +216,13 @@ describe('CredencialPage follows the child picked anywhere in the portal (P0, 20
     expect(within(face()).getByText('Diego Quintana')).toBeInTheDocument();
     expect(within(face()).getByText('ci09825')).toBeInTheDocument();
     expect(within(face()).queryByText('Emma Quintana')).toBeNull();
-    // The page has no picker of its own: the header switcher is the one.
-    expect(document.querySelector('[aria-pressed]')).toBeNull();
+    // A labelled switch with the children's names (no anonymous dots), and it
+    // writes the portal-wide pick the header switcher reads.
+    const sw = screen.getByRole('group', { name: 'Credencial de' });
+    expect(within(sw).getByRole('button', { name: 'Diego' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(within(sw).getByRole('button', { name: 'Emma' }));
+    expect(useSelectedChildStore.getState().childId).toBe(10);
+    expect(await within(face()).findByText('ci09824')).toBeInTheDocument();
   });
 
   it('switching elsewhere (the shared store) moves the barcode to that child', async () => {

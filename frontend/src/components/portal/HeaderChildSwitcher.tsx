@@ -6,6 +6,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useSelectedChildStore } from '@/store/selectedChildStore';
 import { formatMXN } from '@/lib/format';
 import { BottomSheet } from './BottomSheet';
+import { holderLine } from './gradeLabel';
 import { avatarOf, shortNames, useActiveChild, type FamilyBalance, type FamilyChild } from './familyChildren';
 
 /**
@@ -35,7 +36,11 @@ export function HeaderChildSwitcher() {
       className="flex h-11 min-w-0 max-w-[11rem] shrink items-center gap-2 rounded-sm pl-1 pr-2 text-left text-ink transition-colors hover:bg-ink/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 sm:max-w-[16rem]"
     >
       <Avatar user={avatarOf(active.name)} size={32} />
-      <span className="min-w-0 truncate text-[15px] font-semibold">{activeName}</span>
+      {/* Labelled: it is the portal's one child switch (D2, 2026-12-02). */}
+      <span className="flex min-w-0 flex-col leading-tight">
+        <span className="text-[11px] font-medium text-subtle" aria-hidden="true">Alumno</span>
+        <span className="min-w-0 truncate text-[15px] font-semibold">{activeName}</span>
+      </span>
       <ChevronDown size={16} aria-hidden="true" className={`shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
     </button>
   );
@@ -81,9 +86,7 @@ export function HeaderChildSwitcher() {
 function ChildRow({ child, balance, selected, onPick }: {
   child: FamilyChild; balance?: FamilyBalance; selected: boolean; onPick: () => void;
 }) {
-  const meta = child.tipo === 'personal'
-    ? child.puesto_label || 'Personal del colegio'
-    : [child.grade, child.group && `Grupo ${child.group}`].filter(Boolean).join(' · ');
+  const meta = holderLine(child);
   return (
     <button
       type="button"

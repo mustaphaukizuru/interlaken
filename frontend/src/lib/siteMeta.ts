@@ -30,6 +30,8 @@ export function announcedCycleStart(now = new Date(), fromMonth = 1): number {
   return fromMonth > 1 && now.getMonth() + 1 >= fromMonth ? y + 1 : y;
 }
 export const cycleLabel = (start: number) => `${start}–${start + 1}`;
+/** A stored cycle («2026-2027», the API's form) as people read it: «2026–2027». Anything else as is. */
+export const showCycle = (value: string | null | undefined) => (value ?? '').replace(/^(\d{4})\s*-\s*(\d{4})$/, '$1–$2');
 /** The school year in progress (it turns in August): what the console and the student card show. */
 export function runningCycleStart(now = new Date()): number {
   return now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1;

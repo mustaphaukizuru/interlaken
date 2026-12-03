@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { CreditCard, CheckCircle, Clock, XCircle, Coffee, ArrowRight, RotateCcw, Wallet, CalendarDays, FileText } from 'lucide-react';
+import { CreditCard, CheckCircle, Clock, XCircle, Coffee, RotateCcw, Wallet, CalendarDays, FileText } from 'lucide-react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import toast from 'react-hot-toast';
@@ -17,6 +17,8 @@ import { DateRangeFilter } from '@/components/ui/DateRangeFilter';
 import { parseSort, serializeSort, type SortState } from '@/components/ui/SortableTh';
 import { SortChips, type SortOption } from '@/components/portal/SortChips';
 import { PortalExportButtons } from '@/components/portal/PortalExportButtons';
+import { HistoryToolbar } from '@/components/portal/HistoryToolbar';
+import { SecurePaymentNote, TopUpLink } from '@/components/portal/TopUp';
 import { ADMIN_PAGE_SIZE, toPaged } from '@/lib/pagination';
 import { formatMXN } from '@/lib/format';
 import { useUrlFilters, useUrlPage } from '@/hooks/useUrlFilters';
@@ -34,7 +36,7 @@ const STATUS_EXTRA: Record<string, { icon: typeof Clock; help?: string }> = {
   pending:    { icon: Clock,
                 help: 'El pago con tarjeta aún no se confirma. Si ya pagó, se confirma en unos minutos.' },
   processing: { icon: Clock,
-                help: 'La pasarela está confirmando el cargo. No vuelva a pagar; consulte en unos minutos.' },
+                help: 'El banco está confirmando el cargo. No vuelva a pagar; consulte en unos minutos.' },
   // The real cause comes from `failure_reason` (see rowMeta); this is the fallback.
   failed:     { icon: XCircle,
                 help: 'La recarga no se completó. Puede intentar de nuevo desde Cafetería.' },
@@ -117,56 +119,70 @@ export default function PaymentsPage() {
     ...(from || to ? [{ key: 'fecha', label: `Fechas: ${from ? dmy(from) : '…'} a ${to ? dmy(to) : '…'}`, onClear: () => set({ desde: null, hasta: null, page: null }) }] : []),
   ];
   const clearAll = () => set({ estado: null, alumno: null, desde: null, hasta: null, page: null });
+  // A family with no payment at all gets the empty state only: no filters,
+  // no download, no row of zeros (D3/D4, live check 2026-12-02).
+  const nothingYet = !isLoading && !isError && count === 0 && chips.length === 0 && !sort.key;
+  const hasHistory = !!summary.data && (summary.data.month_count > 0 || !!summary.data.last_success || summary.data.pending_count > 0);
 
   return (
     <>
       <PageHeader
         title="Pagos"
         subtitle="Recargas de cafetería pagadas en línea y su historial."
-        actions={<PortalExportButtons what="pagos" filenamePrefix="pagos" fetch={exportPayments} />}
       />
 
-      <SummaryTiles summary={summary.data} loading={summary.isLoading} />
-
-      <div className="mb-6">
-        <ActionCard
-          to="/portal/cafeteria"
-          icon={Coffee}
-          title="Recargar cafetería"
-          desc="Agregue saldo a la cafetería de sus hijos."
-          gradient="bg-green-50 text-green-dark"
-        />
-      </div>
-
-      <Card title="Historial de pagos">
-        <div className="mb-3 grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="label" htmlFor="pf-alumno">Alumno</label>
-            <select id="pf-alumno" className="input-field min-h-[44px]" value={student} onChange={(e) => set({ alumno: e.target.value || null, page: null })}>
-              <option value="">Todos</option>
-              {children.map((c) => <option key={c.student_id} value={c.student_id}>{c.name}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="label" htmlFor="pf-estado">Estado</label>
-            <select id="pf-estado" className="input-field min-h-[44px]" value={status} onChange={(e) => set({ estado: e.target.value || null, page: null })}>
-              <option value="">Todos</option>
-              {Object.entries(statusMeta).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}
-            </select>
+      {/* The action first (D3): the portal's one «Recargar», then the figures. */}
+      <div className="mb-6 flex flex-col gap-3 rounded-md bg-white p-4 shadow-card sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm bg-green-50 text-green-dark">
+            <Coffee size={24} aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="font-head text-base font-bold text-ink">Recargar cafetería</p>
+            <SecurePaymentNote className="mt-0.5" />
           </div>
         </div>
-        <DateRangeFilter
-          idPrefix="pf"
-          className="mb-3"
-          value={{ from, to }}
-          onChange={(r) => set({ desde: r.from || null, hasta: r.to || null, page: null })}
-        />
-        <SortChips
-          className="mb-3"
-          options={PAYMENT_SORT_OPTIONS}
-          sort={sort}
-          onSort={(next) => set({ orden: serializeSort(next), page: null })}
-        />
+        <TopUpLink className="w-full sm:w-auto" />
+      </div>
+
+      {hasHistory && <SummaryTiles summary={summary.data} loading={summary.isLoading} />}
+
+      <Card title="Historial de pagos">
+        {!nothingYet && (
+          <HistoryToolbar
+            className="mb-3"
+            primary={(
+              <>
+                {children.length > 1 && (
+                  <select aria-label="Alumno" className="input-field min-h-[44px] w-auto" value={student} onChange={(e) => set({ alumno: e.target.value || null, page: null })}>
+                    <option value="">Todos los alumnos</option>
+                    {children.map((c) => <option key={c.student_id} value={c.student_id}>{c.name}</option>)}
+                  </select>
+                )}
+                <select aria-label="Estado" className="input-field min-h-[44px] w-auto" value={status} onChange={(e) => set({ estado: e.target.value || null, page: null })}>
+                  <option value="">Todos los estados</option>
+                  {Object.entries(statusMeta).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}
+                </select>
+              </>
+            )}
+            moreActive={!!from || !!to || !!sort.key}
+            more={(
+              <>
+                <DateRangeFilter
+                  idPrefix="pf"
+                  value={{ from, to }}
+                  onChange={(r) => set({ desde: r.from || null, hasta: r.to || null, page: null })}
+                />
+                <SortChips
+                  options={PAYMENT_SORT_OPTIONS}
+                  sort={sort}
+                  onSort={(next) => set({ orden: serializeSort(next), page: null })}
+                />
+              </>
+            )}
+            download={count > 0 ? <PortalExportButtons what="pagos" filenamePrefix="pagos" fetch={exportPayments} /> : undefined}
+          />
+        )}
         <ActiveFilterChips chips={chips} onClearAll={clearAll} />
 
         {isError ? (
@@ -182,11 +198,7 @@ export default function PaymentsPage() {
               : 'Los pagos realizados aparecerán aquí.'}
             action={chips.length ? (
               <Button variant="secondary" size="sm" onClick={clearAll}>Limpiar filtros</Button>
-            ) : (
-              <Link to="/portal/cafeteria" className="btn-secondary text-sm">
-                <Coffee size={16} aria-hidden="true" /> Recargar cafetería
-              </Link>
-            )}
+            ) : undefined}
           />
         ) : (
           <>
@@ -276,23 +288,3 @@ function SummaryTiles({ summary, loading }: { summary?: PaymentSummary; loading:
   );
 }
 
-/** One flat row-link (no border, no gradient tile): `gradient` is the icon tile's tint classes. */
-function ActionCard({ to, icon: Icon, title, desc, gradient }: {
-  to: string; icon: typeof Coffee; title: string; desc: string; gradient: string;
-}) {
-  return (
-    <Link
-      to={to}
-      className="group flex min-h-[64px] items-center gap-4 rounded-md bg-white p-4 shadow-card transition-colors hover:bg-cream-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40"
-    >
-      <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-sm ${gradient}`}>
-        <Icon size={24} aria-hidden="true" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-head text-base font-bold text-ink">{title}</span>
-        <span className="mt-0.5 block text-sm text-muted">{desc}</span>
-      </span>
-      <ArrowRight size={20} aria-hidden="true" className="shrink-0 text-subtle transition-colors group-hover:text-purple" />
-    </Link>
-  );
-}

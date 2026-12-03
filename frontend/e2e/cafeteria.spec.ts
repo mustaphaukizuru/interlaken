@@ -109,7 +109,7 @@ test('the dashboard quick chip deep-links into the top-up modal with the amount 
   await expect(page).toHaveURL(/\/portal\/?$/);
 
   // The $200 chip navigates to /portal/cafeteria?recarga=200&hijo=3 (this child) …
-  await page.getByRole('link', { name: 'Recargar $200 a Test Alumno' }).click();
+  await page.getByRole('link', { name: 'Recargar $200.00 a Test Alumno' }).click();
   await expect(page).toHaveURL(/\/portal\/cafeteria/);
 
   // … which opens the top-up modal with the amount prefilled (param consumed).
