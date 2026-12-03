@@ -135,6 +135,9 @@ export default function App() {
               {/* Calendario escolar left the public site (owner, 2026-11-08); old links land on the home page. */}
               <Route path="/calendario" element={<Navigate to="/" replace />} />
               <Route path="/comunidad/facturacion" element={<FacturacionPage />} />
+              {/* «Correo para avisos» link: public, the token is the proof (owner, 2026-11-08).
+                  In the site's layout since 12-02 (live check E19). */}
+              <Route path="/confirmar-correo" element={<ConfirmNotifyEmailPage />} />
               {/* 404 — honest not-found instead of a silent redirect home. */}
               <Route path="p/:slug" element={<CmsPage />} />
               <Route path="*" element={<CmsOrNotFound />} />
@@ -144,8 +147,6 @@ export default function App() {
             {/* Google OAuth returns to /login?login=ok — /auth/* is reserved for
                 the backend (Vite proxy + SPA catch-all both send it to Django). */}
             <Route path="/login" element={<LoginPage />} />
-            {/* «Correo para avisos» link: public, the token is the proof (owner, 2026-11-08). */}
-            <Route path="/confirmar-correo" element={<ConfirmNotifyEmailPage />} />
             {/* Mock hosted-payment page — DEV only. It's a neutral bank-styled
                 page with an attacker-controllable amount/return_url, so mounting
                 it in production would be an open-redirect + phishing surface; in

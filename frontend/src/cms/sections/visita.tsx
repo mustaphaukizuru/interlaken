@@ -601,7 +601,7 @@ export const sections = [
     component: VisitHeroView,
     fields: [f.text('label', 'Etiqueta superior', { hint: 'Puede usar {{ciclo}}.' }), f.text('title', 'Título', { required: true }), f.textarea('subtitle', 'Subtítulo'), f.image('image', 'Foto de fondo')],
     defaults: {
-      label: 'Ciclo Escolar {{ciclo}} · Admisiones', title: 'Agendar Visita',
+      label: 'Ciclo Escolar {{ciclo}} · Admisiones', title: 'Agendar visita',
       subtitle: 'Un recorrido personalizado para su familia: elija la fecha que le convenga y confirme su cita. Es el primer paso del proceso de admisión.',
       image: '/assets/facade.webp',
     },

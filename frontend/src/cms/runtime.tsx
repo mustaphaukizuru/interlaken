@@ -27,7 +27,7 @@ export function applyTokens(text: string, s: TokenSettings, over?: Partial<Recor
     telefono: s.phone_display ?? '',
     correo: s.contact_email ?? '',
     direccion: s.address ?? '',
-    horario: s.office_hours ?? '',
+    horario: keepTimesTogether(s.office_hours ?? ''),
     whatsapp: s.whatsapp_number ?? '',
     ...over,
   };
@@ -71,6 +71,18 @@ export function useMediaAlt(): (ref: unknown, fallback?: string) => string {
   return useCallback((ref: unknown, fallback = '') => (typeof ref === 'number' ? meta[String(ref)]?.alt || fallback : fallback), [meta]);
 }
 
+/** «7:30 - 15:00» never splits over two lines (live check 12-02, E17: «7:30 - / 15:00»):
+ *  the spaces around the dash of a time range become non-breaking, and a word joiner
+ *  follows the dash (a line may otherwise break right after a hyphen or an en dash). */
+export function keepTimesTogether(text: string): string {
+  return text.replace(
+    /(\d{1,2}(?::\d{2})?)(\s*)([-\u2013])(\s*)(\d{1,2}(?::\d{2})?)(?=\s|$|[^\d:])/g,
+    (_, from: string, before: string, dash: string, after: string, to: string) =>
+      // "7-15" already holds (no break between a hyphen and a digit).
+      `${from}${before ? '\u00a0' : ''}${dash}${dash === '-' && !after ? '' : '\u2060'}${after ? '\u00a0' : ''}${to}`,
+  );
+}
+
 /* ── Colours (icons: ./icons, so pages without icons do not ship the set) ── */
 
 /** Brand colours (docs/DESIGN-TOKENS.md). Values are CSS custom properties. */
@@ -89,6 +101,29 @@ export const COLOR_OPTIONS = [
 ];
 export const cmsColor = (v: unknown, fallback = 'var(--purple)'): string =>
   typeof v === 'string' && /^(var\(--[a-z0-9-]+\)|#[0-9a-fA-F]{3,8})$/.test(v) ? v : fallback;
+
+/** A brand colour used as text or an icon on a dark band: the deep purples swap for their
+ *  light twin, which reads (live check 12-02, A9: «Morado medio» was 2.5:1 on the stats band). */
+const ON_DARK: Record<string, string> = {
+  'var(--purple)': 'var(--purple-on-dark)',
+  'var(--purple-mid)': 'var(--purple-on-dark)',
+  'var(--purple-dark)': 'var(--purple-on-dark)',
+};
+export const cmsColorOnDark = (v: unknown, fallback = 'var(--purple)'): string => {
+  const c = cmsColor(v, fallback);
+  return ON_DARK[c] ?? c;
+};
+
+/** A brand colour as the fill under small white text (numbered badges): the wordmark
+ *  greens swap for the AA face (white on --green is 3.3:1, on --green-strong 4.9:1). */
+const SOLID_FACE: Record<string, string> = {
+  'var(--green)': 'var(--green-strong)',
+  'var(--green-mid)': 'var(--green-strong)',
+};
+export const cmsSolidFace = (v: unknown, fallback = 'var(--purple)'): string => {
+  const c = cmsColor(v, fallback);
+  return SOLID_FACE[c] ?? c;
+};
 
 /* ── Links ───────────────────────────────────────────────────────────────── */
 

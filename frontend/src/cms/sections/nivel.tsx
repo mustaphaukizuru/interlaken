@@ -9,8 +9,9 @@
  * a 3D illustration or a photo, alternating sides; the programs are
  * illustrated cards and the side links are a row of cards at the end.
  */
-import { Fragment, useId, type ReactNode } from 'react';
-import { ArrowRight, CalendarCheck, CheckCircle2, MessageCircle, ShieldCheck, Users } from 'lucide-react';
+import { Fragment, useMemo, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowDown, ArrowRight, CalendarCheck, CheckCircle2, MessageCircle, ShieldCheck, Users } from 'lucide-react';
 import { Reveal } from '@/components/ui/Reveal';
 import { BackgroundVideo } from '@/components/public/BackgroundVideo';
 import { Illustration, IllustrationPanel, wash } from '@/components/ui/Illustration';
@@ -200,7 +201,7 @@ function StoryPart({ item, color, index, flip, id }: { item: StoryItem; color: s
   const heading = title && (
     <header>
       <span aria-hidden="true" className="mb-4 block h-1 w-10 rounded-full" style={{ background: color }} />
-      <h2 id={id} className="text-balance font-head text-fluid-2xl font-bold leading-tight text-ink">{title}</h2>
+      <h2 id={id} className="scroll-mt-28 text-balance font-head text-fluid-2xl font-bold leading-tight text-ink">{title}</h2>
     </header>
   );
   const body = paras.map((para, j) => (
@@ -250,15 +251,61 @@ function StoryPart({ item, color, index, flip, id }: { item: StoryItem; color: s
   );
 }
 
+/** A readable anchor for a part's title («Saber convivir también se aprende» to «saber-convivir-tambien-se-aprende»). */
+const anchorOf = (title: string) => title.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+
+/**
+ * «En esta página»: the titled parts as links, under the opening. The level pages run
+ * 8,000 to 12,000 px on a phone (live check 12-02, E14), so a reader can jump to the part
+ * they came for. Only with three titled parts or more.
+ */
+function OnThisPage({ parts, color }: { parts: { id: string; title: string }[]; color: string }) {
+  if (parts.length < 3) return null;
+  return (
+    <nav aria-label="En esta página" className="rounded-md border border-line bg-cream-2 p-5 sm:p-6">
+      <p className="font-head text-sm font-bold uppercase tracking-wide text-subtle">En esta página</p>
+      <ul className="mt-3 flex flex-wrap gap-2">
+        {parts.map((p) => (
+          <li key={p.id}>
+            <Link
+              to={{ hash: `#${p.id}` }}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-sm bg-white px-3.5 py-2 text-left text-sm font-medium text-ink shadow-card transition-colors hover:bg-white/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green/40"
+            >
+              <ArrowDown size={14} className="shrink-0" style={{ color }} aria-hidden="true" />
+              {p.title}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
 function Story({ items, color, photo, photoAlt, photoAfter }: { items: StoryItem[]; color: string; photo?: number | string; photoAlt?: string; photoAfter?: number }) {
   const t = useTokens();
-  const uid = useId();
   const img = useCmsImage(photo, t(photoAlt));
   const after = typeof photoAfter === 'number' ? photoAfter - 1 : -1;
+  // Stable, readable ids for the titled parts (unique even if two titles match).
+  const ids = useMemo(() => {
+    const seen = new Set<string>();
+    return items.map((item) => {
+      const title = t(item.title);
+      if (!title) return undefined;
+      let id = anchorOf(title) || 'parte';
+      for (let n = 2; seen.has(id); n++) id = `${anchorOf(title) || 'parte'}-${n}`;
+      seen.add(id);
+      return id;
+    });
+  }, [items, t]);
   if (items.length === 0) return null;
+  const parts = items.flatMap((item, i) => (ids[i] ? [{ id: ids[i]!, title: t(item.title) }] : []));
+  // The list goes right after the opening (the untitled lead), or first when there is none.
+  const navAt = items[0] && !items[0].title ? 0 : -1;
   let side = 0;
   return (
     <div className="space-y-16 sm:space-y-24">
+      {navAt === -1 && <OnThisPage parts={parts} color={color} />}
       {items.map((item, i) => {
         // Only text-beside-media parts alternate, so the zig-zag stays regular.
         const zig = !!item.title && asList(item.programs).length === 0;
@@ -266,8 +313,9 @@ function Story({ items, color, photo, photoAlt, photoAfter }: { items: StoryItem
         return (
           <Fragment key={i}>
             <Reveal>
-              <StoryPart item={item} color={color} index={i} flip={flip} id={item.title ? `${uid}-${i}` : undefined} />
+              <StoryPart item={item} color={color} index={i} flip={flip} id={ids[i]} />
             </Reveal>
+            {i === navAt && <OnThisPage parts={parts} color={color} />}
             {img.src && after === i && (
               <Reveal>
                 <figure className="overflow-hidden rounded-md bg-cream-2">
@@ -374,7 +422,7 @@ function NivelContentView(p: ContentProps) {
             {p.sideTitle && (
               <p className="font-head text-sm font-bold uppercase tracking-wide text-subtle">{t(p.sideTitle)}</p>
             )}
-            <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <ul className="grid-odd-span mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               {links.map((l, i) => (
                 <li key={i}>
                   <CmsAnchor
@@ -472,7 +520,7 @@ const HERO_MEDIA: Record<LevelData['slug'], { poster: string; video: string }> =
 };
 
 const heroProps = (l: LevelData) => ({
-  label: 'Niveles Educativos', title: l.name, headline: l.headline, text: l.intro, image: HERO_MEDIA[l.slug].poster, video: HERO_MEDIA[l.slug].video, accent: l.accent, color: levelColor(l),
+  label: 'Niveles educativos', title: l.name, headline: l.headline, text: l.intro, image: HERO_MEDIA[l.slug].poster, video: HERO_MEDIA[l.slug].video, accent: l.accent, color: levelColor(l),
   primary: VISIT_CTA,
   secondary: INFORMES_CTA,
 });

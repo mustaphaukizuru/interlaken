@@ -23,7 +23,7 @@ function PageHeroView(p: HeroProps) {
   return (
     <PhotoHero
       label={t(p.label)}
-      labelClass={p.labelClass || 'section-label-purple'}
+      labelClass={p.labelClass || 'section-label-pink'}
       title={<Lines text={t(p.title)} />}
       subtitle={p.subtitle ? t(p.subtitle) : undefined}
       image={p.image ?? ''}

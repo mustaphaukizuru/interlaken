@@ -16,7 +16,6 @@ import { z } from 'zod';
 import { contactApi } from '@/services/api';
 import { Section } from '@/components/ui/Section';
 import { Reveal } from '@/components/ui/Reveal';
-import { Blob } from '@/components/ui/Blob';
 import { PrivacyNote } from '@/components/ui/PrivacyNote';
 import { FieldError } from '@/components/public/FormMessages';
 import { useSiteSettings } from '@/hooks/useSiteSettings';
@@ -24,7 +23,7 @@ import { waHref } from '@/lib/siteContact';
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { Illustration, wash } from '@/components/ui/Illustration';
 import { isIllustration, type IllustrationName } from '@/lib/illustrations';
-import { useCmsImage, useTokens } from '../runtime';
+import { keepTimesTogether, useCmsImage, useTokens } from '../runtime';
 import { asList, defineModule, f, grouped, headingFields, Lines, sectionsOf } from './kit';
 
 const section = sectionsOf('contacto');
@@ -40,10 +39,8 @@ function ContactHeroView(p: HeroProps) {
   const img = useCmsImage(p.image, '', { full: true });
   return (
     <section className="relative overflow-hidden bg-dark text-white">
-      {img.src && <img src={img.src} srcSet={img.srcSet} sizes="100vw" alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" loading="eager" />}
+      {img.src && <img src={img.src} srcSet={img.srcSet} sizes="100vw" alt="" className="absolute inset-0 h-full w-full object-cover opacity-[0.35]" loading="eager" />}
       <div className="absolute inset-0 bg-gradient-to-r from-dark/90 via-dark/70 to-dark/45" />
-      <Blob tone="pink" opacity={0.4} size={460} shape={1} className="hidden sm:block" style={{ top: -150, left: -110 }} />
-      <Blob tone="purple" opacity={0.4} size={420} shape={0} className="hidden sm:block" style={{ bottom: -150, right: -110 }} />
       <div className="relative mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-16">
         {p.label && <span className="section-label-pink inline-flex">{t(p.label)}</span>}
         <h1 className="mt-3 font-head text-fluid-4xl font-black leading-[1.08] tracking-tight">
@@ -92,7 +89,7 @@ function ContactMainView(p: MainProps) {
   // por eso no se repite aquí.
   const INFO = [
     { icon: Phone,  label: t(p.phoneLabel), value: settings.phone_display, href: `tel:${settings.phone_e164}` },
-    { icon: Clock,  label: t(p.hoursLabel), value: settings.office_hours },
+    { icon: Clock,  label: t(p.hoursLabel), value: keepTimesTogether(settings.office_hours ?? '') },
   ].filter((item) => item.value);
 
   // react-hook-form focuses the first invalid field on submit (shouldFocusError).
@@ -209,7 +206,7 @@ function ContactMainView(p: MainProps) {
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Escribir por WhatsApp al Colegio Interlaken"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-sm bg-green-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-green-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 focus-visible:ring-offset-2"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-sm bg-green-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-green-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 focus-visible:ring-offset-2"
             >
               <WhatsAppIcon className="h-4 w-4" aria-hidden="true" />
               {t(p.whatsappLabel)}
@@ -386,14 +383,10 @@ function ContactMapView(p: MapProps) {
   const info = (
     <div className={embed ? 'lg:col-span-4' : ''}>
       <div className="flex items-start justify-between gap-4 lg:flex-col lg:justify-start lg:gap-0">
+        {/* No address line here: the facade card above already shows it with its own
+            directions button, and the footer a third time (live check 12-02, E17). */}
         <div className="lg:order-2">
           {p.title && <h2 className="font-head text-fluid-xl font-bold text-ink">{t(p.title)}</h2>}
-          {settings.address && (
-            <p className="mt-2 flex items-start gap-2 text-base leading-relaxed text-muted">
-              <MapPin size={18} className="mt-1 shrink-0 text-green-dark" aria-hidden="true" />
-              <span>{settings.address}</span>
-            </p>
-          )}
         </div>
         {art && <Illustration name={art} size={150} fluid className="w-[88px] shrink-0 lg:order-1 lg:mb-5 lg:w-[150px]" />}
       </div>
@@ -532,7 +525,7 @@ export const sections = [
       f.illustration('illustration', 'Ilustración', { hint: 'Junto a la dirección. Sin elegir, el pin en el mapa.' }),
     ],
     defaults: {
-      title: 'Cómo llegar', mapsLabel: 'Abrir en Google Maps', embed: MAP_EMBED,
+      title: 'Ubicación en el mapa', mapsLabel: 'Abrir en Google Maps', embed: MAP_EMBED,
       mapTitle: 'Mapa — Colegio Interlaken, Av. de los Reyes 67, Tlalnepantla',
       illustration: 'ubicacion',
     },

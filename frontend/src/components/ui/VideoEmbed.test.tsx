@@ -29,6 +29,13 @@ afterEach(() => {
 
 const iframes = () => Array.from(document.querySelectorAll('iframe'));
 
+/** A message from the embedded YouTube player (its first one ends the handshake). */
+function playerSays(frame: HTMLIFrameElement) {
+  const e = new MessageEvent('message', { data: JSON.stringify({ event: 'onReady' }), origin: 'https://www.youtube-nocookie.com' });
+  Object.defineProperty(e, 'source', { value: frame.contentWindow });
+  window.dispatchEvent(e);
+}
+
 describe('VideoEmbed', () => {
   it('waits for a click when autoplay is off, then loads the player with sound', () => {
     render(<VideoEmbed url={URL_YT} />);
@@ -68,9 +75,29 @@ describe('VideoEmbed', () => {
       expect(screen.queryByRole('button', { name: 'Pausar la vista previa' })).toBeNull();
       act(() => { vi.advanceTimersByTime(8000); });
       expect(screen.getByRole('button', { name: 'Pausar la vista previa' })).toBeTruthy();
+      // The player answers the handshake: from then on commands go straight to it.
+      act(() => { playerSays(frame); });
       post.mockClear();
       act(() => fire?.(false));
       expect(post).toHaveBeenCalledWith(JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }), 'https://www.youtube-nocookie.com');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('holds a command until the YouTube player has answered (it throws on early commands, A11)', () => {
+    vi.useFakeTimers();
+    try {
+      render(<VideoEmbed url={URL_YT} autoplay />);
+      act(() => fire?.(true));
+      const frame = iframes()[0];
+      const post = vi.fn();
+      Object.defineProperty(frame, 'contentWindow', { value: { postMessage: post } });
+      act(() => fire?.(false));
+      const pause = JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] });
+      expect(post).not.toHaveBeenCalledWith(pause, expect.anything());
+      act(() => { playerSays(frame); });
+      expect(post).toHaveBeenCalledWith(pause, 'https://www.youtube-nocookie.com');
     } finally {
       vi.useRealTimers();
     }

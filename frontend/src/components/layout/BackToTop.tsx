@@ -10,8 +10,10 @@ import { isRootScroll, scrollTop, scrollToY, viewHeight } from '@/lib/scrollRoot
  * `inline`: it sits in another floating column (the public site's WhatsApp
  * button, WhatsAppFloat `above`) instead of being fixed on its own, so the two
  * keep their right edges on one line whatever their sizes.
+ * `bar`: a square button inside the phone's bottom bar (PublicLayout), shown
+ * only while it is useful, so nothing floats over the page above that bar.
  */
-export function BackToTop({ className = '', inline = false }: { className?: string; inline?: boolean }) {
+export function BackToTop({ className = '', inline = false, bar = false }: { className?: string; inline?: boolean; bar?: boolean }) {
   const [show, setShow] = useState(false);
 
   useEffect(() => {
@@ -38,6 +40,22 @@ export function BackToTop({ className = '', inline = false }: { className?: stri
       h1.focus({ preventScroll: true });
     }
   };
+
+  if (bar) {
+    // In the bar: present only once the page is long enough to need it («Pagos» gives it the room).
+    return show ? (
+      <button
+        type="button"
+        onClick={toTop}
+        aria-label="Volver arriba"
+        title="Volver arriba"
+        data-back-to-top=""
+        className={`flex w-[52px] flex-shrink-0 items-center justify-center rounded-sm border border-line bg-white text-ink shadow-lg hover:bg-cream-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 print:hidden ${className}`}
+      >
+        <ArrowUp className="h-5 w-5" aria-hidden="true" />
+      </button>
+    ) : null;
+  }
 
   return (
     <button
