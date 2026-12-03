@@ -43,6 +43,7 @@ export function CredentialPhotosCard({ value, loaded }: { value: boolean | undef
               ? <><Camera className="h-4 w-4 text-purple" aria-hidden="true" /> Ahora: las familias pueden subirla</>
               : <><ShieldCheck className="h-4 w-4 text-purple" aria-hidden="true" /> Ahora: solo el colegio</>}
           </p>
+          <p className="text-xs text-subtle">Se guarda en cuanto lo cambia.</p>
         </div>
         <button
           type="button"

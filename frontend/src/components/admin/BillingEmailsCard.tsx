@@ -3,14 +3,22 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { Receipt } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
 import { contentApi } from '@/services/api';
 import { apiFieldErrors } from '@/lib/apiErrors';
 import type { SiteSettings } from '@/types/content';
+import { SaveBar, SaveButton, UNSAVED_NOTE } from './SaveBar';
 
 /** One address per line (commas also work): what the school types, as a list. */
 export const parseEmails = (text: string) =>
   text.split(/[\n,;]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+
+/**
+ * A list of addresses, one per line (C30): ordinary text the size of every
+ * field, not grey monospace that reads like a placeholder, and one address per
+ * line that scrolls sideways instead of breaking mid-word on a phone.
+ */
+export const EMAIL_LIST_FIELD =
+  'w-full overflow-x-auto whitespace-pre rounded-sm border border-line bg-white px-3.5 py-2.5 text-base leading-relaxed text-ink shadow-sm placeholder:italic placeholder:text-subtle focus:border-purple focus:outline-none focus:ring-2 focus:ring-purple/15 disabled:bg-cream/60';
 
 /**
  * Ajustes → «Solicitudes de factura» (owner 2026-11-26): who receives the
@@ -68,16 +76,22 @@ export function BillingEmailsCard({ value, loaded }: { value: string[] | undefin
           onChange={(e) => { setText(e.target.value); setError(''); }}
           aria-describedby="billing-emails-hint"
           aria-invalid={error ? true : undefined}
-          className="w-full rounded-md border border-line bg-white p-3 font-mono text-sm text-ink focus:border-purple focus:outline-none focus:ring-2 focus:ring-purple/30"
-          placeholder={'facturas@interlaken.com.mx\nvvega@interlaken.com.mx'}
+          wrap="off"
+          spellCheck={false}
+          className={EMAIL_LIST_FIELD}
+          placeholder={'Ej. facturas@interlaken.com.mx\nEj. vvega@interlaken.com.mx'}
         />
         <p id="billing-emails-hint" className="text-xs text-subtle">Un correo por línea, hasta 5. Si la deja vacía, llegan al correo de facturación del colegio.</p>
         {error && <p role="alert" className="text-xs font-medium text-danger">{error}</p>}
-        <div className="flex justify-end">
-          <Button size="sm" disabled={!loaded || !dirty} loading={save.isPending} onClick={() => save.mutate(parseEmails(text))}>
-            Guardar correos
-          </Button>
-        </div>
+        <SaveBar note={dirty ? UNSAVED_NOTE : undefined}>
+          <SaveButton
+            label="Guardar correos de factura"
+            dirty={dirty}
+            disabled={!loaded}
+            loading={save.isPending}
+            onClick={() => save.mutate(parseEmails(text))}
+          />
+        </SaveBar>
       </div>
     </Card>
   );

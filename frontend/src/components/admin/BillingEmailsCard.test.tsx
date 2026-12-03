@@ -20,7 +20,7 @@ describe('Ajustes → «Solicitudes de factura» (owner 2026-11-26)', () => {
   it('shows the saved addresses, one per line, and saves only when something changed', () => {
     renderWithProviders(<BillingEmailsCard value={SAVED} loaded />);
     expect(screen.getByLabelText(/Correos que reciben las solicitudes de factura/)).toHaveValue(SAVED.join('\n'));
-    expect(screen.getByRole('button', { name: 'Guardar correos' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Sin cambios en correos de factura' })).toBeDisabled();
   });
 
   it('saves the edited list as an array and says how many', async () => {
@@ -29,7 +29,7 @@ describe('Ajustes → «Solicitudes de factura» (owner 2026-11-26)', () => {
     const box = screen.getByLabelText(/Correos que reciben/);
     await userEvent.clear(box);
     await userEvent.type(box, 'Facturas@Interlaken.com.mx');
-    await userEvent.click(screen.getByRole('button', { name: 'Guardar correos' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar correos de factura' }));
     await waitFor(() => expect(contentApi.adminUpdateSettings).toHaveBeenCalledWith({ billing_emails: ['facturas@interlaken.com.mx'] }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Listo: las solicitudes de factura llegan a 1 correo.'));
   });
@@ -40,7 +40,7 @@ describe('Ajustes → «Solicitudes de factura» (owner 2026-11-26)', () => {
     });
     renderWithProviders(<BillingEmailsCard value={SAVED} loaded />);
     await userEvent.type(screen.getByLabelText(/Correos que reciben/), '\nmalo');
-    await userEvent.click(screen.getByRole('button', { name: 'Guardar correos' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar correos de factura' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Revise el correo «malo».');
   });
 
