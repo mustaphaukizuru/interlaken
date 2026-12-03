@@ -524,11 +524,19 @@
    No form field under 16 px where a phone or tablet may focus it (iOS zooms
    the whole page in on a smaller one: Ajustes, Navegación, the Usuarios role
    selects at 12 px), and no button or link box under 24 px (WCAG 2.5.8):
-   Navegación's ↑ ↓ were 22 px, table links 20 px. */
+   Navegación's ↑ ↓ were 22 px, table links 20 px.
+   Specificity is kept at the floor (`:where`) so every size a component sets
+   itself (min-h-[44px], text-lg…) still wins; only the small text utilities
+   on fields are raised, explicitly. */
 @media (max-width: 1023px), (pointer: coarse) {
-  :is(.app-shell, [role="dialog"], dialog) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"]), select, textarea) {
+  /* Fields that inherit their size (beats preflight's 100 %, loses to any utility). */
+  :where(.app-shell, [role="dialog"], dialog) :is(input, select, textarea):where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"])) {
+    font-size: 16px;
+  }
+  /* Fields given a small size on purpose. */
+  :where(.app-shell, [role="dialog"], dialog) :is(input, select, textarea):is(.text-xs, .text-sm, .text-\[11px\], .text-\[12px\], .text-\[13px\], .text-\[14px\], .text-\[15px\]) {
     font-size: 16px;
   }
 }
-:is(.app-shell, [role="dialog"], dialog) :is(button, [role="button"], [role="tab"], summary) { min-height: 24px; min-width: 24px; }
-:is(.app-shell, [role="dialog"], dialog) a[href] { min-height: 24px; } /* inline text links ignore it */
+:where(.app-shell, [role="dialog"], dialog) :where(button, [role="button"], [role="tab"], summary) { min-height: 24px; min-width: 24px; }
+:where(.app-shell, [role="dialog"], dialog) :where(a[href]) { min-height: 24px; } /* inline text links ignore it */
