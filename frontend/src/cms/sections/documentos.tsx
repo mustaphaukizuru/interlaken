@@ -14,7 +14,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Camera, CheckCircle2, FileText, Package, RefreshCw, UploadCloud } from 'lucide-react';
+import { Camera, CheckCircle2, FileText, Link2Off, Package, RefreshCw, UploadCloud } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Section } from '@/components/ui/Section';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -208,12 +208,23 @@ function DocumentsView(p: Props) {
           <p className="sr-only" aria-live="polite" role="status">{live}</p>
           {invalid ? (
             <>
-              <div className="mt-6 rounded-md bg-danger-bg p-5 text-base text-ink" role="alert">
-                <AlertTriangle className="mb-2 h-5 w-5 text-danger" aria-hidden="true" />
-                {incomplete
-                  ? (email ? INCOMPLETE_TEXT : INCOMPLETE_TEXT_NO_EMAIL)
-                  : c('invalidText')}{email && ' '}
-                {email && <a href={`mailto:${email}`} className="font-semibold text-purple underline">{email}</a>}{email && '.'}
+              {/* The same card as the private ficha (/pre-registro without a link): the way
+                  on, not a red error box with only an e-mail (live check 12-02, E19). */}
+              <div className="card mt-6 break-words p-6 text-center sm:p-10" role="alert">
+                <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-sm bg-cream text-purple" aria-hidden="true">
+                  <Link2Off className="h-8 w-8" />
+                </div>
+                <p className="mx-auto max-w-md text-base leading-relaxed text-ink">
+                  {incomplete
+                    ? (email ? INCOMPLETE_TEXT : INCOMPLETE_TEXT_NO_EMAIL)
+                    : c('invalidText')}{email && ' '}
+                  {email && <a href={`mailto:${email}`} className="font-semibold text-purple underline">{email}</a>}{email && '.'}
+                </p>
+                {contact.href && (
+                  <div className="mt-6 flex justify-center">
+                    <CmsAnchor link={contact} className="btn-outline min-h-[44px] justify-center">{t(contact.label)}</CmsAnchor>
+                  </div>
+                )}
               </div>
               {/* Used or expired (not a cut link, whose own link may still work): self-service. */}
               {!incomplete && <NewLinkForm c={c} rid={rid} />}

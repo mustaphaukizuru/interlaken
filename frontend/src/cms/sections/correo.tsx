@@ -10,12 +10,11 @@
  * envelope illustration; the outcomes keep their status badges.
  */
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 // Icons and button styles the main bundle does not share: importing the ErrorBoundary's ones
 // (AlertTriangle, RefreshCw, <Button>) split them out of it and grew every page's download.
 import { CheckCircle2, CircleAlert, Clock, Info, MailCheck, RotateCw } from 'lucide-react';
-import Logo from '@/components/ui/Logo';
 import { Illustration } from '@/components/ui/Illustration';
 import { isIllustration } from '@/lib/illustrations';
 import { api, type NotifyEmailLink } from '@/services/api';
@@ -60,27 +59,21 @@ function useNoReferrer() {
 function Shell({ c, children }: { c: Copy; children: ReactNode }) {
   const email = c('helpEmail');
   useNoReferrer();
+  // Inside the site's header and footer since 12-02 (live check E19: the page had neither and
+  // looked unrelated to the other «can't continue» pages): one centred card on cream.
   return (
-    <div className="flex min-h-screen flex-col bg-cream">
+    <section className="flex min-h-[calc(100svh_-_76px)] items-start justify-center bg-cream px-4 py-10 sm:items-center sm:py-14">
       {/* The token is in this page's URL: never send it to another site (spa.py also sends
           Referrer-Policy: no-referrer). noindex comes from the template SEO below. */}
-      <div className="accent-bar" />
-      <main id="contenido" className="flex flex-1 items-start justify-center px-4 py-10 sm:items-center sm:py-14">
-        <div className="w-full max-w-[460px]">
-          <div className="mb-7 flex justify-center">
-            <Link to="/" aria-label="Colegio Interlaken, inicio">
-              <Logo variant="stacked" size={88} theme="light" eager />
-            </Link>
-          </div>
-          <div className="rounded-md bg-white px-6 py-8 shadow-[0_20px_50px_-24px_rgba(64,26,142,0.35)] sm:px-8 sm:py-9">
-            {children}
-          </div>
-          <p className="mt-6 text-center text-xs leading-relaxed text-subtle">
-            {c('helpText')}{email && ' '}{email && <a href={`mailto:${email}`} className="font-semibold text-purple hover:underline">{email}</a>}
-          </p>
+      <div className="w-full max-w-[460px]">
+        <div className="rounded-md bg-white px-6 py-8 shadow-[0_20px_50px_-24px_rgba(64,26,142,0.35)] sm:px-8 sm:py-9">
+          {children}
         </div>
-      </main>
-    </div>
+        <p className="mt-6 text-center text-xs leading-relaxed text-subtle">
+          {c('helpText')}{email && ' '}{email && <a href={`mailto:${email}`} className="font-semibold text-purple hover:underline">{email}</a>}
+        </p>
+      </div>
+    </section>
   );
 }
 

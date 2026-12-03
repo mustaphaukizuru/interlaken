@@ -24,8 +24,10 @@ function NotFoundMessageView(p: MessageProps) {
   const secondary = asLink(p.secondary);
   const art = artOf(p.illustration);
   return (
-    <section className="bg-cream-2 px-4 py-12 sm:px-6 sm:py-20">
-      <div className={`mx-auto grid items-center gap-8 ${art ? 'max-w-5xl md:grid-cols-2 md:gap-12' : 'max-w-xl'}`}>
+    // At least the screen under the header: the footer starts at the fold, where the loading
+    // placeholder kept it, so nothing jumps (A8), and the message sits in the middle.
+    <section className="flex min-h-[calc(100svh_-_76px)] items-center bg-cream-2 px-4 py-12 sm:px-6 sm:py-20">
+      <div className={`mx-auto grid w-full items-center gap-8 ${art ? 'max-w-5xl md:grid-cols-2 md:gap-12' : 'max-w-xl'}`}>
         {art && (
           <div className="w-full max-w-[300px] justify-self-center md:order-2 md:max-w-none">
             <IllustrationPanel name={art} tint="var(--purple)" priority />

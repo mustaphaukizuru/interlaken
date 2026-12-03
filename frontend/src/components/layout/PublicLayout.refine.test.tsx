@@ -2,8 +2,8 @@
  * Header version 3 refinements (2026-11-23): what a tap leaves behind, the
  * shared «Agendar visita» text, «Pagos» as the current page, the visit not
  * repeated inside the phone menu's «Admisiones», the bar's WhatsApp message,
- * «Volver arriba» on the bar's right edge, the counted clicks, and an axe pass
- * with the menu open.
+ * «Volver arriba» inside the bar, one bottom reserve, the menu backdrop, the
+ * counted clicks, and an axe pass with the menu open.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
@@ -91,11 +91,43 @@ describe('header version 3, refinements', () => {
     expect(decodeURIComponent(wa.getAttribute('href')!)).toContain('Hola, me gustaría obtener más información sobre el Colegio Interlaken.');
   });
 
-  it('«Volver arriba» over the bar sits on the bar\'s right edge (the bar is at most 24rem, centred)', async () => {
+  it('on phones «Volver arriba» joins the bottom bar once the page is long, never floating above it (E7)', async () => {
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
     renderWithProviders(<PublicLayout />, { route: '/' });
-    await vi.waitFor(() => expect(document.querySelector('[data-sticky-cta]')).not.toBeNull());
-    const tops = [...document.querySelectorAll<HTMLElement>('[data-back-to-top]')];
-    expect(tops.some((el) => el.className.includes('right-[max(1rem,calc((100vw_-_24rem)/2))]'))).toBe(true);
+    const bar = await vi.waitFor(() => document.querySelector<HTMLElement>('[data-sticky-cta]')!);
+    expect(bar.querySelector('[data-back-to-top]')).toBeNull();
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 1500 });
+    document.dispatchEvent(new Event('scroll'));
+    const inBar = await vi.waitFor(() => {
+      const el = bar.querySelector<HTMLElement>('[data-back-to-top]');
+      if (!el) throw new Error('not in the bar yet');
+      return el;
+    });
+    expect(inBar).toHaveAccessibleName('Volver arriba');
+    expect(inBar).not.toHaveClass('fixed');
+    // Outside the bar it lives only in the WhatsApp column (md and up).
+    const others = [...document.querySelectorAll<HTMLElement>('[data-back-to-top]')].filter((el) => !bar.contains(el));
+    expect(others.every((el) => el.closest('[data-whatsapp-float]'))).toBe(true);
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
+  });
+
+  it('the room for the bar is kept once, under the footer, not under the page too (E18)', () => {
+    renderWithProviders(<PublicLayout />, { route: '/' });
+    expect(document.querySelector('main')!.className).not.toMatch(/\bpb-/);
+    expect(document.querySelector('footer')!.className).toContain('pb-[calc(4.5rem+env(safe-area-inset-bottom))]');
+  });
+
+  it('the open menu dims the page behind it, a tap there closes it, and the tablet «Pagos» steps aside (E9)', async () => {
+    renderWithProviders(<PublicLayout />, { route: '/' });
+    const pay = within(screen.getByRole('banner')).getByRole('link', { name: 'Pagos' });
+    expect(pay).toHaveClass('md:inline-flex');
+    await openMenu();
+    expect(pay).not.toHaveClass('md:inline-flex');
+    const backdrop = document.querySelector<HTMLElement>('[data-menu-backdrop]')!;
+    expect(backdrop).toHaveAttribute('aria-hidden', 'true');
+    await userEvent.click(backdrop);
+    expect(document.getElementById('mobile-menu')).toBeNull();
+    expect(document.querySelector('[data-menu-backdrop]')).toBeNull();
   });
 
   it('counts the new entry points: pill, menu visit button, «Pagos»', async () => {

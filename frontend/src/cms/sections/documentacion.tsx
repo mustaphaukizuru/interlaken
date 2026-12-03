@@ -33,7 +33,7 @@ function DocsHeroView(p: HeroProps) {
   const t = useTokens();
   return (
     <section className="relative overflow-hidden bg-dark text-white">
-      {p.image && <img src={imageSrc(p.image)} srcSet={imageSrcSet(p.image, { full: true })} sizes="100vw" alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" loading="eager" />}
+      {p.image && <img src={imageSrc(p.image)} srcSet={imageSrcSet(p.image, { full: true })} sizes="100vw" alt="" className="absolute inset-0 h-full w-full object-cover opacity-[0.35]" loading="eager" />}
       <div className="absolute inset-0 bg-gradient-to-r from-dark/90 via-dark/70 to-dark/45" />
       <div className="relative mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-16">
         {p.label && <span className="section-label-pink inline-flex">{t(p.label)}</span>}

@@ -36,7 +36,8 @@ export default {
           300: '#97cf73',
           400: '#6fbb46',
           500: '#47a028',   // wordmark green — primary anchor
-          600: '#3c8a20',
+          // Darkened from #3c8a20 (white text 4.33:1, live check 12-02 A9) to the AA face (4.91:1).
+          600: '#38801e',
           700: '#316f1c',
           800: '#285a1a',
           900: '#224b18',

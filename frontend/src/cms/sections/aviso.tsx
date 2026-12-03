@@ -71,12 +71,12 @@ export function sectionIcon(title: string): LucideIcon {
 /* ── Portada ────────────────────────────────────────────────────────────── */
 interface HeroProps { label?: string; labelClass?: string; title?: string; image?: number | string; opacity?: number; dateLabel?: string; versionLabel?: string }
 function AvisoHeroView(p: HeroProps) {
-  const { data } = useNotice();
-  return <AvisoHero {...p} data={data} />;
+  const { data, isLoading } = useNotice();
+  return <AvisoHero {...p} data={data} loading={isLoading} />;
 }
 
 /** The hero for a given notice: the public page, and the console preview of a draft. */
-export function AvisoHero({ data, ...p }: HeroProps & { data?: PrivacyNotice }) {
+export function AvisoHero({ data, loading = false, ...p }: HeroProps & { data?: PrivacyNotice; loading?: boolean }) {
   const t = useTokens();
   return (
     <PhotoHero
@@ -86,6 +86,9 @@ export function AvisoHero({ data, ...p }: HeroProps & { data?: PrivacyNotice }) 
       opacity={typeof p.opacity === 'number' ? p.opacity : 0.25}
       title={data?.title ?? t(p.title)}
     >
+        {/* While the notice loads, an empty line of the same height holds its place, so the
+            text below does not jump when the date arrives (live check 12-02, A8: CLS 0.6). */}
+        {loading && !data && <p className="mt-3 text-sm" aria-hidden="true">&nbsp;</p>}
         {data?.effective_date && (
           <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-white/60">
             <ShieldCheck size={16} aria-hidden="true" />
@@ -133,7 +136,8 @@ export function AvisoNoticeBody({ data, isLoading = false, isError = false, ...p
       {/* Ancho de contenido igual al del pie de página y la barra de navegación (max-w-6xl). */}
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
       {isLoading ? (
-        <div className="py-10">
+        // A screen tall, so the footer waits below the fold instead of jumping down (A8).
+        <div className="min-h-screen py-10" aria-busy="true">
           <LoadingSpinner />
         </div>
       ) : isError || !data?.body ? (

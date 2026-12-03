@@ -79,10 +79,19 @@ export default function Logo({
   const height = Math.max(size, MIN_HEIGHT[variant])
   const computedWidth = width ?? Math.round(height * RATIO[variant])
   const src = theme === 'dark' ? SRC[variant].dark : SRC[variant].light
+  // The wordmarks also come 320 and 640 px wide: the header slot is 139 px, and the
+  // 1200 px file cost about 60 KB per logo on a first visit (live check 12-02, E1).
+  const base = src.replace(/\.webp$/, '')
+  const full = variant === 'stacked' ? 900 : 1200
+  const srcSet = variant === 'horizontal' || variant === 'stacked'
+    ? `${base}-320.webp 320w, ${base}-640.webp 640w, ${src} ${full}w`
+    : undefined
 
   return (
     <img
       src={src}
+      srcSet={srcSet}
+      sizes={srcSet ? `${computedWidth}px` : undefined}
       alt="Colegio Interlaken"
       width={computedWidth}
       height={height}
