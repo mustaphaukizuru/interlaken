@@ -54,6 +54,20 @@ describe('CaseTemplatesCard', () => {
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/admissions/admin/cases/templates/', { exam_date: '' }));
   });
 
+  it('explains «Texto del sistema» and says «Sin cambios» until a message changes', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<CaseTemplatesCard />);
+    const costs = await screen.findByLabelText('Cuotas por nivel');
+    expect(screen.getByText(/«Texto del sistema» es el mensaje que trae la aplicación/)).toBeInTheDocument();
+    expect(costs).not.toHaveClass('text-sm');
+    expect(screen.getByRole('button', { name: 'Sin cambios en mensajes' })).toBeDisabled();
+    await user.type(costs, '!');
+    expect(screen.getByText('1 mensaje con cambios sin guardar')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Guardar mensajes' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Descartar cambios' }));
+    expect(screen.getByRole('button', { name: 'Sin cambios en mensajes' })).toBeDisabled();
+  });
+
   it('an unknown placeholder comes back on its message', async () => {
     const user = userEvent.setup();
     vi.mocked(api.patch).mockRejectedValueOnce({ response: { status: 400, data: { costs: ['«{precio}» no es un dato disponible. Use solo {tutor}, {nivel}, {liga}.'] } } });
