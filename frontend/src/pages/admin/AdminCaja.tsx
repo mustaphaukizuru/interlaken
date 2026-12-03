@@ -21,6 +21,7 @@ import {
 } from '@/services/caja';
 import { ingresosApi } from '@/services/ingresos';
 import { Tab, TabStrip } from '@/components/ui/TabStrip';
+import { shortTime } from '@/lib/tableFormat';
 
 /** The portal's own maximum ($1,000, `CAFETERIA_TOPUP_MAX`): the server refuses more. */
 const MAX = 1000;
@@ -33,7 +34,7 @@ const METHODS: { value: DeskMethod; label: string; reference?: string }[] = [
   { value: 'transfer', label: 'Transferencia', reference: 'Folio o clave de rastreo' },
 ];
 const TODAY_KEY = ['caja', 'today'];
-const time = (iso: string) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+const time = (iso: string) => shortTime(iso);
 
 function accountLine(a: Pick<CajaAccount, 'tipo' | 'grade' | 'group' | 'puesto_label' | 'code'>): string {
   const where = a.tipo === 'personal' ? (a.puesto_label || 'Personal') : `${a.grade}${a.group ? ` ${a.group}` : ''}`;

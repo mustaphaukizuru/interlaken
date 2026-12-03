@@ -26,6 +26,8 @@ import {
 } from '@/hooks/queries/families';
 import { idsParam, type BulkActionDef, type ExportFormat } from '@/services/dataOps';
 import type { FamiliesListParams, FamilyRow, FamilyStudent, FamilySuggestion, SuggestionConfidence } from '@/services/familiesApi';
+import { displayName } from '@/lib/names';
+import { shortDate } from '@/lib/tableFormat';
 
 const SUGGESTIONS = 'sugerencias';
 const SIZE_OPTIONS = [
@@ -54,7 +56,7 @@ function Kids({ students }: { students: FamilyStudent[] }) {
         <li key={s.id}>
           <Link to={`/admin/alumnos/${s.id}`} title={`${s.name} · ${gradeLine(s)} · ${s.student_id}`}
             className="inline-flex min-h-[32px] items-center gap-1 whitespace-nowrap rounded-sm bg-cream px-2.5 text-xs text-ink hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40">
-            <span className="font-semibold">{s.first_name || s.name}</span>
+            <span className="font-semibold">{displayName(s.first_name || s.name)}</span>
             <span className="text-subtle">· {gradeLine(s)}</span>
           </Link>
         </li>
@@ -141,7 +143,7 @@ function FamiliesView({ onCreate }: { onCreate: () => void }) {
         <div className="min-w-0">
           <button type="button" onClick={() => setOpenId(f.id)}
             className="truncate text-left text-sm font-semibold text-ink hover:text-purple focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40">
-            {f.name}
+            {displayName(f.name)}
           </button>
           {f.notes && <p className="truncate text-xs text-subtle" title={f.notes}>{f.notes}</p>}
         </div>
@@ -154,7 +156,7 @@ function FamiliesView({ onCreate }: { onCreate: () => void }) {
     },
     {
       id: 'created', header: 'Creada', sortKey: 'created', defaultHidden: true, minWidth: 120, className: 'whitespace-nowrap text-xs text-muted',
-      cell: (f) => (f.created_at ? new Date(f.created_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'),
+      cell: (f) => shortDate(f.created_at) || '—',
     },
   ];
 

@@ -9,6 +9,7 @@ import { ListSkeleton } from '@/components/ui/ListSkeleton';
 import { ALL_STAGES, STAGE_META, isStale, waitingText, type StageKey } from '@/lib/caseStages';
 import { casesApi, caseKeys, type CaseListParams, type CaseRow } from '@/hooks/queries/cases';
 import { useReturnHighlight, type ReturnHighlight } from '@/hooks/useReturnHighlight';
+import { displayName } from '@/lib/names';
 
 /** Cards per column; the column header links to the full list when there are more. */
 export const BOARD_LIMIT = 30;
@@ -120,8 +121,8 @@ function BoardCard({ card: c, onOpen, flash }: { card: CaseRow; onOpen: () => vo
           flash?.className,
         )}
       >
-        <span className="block truncate font-semibold text-ink">{c.child_name}</span>
-        <span className="block truncate text-xs text-subtle">{c.grade_applying} · {c.parent_name}</span>
+        <span className="block truncate font-semibold text-ink">{displayName(c.child_name)}</span>
+        <span className="block truncate text-xs text-subtle">{c.grade_applying} · {displayName(c.parent_name)}</span>
         {c.stage === 'cerrado' && c.closed_outcome_label && <span className="mt-1.5 block text-xs text-coral-700">{c.closed_outcome_label}</span>}
         {c.next_action && <span className="mt-1.5 block text-xs font-medium text-ink">{c.next_action.label}</span>}
         {!done && (

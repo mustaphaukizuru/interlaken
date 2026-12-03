@@ -42,6 +42,7 @@ import { idsParam, type BulkActionDef, type ExportFormat } from '@/services/data
 import { ConsoleAccessCell, GrantConsoleAccessModal, RemoveConsoleAccessDialog, type ConsolePerson } from '@/components/admin/ConsoleAccess';
 import type { StaffPuesto } from '@/types';
 import AdminStudentDetail from './AdminStudentDetail';
+import { displayName } from '@/lib/names';
 
 type StatusKey = keyof typeof STUDENT_STATUS;
 
@@ -237,7 +238,7 @@ function Roster({ personal }: { personal: boolean }) {
             className="font-medium text-ink hover:text-purple hover:underline"
             aria-current={selectedId === s.id ? 'true' : undefined}
           >
-            {s.user.full_name}
+            {displayName(s.user.full_name)}
           </Link>
         </div>
       ),
@@ -270,7 +271,7 @@ function Roster({ personal }: { personal: boolean }) {
         const meta = STUDENT_STATUS[(s.status ?? 'active') as StatusKey];
         if (s.archived_at) {
           return (
-            <span title={`Archivado el ${new Date(s.archived_at).toLocaleDateString('es-MX')}`}>
+            <span title={`Archivado el ${shortDate(s.archived_at)}`}>
               <Badge variant="neutral">Archivado</Badge>
             </span>
           );

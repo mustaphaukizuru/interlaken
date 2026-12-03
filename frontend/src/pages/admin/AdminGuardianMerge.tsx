@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { portalApi, type MergePreview, type MergeResult } from '@/services/api';
 import { apiFieldErrors } from '@/lib/apiErrors';
+import { shortDate } from '@/lib/tableFormat';
 
 /**
  * What the preview's `references` keys (`app.Model.field`, every row that
@@ -99,7 +100,7 @@ export default function AdminGuardianMerge() {
                     <Badge variant={tone}>{label}</Badge>
                     <p className="mt-2 font-semibold text-ink">{u.full_name}</p>
                     <p className="text-subtle">{u.email}{u.phone ? ` · ${u.phone}` : ''}</p>
-                    <p className="mt-1 text-xs text-subtle">{u.google ? 'Google' : 'Contraseña'}{u.last_login ? ` · último acceso ${new Date(u.last_login).toLocaleDateString('es-MX')}` : ' · nunca ha entrado'}</p>
+                    <p className="mt-1 text-xs text-subtle">{u.google ? 'Google' : 'Contraseña'}{u.last_login ? ` · último acceso ${shortDate(u.last_login)}` : ' · nunca ha entrado'}</p>
                     <ul className="mt-2 space-y-0.5 text-xs text-muted">{u.children.length === 0 ? <li>Sin hijos vinculados</li> : u.children.map((c) => <li key={c.id}>{c.name} · {c.grade}</li>)}</ul>
                   </div>
                 ))}

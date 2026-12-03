@@ -10,6 +10,7 @@
 import { Lock } from 'lucide-react';
 import { displayValue, isHidden } from '@/components/admissions/ficha/choices';
 import type { FichaPayload, FichaSchema, FichaStep } from '@/components/admissions/ficha/types';
+import { shortDateTime } from '@/lib/tableFormat';
 
 /** Excel order; the contact (step 0) closes the list. */
 const ORDER = ['alumno', 'domicilio', 'salud', 'padre', 'madre', 'emergencia'] as const;
@@ -17,11 +18,7 @@ const YES_NO = { yes: 'Sí', no: 'No' };
 
 const fmtDateTime = (iso: string | null | undefined) => {
   if (!iso) return '';
-  try {
-    return new Date(iso).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
-  } catch {
-    return iso;
-  }
+  return shortDateTime(iso) || iso;
 };
 
 function Rows({ rows }: { rows: [string, string | null][] }) {

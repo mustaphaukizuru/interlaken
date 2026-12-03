@@ -13,6 +13,7 @@ import { formatMXN } from '@/lib/format';
 import { plural } from '@/lib/plural';
 import { schoolToday } from '@/lib/schoolDay';
 import { corteApi, type CorteSummary, type DeskMethod } from '@/services/caja';
+import { shortDateTime } from '@/lib/tableFormat';
 
 const METHODS: { key: DeskMethod; label: string; countedLabel: string }[] = [
   { key: 'cash', label: 'Efectivo', countedLabel: 'Efectivo contado' },
@@ -205,7 +206,7 @@ function CorteBody({
       {closed && c ? (
         <Card
           title="Corte cerrado"
-          subtitle={`Cerró ${c.closed_by}${c.closed_at ? ` el ${new Date(c.closed_at).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}`}
+          subtitle={`Cerró ${c.closed_by}${c.closed_at ? ` el ${shortDateTime(c.closed_at)}` : ''}`}
           action={(
             <div className="flex flex-wrap gap-2" data-print="hide">
               <Button variant="secondary" onClick={() => window.print()} className="min-h-[44px]"><Printer size={16} aria-hidden="true" /> Imprimir corte</Button>

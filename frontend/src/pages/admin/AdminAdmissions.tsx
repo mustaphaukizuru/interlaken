@@ -32,6 +32,7 @@ import { useExport } from '@/hooks/queries/dataOpsHooks';
 import { PREREG_LEVELS, STATUS_BADGE } from '@/lib/admissionsStatus';
 import { ALL_STAGES, STAGE_TABS, isStale, waitingText } from '@/lib/caseStages';
 import { idsParam, type BulkActionDef, type ExportFormat } from '@/services/dataOps';
+import { displayName } from '@/lib/names';
 
 const fmtDate = (iso: string | null | undefined) => (iso ? format(new Date(iso), 'd MMM yyyy', { locale: es }) : '—');
 
@@ -209,14 +210,14 @@ function CasesSection() {
     {
       id: 'child', header: 'Alumno', sortKey: 'child', hideable: false, minWidth: 150,
       cell: (c) => (
-        <Link to={`/admin/admisiones/${c.id}`} className="font-semibold text-ink hover:text-purple hover:underline">{c.child_name}</Link>
+        <Link to={`/admin/admisiones/${c.id}`} className="font-semibold text-ink hover:text-purple hover:underline">{displayName(c.child_name)}</Link>
       ),
     },
     {
       id: 'parent', priority: 'low', header: 'Tutor', minWidth: 140,
       cell: (c) => (
         <>
-          <div className="text-ink">{c.parent_name}</div>
+          <div className="text-ink">{displayName(c.parent_name)}</div>
           <div className="text-xs text-subtle">{c.parent_phone}</div>
         </>
       ),
@@ -378,7 +379,7 @@ function RegistrationsSection({ onReview }: { onReview: (id: number) => void }) 
   const selectedIds = selection.ids.map(Number);
 
   const columns: Column<RegistrationRow>[] = [
-    { id: 'child', header: 'Alumno', sortKey: 'child', hideable: false, minWidth: 160, className: 'font-medium text-ink', cell: (r) => r.child_name },
+    { id: 'child', header: 'Alumno', sortKey: 'child', hideable: false, minWidth: 160, className: 'font-medium text-ink', cell: (r) => displayName(r.child_name) },
     {
       id: 'status', header: 'Estado', sortKey: 'status', minWidth: 120,
       cell: (r) => { const meta = STATUS_BADGE[r.status] ?? STATUS_BADGE.draft; return <Badge variant={meta.variant}>{meta.label}</Badge>; },

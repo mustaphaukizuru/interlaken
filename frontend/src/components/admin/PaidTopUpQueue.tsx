@@ -34,6 +34,7 @@ import { apiErrorCode, apiErrorMessage, apiFieldErrors } from '@/lib/apiErrors';
 import { LIVE } from '@/lib/live';
 import { schoolToday } from '@/lib/topupApply';
 import type { TopUpLogEntry } from '@/types';
+import { displayName } from '@/lib/names';
 
 /** One money format everywhere (es-MX grouping): display only. */
 const mxn = formatMXN;
@@ -111,7 +112,7 @@ export function PaidTopUpQueue() {
       cell: (d) => (
         <span className="block break-words">
           <span className="flex flex-wrap items-center gap-1.5 font-medium">
-            <Link to={`/admin/cafeteria/${d.student_id}`} className="hover:text-brand-700">{d.student_name}</Link>
+            <Link to={`/admin/cafeteria/${d.student_id}`} className="hover:text-brand-700">{displayName(d.student_name)}</Link>
             {d.student_tipo === 'personal' && <PersonalTag />}
           </span>
           <span className="block text-xs text-subtle">
@@ -121,7 +122,7 @@ export function PaidTopUpQueue() {
           </span>
           {d.payer && (
             <span className="mt-1 block text-xs text-subtle">
-              Pagó <span className="font-medium text-ink">{d.payer.name || d.payer.email}</span>
+              Pagó <span className="font-medium text-ink">{displayName(d.payer.name) || d.payer.email}</span>
               {d.payer.name && <span className="block break-all">{d.payer.email}</span>}
               {(d.payer.phone || d.payer.card_brand) && (
                 <span className="block">
@@ -326,7 +327,7 @@ export function AppliedTodayList() {
       id: 'student', header: 'Alumno', minWidth: 170, className: 'font-medium text-ink',
       cell: (d) => (
         <span className="block">
-          <Link to={`/admin/cafeteria/${d.student_id}`} className="hover:text-brand-700">{d.student_name}</Link>
+          <Link to={`/admin/cafeteria/${d.student_id}`} className="hover:text-brand-700">{displayName(d.student_name)}</Link>
           <span className="block text-xs text-subtle">{d.student_code}</span>
         </span>
       ),

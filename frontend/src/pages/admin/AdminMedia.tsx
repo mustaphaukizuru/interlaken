@@ -24,9 +24,9 @@ import { mediaAdminApi } from '@/services/AdminContentApi';
 import { contentApi, type BulkActionDef, type MediaAsset } from '@/services/api';
 import { idsParam, type ExportFormat } from '@/services/dataOps';
 import { apiErrorMessage, apiErrorStatus } from '@/lib/apiErrors';
-import { formatDateTime } from '@/lib/format';
 import { checkMediaFile, formatBytes } from '@/lib/status/AdminContentStatus';
 import { plural } from '@/lib/plural';
+import { shortDateTime } from '@/lib/tableFormat';
 
 const TYPE_OPTIONS = [
   { value: 'jpeg', label: 'JPG' }, { value: 'png', label: 'PNG' }, { value: 'webp', label: 'WebP' }, { value: 'gif', label: 'GIF' },
@@ -156,7 +156,7 @@ export default function AdminMedia() {
     { id: 'size', priority: 'low', header: 'Tamaño', sortKey: 'size', align: 'right', minWidth: 90, className: 'text-xs text-muted tabular-nums', cell: (a) => formatBytes(a.size) },
     { id: 'dimensions', header: 'Dimensiones', minWidth: 100, defaultHidden: true, className: 'text-xs text-muted tabular-nums', cell: (a) => (a.width ? `${a.width}×${a.height}` : '—') },
     { id: 'tags', priority: 'low', header: 'Etiquetas', minWidth: 140, className: 'text-xs text-muted', cell: (a) => a.tags || '—' },
-    { id: 'created', priority: 'low', header: 'Subida', sortKey: 'created', minWidth: 150, className: 'whitespace-nowrap text-xs text-muted', cell: (a) => formatDateTime(a.created_at) },
+    { id: 'created', priority: 'low', header: 'Subida', sortKey: 'created', minWidth: 150, className: 'whitespace-nowrap text-xs text-muted', cell: (a) => shortDateTime(a.created_at) },
   ];
 
   return (

@@ -46,6 +46,7 @@ import { canOpen } from '@/lib/areas';
 import { useAuthStore } from '@/store/authStore';
 import { PassToAdmissionsDialog } from '@/components/admin/admissions/PassToAdmissionsDialog';
 import { Tab, TabStrip } from '@/components/ui/TabStrip';
+import { displayName } from '@/lib/names';
 
 const WEEKDAYS = [
   { value: 1, label: 'Lun' },
@@ -377,7 +378,7 @@ const BOOKING_COLUMNS: Column<Booking>[] = [
       </>
     ),
   },
-  { id: 'parent', header: 'Tutor', sortKey: 'parent', hideable: false, minWidth: 140, className: 'font-medium text-ink', cell: (b) => b.parent_name },
+  { id: 'parent', header: 'Tutor', sortKey: 'parent', hideable: false, minWidth: 140, className: 'font-medium text-ink', cell: (b) => displayName(b.parent_name) },
   {
     id: 'status', header: 'Estado', sortKey: 'status', minWidth: 120,
     cell: (b) => {
@@ -396,7 +397,7 @@ const BOOKING_COLUMNS: Column<Booking>[] = [
     id: 'child', priority: 'low', header: 'Alumno', sortKey: 'child', minWidth: 120, className: 'text-muted',
     cell: (b) => (
       <>
-        {b.child_name || '—'}
+        {displayName(b.child_name) || '—'}
         {b.child_grade && <div className="text-xs text-subtle">{b.child_grade}</div>}
         {b.child_dob && <div className="text-xs text-subtle">Nació el {fmtDate(b.child_dob)}</div>}
       </>
@@ -435,7 +436,7 @@ const BOOKING_COLUMNS_FOLDED: Column<Booking>[] = BOOKING_COLUMNS
     ...c,
     cell: (b: Booking) => (
       <>
-        <div>{b.parent_name}</div>
+        <div>{displayName(b.parent_name)}</div>
         <div className="mt-0.5 font-normal"><BookingContact booking={b} /></div>
       </>
     ),

@@ -64,6 +64,7 @@ import { PosMirrorDialog, type PosMirrorAsk } from '@/components/admin/PosMirror
 import { PAYMENT_FAILURE, gatewayLabel } from '@/lib/status/payment';
 import type { CafeteriaBalance, TopUpLogEntry } from '@/types';
 import { plural } from '@/lib/plural';
+import { displayName } from '@/lib/names';
 
 type Tab = 'roster' | 'movements' | 'deposits' | 'pos' | 'reconcile' | 'low' | 'customers';
 
@@ -252,7 +253,7 @@ function balanceColumns(name: string): Column<CafeteriaBalance>[] {
       id: 'student', header: 'Alumno', sortKey: 'student', hideable: false, minWidth: 180, className: 'font-medium text-ink',
       cell: (b) => (
         <span className="flex flex-wrap items-center gap-1.5">
-          <Link to={`/admin/cafeteria/${b.student.id}`} className="hover:text-brand-700">{b.student.user.full_name}</Link>
+          <Link to={`/admin/cafeteria/${b.student.id}`} className="hover:text-brand-700">{displayName(b.student.user.full_name)}</Link>
           {b.student.tipo === 'personal' && <PersonalTag />}
           <AllergyTag student={b.student} />
         </span>
@@ -546,7 +547,7 @@ const TX_COLUMNS: Column<AdminTransaction>[] = [
     cell: (t) => (
       <span className="block">
         <span className="flex flex-wrap items-center gap-1.5">
-          <Link to={`/admin/cafeteria/${t.student_id}`} className="hover:text-brand-700">{t.student_name}</Link>
+          <Link to={`/admin/cafeteria/${t.student_id}`} className="hover:text-brand-700">{displayName(t.student_name)}</Link>
           {t.student_tipo === 'personal' && <PersonalTag />}
         </span>
         <span className="block text-xs text-subtle">{t.student_code}</span>
@@ -700,7 +701,7 @@ const topupStatusBadge = (d: TopUpLogEntry) => {
 
 const studentCell = (d: TopUpLogEntry) => (
   <span className="block">
-    <Link to={`/admin/cafeteria/${d.student_id}`} className="hover:text-brand-700">{d.student_name}</Link>
+    <Link to={`/admin/cafeteria/${d.student_id}`} className="hover:text-brand-700">{displayName(d.student_name)}</Link>
     <span className="block text-xs text-subtle">{d.student_code}</span>
   </span>
 );
@@ -1121,7 +1122,7 @@ function ReconcileTab() {
   const columns: Column<ReconcileRowV2>[] = [
     {
       id: 'student', header: 'Alumno', sortKey: 'student', hideable: false, minWidth: 170, className: 'font-medium text-ink',
-      cell: (r) => <Link to={`/admin/cafeteria/${r.student_id}`} className="hover:text-brand-700">{r.student_name}</Link>,
+      cell: (r) => <Link to={`/admin/cafeteria/${r.student_id}`} className="hover:text-brand-700">{displayName(r.student_name)}</Link>,
     },
     {
       id: 'state', header: 'Estado',
@@ -1348,7 +1349,7 @@ function CustomersTab() {
     {
       id: 'name', header: 'Nombre', sortKey: 'name', hideable: false, minWidth: 180, className: 'font-medium text-ink',
       cell: (c) => c.student
-        ? <Link to={`/admin/cafeteria/${c.student.id}`} className="hover:text-brand-700">{c.name || c.student.name}</Link>
+        ? <Link to={`/admin/cafeteria/${c.student.id}`} className="hover:text-brand-700">{displayName(c.name || c.student.name)}</Link>
         : (c.name || '—'),
     },
     { id: 'code', priority: 'low', header: 'Código', sortKey: 'code', className: 'font-mono text-xs text-muted', cell: (c) => c.customer_code || '—' },

@@ -18,6 +18,7 @@ import { usePaymentsExport, usePaymentsList, usePaymentsSummary, type PaymentsLi
 import { idsParam, type ExportFormat } from '@/services/dataOps';
 import type { Payment } from '@/types';
 import { GATEWAY_LABELS, PAYMENT_STATUS_OPTIONS, gatewayLabel, paymentStatusMeta } from '@/lib/status/payment';
+import { displayName } from '@/lib/names';
 
 const STATUS_OPTIONS = PAYMENT_STATUS_OPTIONS;
 // Banorte is the only gateway; Global Payments survives as a label for legacy rows.
@@ -35,7 +36,7 @@ const COLUMNS: Column<Payment>[] = [
   {
     id: 'student', header: 'Alumno', sortKey: 'student', hideable: false, minWidth: 160, className: 'font-medium text-ink',
     cell: (p) => p.student_id
-      ? <Link to={`/admin/cafeteria/${p.student_id}`} className="hover:text-purple hover:underline">{p.student_name}</Link>
+      ? <Link to={`/admin/cafeteria/${p.student_id}`} className="hover:text-purple hover:underline">{displayName(p.student_name)}</Link>
       : '—',
   },
   {

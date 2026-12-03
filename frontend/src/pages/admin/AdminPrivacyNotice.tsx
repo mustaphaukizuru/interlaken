@@ -24,7 +24,6 @@ import { ListSkeleton } from '@/components/ui/ListSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { apiErrorStatus, apiFieldErrors } from '@/lib/apiErrors';
 import { RecordNotFound } from '@/components/admin/RecordNotFound';
-import { formatDateTime } from '@/lib/format';
 import { useLeaveGuard } from '@/components/admin/pricing/useLeaveGuard';
 import { valuesDiffer } from '@/hooks/useDirtyCloseGuard';
 import { fromEditable, MIN_PARTS, noticeProblems, toEditable, type EditableNotice } from '@/lib/noticeText';
@@ -35,6 +34,7 @@ import aviso, { AvisoHero, AvisoNoticeBody, sectionIcon, type PrivacyNotice } fr
 import { plural } from '@/lib/plural';
 import { Tab, TabStrip } from '@/components/ui/TabStrip';
 import { BackLink } from '@/components/layout/BackLink';
+import { shortDateTime } from '@/lib/tableFormat';
 
 const BASE = '/admin/aviso-privacidad';
 const LIST_KEY = ['legal-notices'] as const;
@@ -143,8 +143,8 @@ function VersionsOverview() {
                     </p>
                     <p className="mt-0.5 text-xs text-subtle">
                       {v.status === 'borrador'
-                        ? `Borrador creado el ${formatDateTime(v.created_at)}`
-                        : `Vigente desde el ${longDate(v.effective_date)}${v.published_at ? ` · publicada el ${formatDateTime(v.published_at)}` : ''}`}
+                        ? `Borrador creado el ${shortDateTime(v.created_at)}`
+                        : `Vigente desde el ${longDate(v.effective_date)}${v.published_at ? ` · publicada el ${shortDateTime(v.published_at)}` : ''}`}
                       {v.status !== 'borrador' && ` · ${plural(v.consent_count, 'consentimiento', 'consentimientos')} · ${plural(v.registration_count, 'inscripción', 'inscripciones')}`}
                     </p>
                   </div>
@@ -193,7 +193,7 @@ function PublishedView({ notice }: { notice: NoticeVersion }) {
               <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">Versión publicada <Badge variant={STATUS[notice.status].variant}>{STATUS[notice.status].label}</Badge></p>
               <p className="mt-1 text-muted">Su texto quedó fijo: es lo que aceptaron las familias. Para cambiarlo, cree una versión nueva desde la lista.</p>
               <p className="mt-2 text-xs text-subtle">
-                Vigente desde el {longDate(notice.effective_date)}{notice.published_at && ` · publicada el ${formatDateTime(notice.published_at)}`} · {plural(notice.consent_count, 'consentimiento', 'consentimientos')} · {plural(notice.registration_count, 'inscripción', 'inscripciones')}
+                Vigente desde el {longDate(notice.effective_date)}{notice.published_at && ` · publicada el ${shortDateTime(notice.published_at)}`} · {plural(notice.consent_count, 'consentimiento', 'consentimientos')} · {plural(notice.registration_count, 'inscripción', 'inscripciones')}
               </p>
             </div>
           </div>

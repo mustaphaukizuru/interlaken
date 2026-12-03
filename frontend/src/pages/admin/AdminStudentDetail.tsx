@@ -34,6 +34,7 @@ import { portalApi } from '@/services/api';
 import type { BulkActionDef } from '@/services/api';
 import type { StudentProfile } from '@/types';
 import { Tab, TabStrip } from '@/components/ui/TabStrip';
+import { longDate } from '@/lib/tableFormat';
 
 /**
  * /admin/alumnos/:studentId — student file: identity, guardians, family
@@ -239,7 +240,7 @@ function StudentDetailBody({ student, onDeleted }: { student: StudentProfile; on
           <p className="flex items-start gap-2.5 text-sm text-ink">
             <Archive className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
             <span>
-              <strong>Archivado el {new Date(student.archived_at!).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })}.</strong>{' '}
+              <strong>Archivado el {longDate(student.archived_at)}.</strong>{' '}
               No aparece en las listas ni puede entrar al portal; su historial y su saldo se conservan.
             </span>
           </p>

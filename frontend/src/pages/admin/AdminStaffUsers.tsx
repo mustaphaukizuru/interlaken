@@ -37,6 +37,7 @@ import { StaffAccessFields, StaffAccessModal, StaffAccessSummary, type StaffAcce
 import { RemoveConsoleAccessDialog } from '@/components/admin/ConsoleAccess';
 import { PUESTOS } from '@/lib/areaCatalog';
 import { shortDate } from '@/lib/tableFormat';
+import { displayName } from '@/lib/names';
 
 const ROLE: Record<string, string> = { admin: 'Administrador', staff: 'Personal' };
 const ROLE_OPTIONS = Object.entries(ROLE).map(([value, label]) => ({ value, label }));
@@ -146,7 +147,7 @@ export default function AdminStaffUsers() {
             className="rounded-sm text-left font-medium text-ink hover:text-purple hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40"
             aria-label={`Ver la cuenta y la actividad de ${u.full_name || u.email}`}
           >
-            {u.full_name || u.email}
+            {displayName(u.full_name) || u.email}
           </button>
           {u.id === me?.id && <span className="text-xs font-normal text-subtle">(usted)</span>}
           {u.is_superuser && <Badge variant="warning">Superusuario</Badge>}
@@ -597,7 +598,7 @@ function EditStaffForm({ user, onClose, onCancel, onDirty, onSaved }: {
   );
 }
 
-const fmtDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Nunca');
+const fmtDate = (iso?: string | null) => shortDate(iso) || 'Nunca';
 
 /** The account at a glance and what it did lately (Auditoría rows where it is the actor). */
 function StaffActivityModal({ user, onClose }: { user: StaffUser | null; onClose: () => void }) {
