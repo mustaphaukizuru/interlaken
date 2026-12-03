@@ -22,6 +22,11 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # django-unfold 0.111.0+ requires Python >=3.13; CI and the Docker image run
+      # 3.12, so the grouped PR could not even install (#317, 2026-12-02). Held at
+      # 0.110.1. Remove this entry in the same PR that moves the backend to 3.13.
+      - dependency-name: "django-unfold"
+        versions: [">=0.111.0"]
 
   - package-ecosystem: npm
     directory: /frontend
