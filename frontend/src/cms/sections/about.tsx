@@ -109,7 +109,7 @@ function AboutMissionView(p: MissionProps) {
           </div>
           {/* Floating mini-stat card */}
           {p.badgeValue && (
-            <div className="absolute -bottom-5 -left-2.5 flex items-center gap-3 rounded-md bg-white px-4 py-3.5 shadow-purple sm:-left-2.5">
+            <div className="absolute -bottom-5 left-3 flex items-center gap-3 rounded-md bg-white px-4 py-3.5 shadow-purple sm:-left-2.5">
               <div className="flex h-[42px] w-[42px] items-center justify-center rounded-md bg-pink/10">
                 <Award size={20} color="var(--pink)" />
               </div>
@@ -172,7 +172,7 @@ function AboutValuesView(p: CardsProps) {
         {p.eyebrow && <span className="section-label-purple inline-flex">{t(p.eyebrow)}</span>}
         <h2 className="font-head text-fluid-3xl font-extrabold tracking-[-0.025em] text-ink">{t(p.title)}</h2>
       </Reveal>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+      <div className="grid-odd-span grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
         {asList<CardItem>(p.items).map((v, i) => {
           const color = cmsColor(v.color);
           const title = t(v.title);
@@ -228,7 +228,7 @@ function AboutLevelsView(p: { eyebrow?: string; title?: string; items?: LevelIte
         {p.eyebrow && <span className="section-label-green inline-flex">{t(p.eyebrow)}</span>}
         <h2 className="font-head text-fluid-3xl font-extrabold tracking-[-0.025em] text-ink">{t(p.title)}</h2>
       </Reveal>
-      <div className={`grid grid-cols-1 gap-5 sm:grid-cols-2 ${items.length >= 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+      <div className={`grid-odd-span grid grid-cols-1 gap-5 sm:grid-cols-2 ${items.length >= 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
         {items.map((l, i) => {
           const name = t(l.name);
           const known = levelMedia(name);
@@ -277,7 +277,7 @@ function AboutCredentialsView(p: CardsProps) {
         {p.eyebrow && <span className="section-label-pink inline-flex">{t(p.eyebrow)}</span>}
         <h2 className="font-head text-fluid-3xl font-extrabold tracking-[-0.025em] text-ink">{t(p.title)}</h2>
       </Reveal>
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid-odd-span grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {asList<CardItem>(p.items).map((c, i) => {
           const color = cmsColor(c.color);
           const title = t(c.title);
@@ -351,7 +351,7 @@ export const sections = [
       image1: '/assets/facade.webp', alt1: 'Fachada del Colegio Interlaken',
       image2: '/assets/classroom.webp', alt2: 'Aula del colegio',
       image3: '/assets/campus-mural.webp', alt3: 'Mural del campus',
-      badgeValue: '+2,500', badgeLabel: 'Egresados',
+      badgeValue: '2,500+', badgeLabel: 'Egresados',
     },
   }),
   section({
@@ -365,7 +365,7 @@ export const sections = [
       f.text('imageAlt', 'Descripción de la foto', { hint: 'Qué se ve en la foto, para quien no puede verla y para Google.' }),
     ],
     defaults: {
-      eyebrow: 'Trayectoria', title: '{{anios}} años formando líderes', illustration: 'ritmo',
+      eyebrow: 'Trayectoria', title: 'Momentos de nuestra historia', illustration: 'ritmo',
       items: [
         { year: '{{fundacion}}', title: 'Fundación', text: 'Nace Colegio Interlaken en Tlalnepantla con preescolar y primaria, y una vocación bilingüe desde el primer día.' },
         { year: '1990', title: 'Secundaria', text: 'Se abre la secundaria incorporada a la SEP, completando la formación básica en un solo campus.' },
@@ -441,7 +441,7 @@ export const templates = [{
   seo: {},
   sections: [
     { type: 'page.hero', props: {
-      label: 'Nuestra Historia', labelClass: 'section-label-pink', image: '/assets/facade-sign.webp', focus: 'center 40%',
+      label: 'Nuestra historia', labelClass: 'section-label-pink', image: '/assets/facade-sign.webp', focus: 'center 40%',
       title: '{{anios}} años formando\nlíderes en Tlalnepantla',
       subtitle: 'Colegio Interlaken es una institución educativa privada con más de cuatro décadas de trayectoria, ofreciendo educación bilingüe de calidad desde preescolar hasta secundaria.',
     } },

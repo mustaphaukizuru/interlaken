@@ -55,10 +55,10 @@ function ModeloHeroView(p: { label?: string; title?: string; subtitle?: string; 
   const t = useTokens();
   return (
     <section className="relative overflow-hidden bg-dark text-white">
-      {p.image && <img src={imageSrc(p.image)} srcSet={imageSrcSet(p.image, { full: true })} sizes="100vw" alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" loading="eager" />}
+      {p.image && <img src={imageSrc(p.image)} srcSet={imageSrcSet(p.image, { full: true })} sizes="100vw" alt="" className="absolute inset-0 h-full w-full object-cover opacity-[0.35]" loading="eager" />}
       <div className="absolute inset-0 bg-gradient-to-r from-dark/90 via-dark/70 to-dark/40" />
       <div className="relative mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
-        {p.label && <span className="section-label-green inline-flex">{t(p.label)}</span>}
+        {p.label && <span className="section-label-pink inline-flex">{t(p.label)}</span>}
         <h1 className="mt-3 font-head text-fluid-3xl font-black leading-tight tracking-[-0.02em]">
           <Lines text={t(p.title)} />
         </h1>
@@ -83,7 +83,7 @@ function ModeloPillarsView(p: PillarsProps) {
   return (
     <section className="bg-cream-2 py-12 sm:py-16">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid-odd-span grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {asList<Pillar>(p.items).map((it, i) => {
             const Icon = cmsIcon(it.icon);
             const title = t(it.title);
@@ -162,7 +162,7 @@ export const sections = [
     component: ModeloHeroView,
     fields: [f.text('label', 'Etiqueta superior'), f.textarea('title', 'Título', { required: true }), f.textarea('subtitle', 'Texto'), f.image('image', 'Foto de fondo')],
     defaults: {
-      label: 'El Colegio', title: 'Modelo Educativo', image: '/assets/campus-mural.webp',
+      label: 'El Colegio', title: 'Modelo educativo', image: '/assets/campus-mural.webp',
       subtitle: 'Un modelo propio orientado a una formación de calidad: los alumnos adquieren conocimientos y desarrollan habilidades y actitudes que los hacen competentes en la vida diaria y los preparan para su siguiente nivel educativo.',
     },
   }),
@@ -185,7 +185,7 @@ export const sections = [
       items: [
         { icon: 'Globe2', illustration: 'bilingue', color: PILLAR_COLORS[0], title: 'Educación bilingüe', text: 'Español–Inglés en los tres niveles, con preparación para el First Certificate de la Universidad de Cambridge en Secundaria.' },
         { icon: 'BookOpenCheck', illustration: 'academico', color: PILLAR_COLORS[1], title: 'Alto nivel académico', text: 'Planes y Programas de la SEP enriquecidos con horas clase adicionales, Proyecto de Activación a la Inteligencia y Taller de Lectura y Redacción.' },
-        { icon: 'HeartHandshake', illustration: 'valores', color: PILLAR_COLORS[2], title: 'Educación en Valores', text: 'Formamos mejores seres humanos: valores en el quehacer diario, ayuda y servicio a la comunidad, ceremonias y convivencia.' },
+        { icon: 'HeartHandshake', illustration: 'valores', color: PILLAR_COLORS[2], title: 'Educación en valores', text: 'Formamos mejores seres humanos: valores en el quehacer diario, ayuda y servicio a la comunidad, ceremonias y convivencia.' },
         { icon: 'Laptop', illustration: 'tecnologia', color: PILLAR_COLORS[3], title: 'Tecnología en el aula', text: 'iPad integrado al salón de clases (de 4º de Primaria en adelante) y Educación Tecnológica con certificación en Word, Excel y PowerPoint.' },
         { icon: 'Leaf', illustration: 'ecologia', color: PILLAR_COLORS[4], title: 'Cultura Ecológica', text: 'Conciencia ambiental transversal en actividades, campañas y proyectos escolares.' },
         { icon: 'Trophy', illustration: 'actividades', color: PILLAR_COLORS[5], title: 'Actividades que complementan', text: 'Visitas, concursos, exposiciones, festivales, ExpoInterlaken · Maratón de Conocimientos y actividades extraescolares deportivas y culturales.' },

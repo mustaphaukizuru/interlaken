@@ -188,7 +188,7 @@ function HomeLevelsView(p: LevelsProps) {
         <h2 className="font-head font-extrabold text-fluid-4xl tracking-[-0.03em] text-ink">{t(p.title)}</h2>
         {p.text && <p className="mx-auto mt-3 max-w-lg text-base leading-relaxed text-muted">{t(p.text)}</p>}
       </m.div>
-      <m.div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3" variants={staggerGroup} initial="hidden" whileInView="show" viewport={VIEWPORT}>
+      <m.div className="grid-odd-center grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3" variants={staggerGroup} initial="hidden" whileInView="show" viewport={VIEWPORT}>
         {asList<LevelItem>(p.items).map((l, i) => {
           const accent = cmsColor(l.color);
           const name = t(l.name);
@@ -313,7 +313,7 @@ function HomeStrengthsView(p: { eyebrow?: string; title?: string; items?: Streng
         {p.eyebrow && <span className="section-label-purple inline-flex">{t(p.eyebrow)}</span>}
         <h2 className="font-head font-extrabold text-fluid-4xl tracking-[-0.03em] text-ink">{t(p.title)}</h2>
       </m.div>
-      <m.div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3" variants={staggerGroup} initial="hidden" whileInView="show" viewport={VIEWPORT}>
+      <m.div className="grid-odd-span grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3" variants={staggerGroup} initial="hidden" whileInView="show" viewport={VIEWPORT}>
         {asList<StrengthItem>(p.items).map((s, i) => {
           const color = cmsColor(s.color);
           const Icon = cmsIcon(s.icon);

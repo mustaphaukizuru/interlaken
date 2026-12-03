@@ -74,8 +74,14 @@ export function VideoEmbed({ url, autoplay = false, poster }: Props) {
     timers.current = [];
   };
 
+  // YouTube's player throws («isExternalMethodAvailable is not a function», live check
+  // 12-02, A11) when a command arrives before its API answered the handshake: until it
+  // has spoken, the last wish waits and is sent on its first message.
+  const apiReady = useRef(false);
+  const pending = useRef<'play' | 'pause' | null>(null);
   const send = useCallback((action: 'play' | 'pause') => {
     const w = previewRef.current?.contentWindow;
+    if (provider === 'youtube' && !apiReady.current) { pending.current = action; return; }
     if (w && provider && origin) w.postMessage(playerCommand(provider, action), origin);
   }, [provider, origin]);
 
@@ -123,8 +129,14 @@ export function VideoEmbed({ url, autoplay = false, poster }: Props) {
     if (mode !== 'preview' || provider !== 'youtube') return;
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== origin || e.source !== previewRef.current?.contentWindow) return;
-      let data: { info?: { currentTime?: unknown } } | null;
+      let data: { event?: unknown; info?: { currentTime?: unknown } } | null;
       try { data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
+      if (!apiReady.current && data && typeof data.event === 'string') {
+        apiReady.current = true;
+        const wish = pending.current;
+        pending.current = null;
+        if (wish) previewRef.current?.contentWindow?.postMessage(playerCommand('youtube', wish), origin);
+      }
       const t = data?.info?.currentTime;
       if (typeof t !== 'number') return;
       const target = revealAt.current;
@@ -156,7 +168,7 @@ export function VideoEmbed({ url, autoplay = false, poster }: Props) {
 
   // Stop the handshake and the fallbacks once the preview is gone or the card unmounts.
   useEffect(() => {
-    if (mode !== 'preview') clearTimers();
+    if (mode !== 'preview') { clearTimers(); apiReady.current = false; pending.current = null; }
   }, [mode]);
   useEffect(() => clearTimers, []);
 
