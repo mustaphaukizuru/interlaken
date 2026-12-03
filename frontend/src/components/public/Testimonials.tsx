@@ -24,15 +24,14 @@ export function Testimonials({ limit = 3, title = 'Lo que dicen las familias', e
       </Reveal>
       <ul className="grid-odd-span grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((t, i) => (
-          <Reveal key={t.id} delay={i * 70}>
-            <li className="card h-full">
-              <Quote size={22} className="text-pink" aria-hidden="true" />
-              <blockquote className="mt-3 text-[15px] leading-relaxed text-ink">“{t.quote}”</blockquote>
-              <footer className="mt-4 text-sm">
-                <span className="font-semibold text-ink">{t.author}</span>
-                {t.role && <span className="block text-xs text-muted">{t.role}</span>}
-              </footer>
-            </li>
+          // The list item is the revealed element itself: a <div> between <ul> and <li> broke the list for screen readers.
+          <Reveal key={t.id} as="li" delay={i * 70} className="card h-full">
+            <Quote size={22} className="text-pink" aria-hidden="true" />
+            <blockquote className="mt-3 text-[15px] leading-relaxed text-ink">“{t.quote}”</blockquote>
+            <footer className="mt-4 text-sm">
+              <span className="font-semibold text-ink">{t.author}</span>
+              {t.role && <span className="block text-xs text-muted">{t.role}</span>}
+            </footer>
           </Reveal>
         ))}
       </ul>
