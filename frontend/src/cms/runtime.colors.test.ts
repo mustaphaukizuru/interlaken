@@ -5,6 +5,10 @@
 import { describe, expect, it } from 'vitest';
 import { cmsColorOnDark, cmsSolidFace, keepTimesTogether } from './runtime';
 
+const NBSP = String.fromCharCode(0xa0);
+const WJ = String.fromCharCode(0x2060);
+const EN = String.fromCharCode(0x2013);
+
 describe('cmsColorOnDark', () => {
   it('swaps the deep purples for the light twin and keeps the rest', () => {
     expect(cmsColorOnDark('var(--purple-mid)')).toBe('var(--purple-on-dark)');
@@ -24,10 +28,10 @@ describe('cmsSolidFace', () => {
 });
 
 describe('keepTimesTogether', () => {
-  it('joins a time range with non-breaking spaces', () => {
-    expect(keepTimesTogether('Lunes a Viernes 7:30 - 15:00')).toBe('Lunes a Viernes 7:30 - 15:00');
-    expect(keepTimesTogether('8:00 – 14:30 h')).toBe('8:00 – 14:30 h');
-    expect(keepTimesTogether('8:00–14:30 h')).toBe('8:00–⁠14:30 h');
+  it('joins a time range: non-breaking spaces, and a word joiner after the dash', () => {
+    expect(keepTimesTogether('Lunes a Viernes 7:30 - 15:00')).toBe(`Lunes a Viernes 7:30${NBSP}-${WJ}${NBSP}15:00`);
+    expect(keepTimesTogether(`8:00 ${EN} 14:30 h`)).toBe(`8:00${NBSP}${EN}${WJ}${NBSP}14:30 h`);
+    expect(keepTimesTogether(`8:00${EN}14:30 h`)).toBe(`8:00${EN}${WJ}14:30 h`);
     expect(keepTimesTogether('7-15')).toBe('7-15');
   });
 

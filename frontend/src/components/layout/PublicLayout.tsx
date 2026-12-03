@@ -595,7 +595,7 @@ export function PublicLayout() {
 
       {/* Footer. Phones: its bottom pad is the one room kept for the bar or the
           WhatsApp button, so the last line is never under them. */}
-      <footer className="bg-dark text-white/60 text-sm pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
+      <footer data-site-footer="" className="bg-dark text-white/60 text-sm pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
           {/* Brand always visible */}
           <div className="mb-8 max-w-sm">

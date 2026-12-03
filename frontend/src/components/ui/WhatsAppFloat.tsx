@@ -53,7 +53,7 @@ function useTucked(): boolean {
     const wide = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 768px)') : null;
     const footerUnder = () => {
       if (!wide?.matches) return false;
-      const footer = document.querySelector('footer');
+      const footer = document.querySelector('[data-site-footer]');
       return !!footer && footer.getBoundingClientRect().top < viewHeight() - 96;
     };
     const apply = () => setTucked(typing || footerUnder() || (down && scrollTop() > viewHeight() * 0.6));

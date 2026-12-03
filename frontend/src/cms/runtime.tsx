@@ -72,13 +72,14 @@ export function useMediaAlt(): (ref: unknown, fallback?: string) => string {
 }
 
 /** «7:30 - 15:00» never splits over two lines (live check 12-02, E17: «7:30 - / 15:00»):
- *  the spaces around the dash of a time range become non-breaking. */
+ *  the spaces around the dash of a time range become non-breaking, and a word joiner
+ *  follows the dash (a line may otherwise break right after a hyphen or an en dash). */
 export function keepTimesTogether(text: string): string {
   return text.replace(
     /(\d{1,2}(?::\d{2})?)(\s*)([-\u2013])(\s*)(\d{1,2}(?::\d{2})?)(?=\s|$|[^\d:])/g,
-    // No spaces: a word joiner after an en dash (a line may break there); \u00ab7-15\u00bb already holds.
     (_, from: string, before: string, dash: string, after: string, to: string) =>
-      `${from}${before ? '\u00a0' : ''}${dash}${after ? '\u00a0' : dash === '-' ? '' : '\u2060'}${to}`,
+      // "7-15" already holds (no break between a hyphen and a digit).
+      `${from}${before ? '\u00a0' : ''}${dash}${dash === '-' && !after ? '' : '\u2060'}${after ? '\u00a0' : ''}${to}`,
   );
 }
 
