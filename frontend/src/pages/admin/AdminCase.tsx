@@ -234,7 +234,8 @@ function CaseView({ detail, isAdmin }: { detail: CaseDetail; isAdmin: boolean })
   );
 }
 
-const QUICK = 'inline-flex min-h-[44px] items-center gap-1.5 rounded-sm border border-line bg-white px-3.5 text-sm font-semibold text-ink transition hover:border-purple/40 hover:text-purple focus:outline-none focus-visible:ring-2 focus-visible:ring-purple/40';
+// The console's one secondary style (C10: these grey-bordered buttons were the Expediente's third one).
+const QUICK = 'btn-secondary min-h-[44px] px-4';
 
 /** WhatsApp, llamar, correo, «Exportar ficha» and the staff preview of «Cuotas (PDF)». */
 function QuickActions({ detail }: { detail: CaseDetail }) {
