@@ -34,7 +34,8 @@ export const FilterChip = forwardRef<HTMLButtonElement, FilterChipProps>(
     >
       {on && <Check size={15} strokeWidth={2.5} aria-hidden="true" className="-ml-0.5 shrink-0" />}
       {children}
-      {count !== undefined && <span className="filter-chip__count">{count.toLocaleString('es-MX')}</span>}
+      {/* The space is for the accessible name («Crear 2»); between flex items it takes no room. */}
+      {count !== undefined && <>{' '}<span className="filter-chip__count">{count.toLocaleString('es-MX')}</span></>}
     </button>
   ),
 );

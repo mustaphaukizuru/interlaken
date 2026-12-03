@@ -114,7 +114,7 @@ describe('AdminAdmissions · Expedientes', () => {
     });
     const tabs = screen.getByRole('radiogroup', { name: 'Filtrar por etapa' });
     expect(within(tabs).getAllByRole('radio').map((t) => t.textContent)).toEqual([
-      'Todos27', 'Informes4', 'Visita3', 'Becas0', 'Ficha y documentos1', 'Examen2', 'Inscripción0', 'Inscritos12', 'Cerrados5',
+      'Todos 27', 'Informes 4', 'Visita 3', 'Becas 0', 'Ficha y documentos 1', 'Examen 2', 'Inscripción 0', 'Inscritos 12', 'Cerrados 5',
     ]);
     expect(within(tabs).getByRole('radio', { name: /Examen/ })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('tab', { name: 'Expedientes' })).toHaveAttribute('aria-selected', 'true');

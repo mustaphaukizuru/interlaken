@@ -38,7 +38,7 @@ describe('ChipRow and FilterChip', () => {
     expect(on).toHaveAttribute('aria-checked', 'true');
     expect(on.querySelector('svg')).not.toBeNull();
     expect(off).toHaveAttribute('aria-checked', 'false');
-    expect(off).toHaveTextContent('Ajuste4');
+    expect(off).toHaveTextContent('Ajuste 4');
     expect(off.querySelector('svg')).toBeNull();
   });
 

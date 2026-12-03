@@ -110,8 +110,8 @@ test('Alumnos data ops: import with errors, valid-only commit, bulk group change
     buffer: Buffer.from(csv, 'utf-8'),
   });
   await expect(importDialog.getByText('2 filas tienen errores.')).toBeVisible();
-  await expect(importDialog.getByRole('button', { name: 'Crear (2)' })).toBeVisible();
-  await expect(importDialog.getByRole('button', { name: 'Error (2)' })).toBeVisible();
+  await expect(importDialog.getByRole('button', { name: /^Crear\s*2$/ })).toBeVisible();
+  await expect(importDialog.getByRole('button', { name: /^Error\s*2$/ })).toBeVisible();
   await expect(importDialog.getByText('Duplicado de la fila 2.')).toBeVisible();
 
   // The error report is the same file re-posted with report=csv.
