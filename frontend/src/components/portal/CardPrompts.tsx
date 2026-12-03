@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, Share, Smartphone, Wallet, X } from 'lucide-react';
+import { Download, Smartphone, Wallet, X } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { formatMXN } from '@/lib/format';
-import { forgetInstallEvent, installEvent, isIosSafari, runningInstalled } from '@/lib/installPrompt';
+import { forgetInstallEvent, installEvent, isIosDevice, runningInstalled } from '@/lib/installPrompt';
+import { IosInstallSteps } from './IosInstallSteps';
 import type { CafeteriaCard } from '@/types';
 import { useMyCafeteriaPath } from '@/lib/cafeteriaScope';
 
@@ -60,7 +61,9 @@ const INSTALL_KEY = 'pwa-install-hint-dismissed';
 /**
  * «Tenga la credencial a un toque»: on a phone or tablet that has not
  * installed the app, once (until «Ahora no» or the install). Chrome/Edge get
- * an «Instalar» button (their own prompt); iPhone Safari gets the two steps.
+ * an «Instalar» button (their own prompt); an iPhone or iPad gets Safari's
+ * steps. A card in the page, under the credential: never floating over the
+ * balance the till needs to see (D6, live check 2026-12-02).
  */
 export function InstallPrompt({ hold = false }: { hold?: boolean }) {
   const [show, setShow] = useState(false);
@@ -75,7 +78,7 @@ export function InstallPrompt({ hold = false }: { hold?: boolean }) {
 
   const close = () => { write(INSTALL_KEY, '1'); setShow(false); };
   const event = installEvent();
-  const ios = isIosSafari();
+  const ios = isIosDevice();
   const install = async () => {
     if (!event) return;
     await event.prompt();
@@ -87,10 +90,9 @@ export function InstallPrompt({ hold = false }: { hold?: boolean }) {
   };
 
   return (
-    <div
-      role="dialog"
+    <section
       aria-labelledby="install-title"
-      className="fixed inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-toast mx-auto max-w-md rounded-md border border-line bg-white p-4 shadow-raised lg:bottom-6 print:hidden"
+      className="relative mx-auto w-full max-w-4xl rounded-md border border-line bg-white p-4 shadow-card print:hidden"
     >
       <button type="button" onClick={close} aria-label="Ahora no" className="absolute right-2 top-2 flex h-10 w-10 items-center justify-center rounded-sm text-muted hover:bg-cream hover:text-ink">
         <X className="h-4 w-4" aria-hidden="true" />
@@ -104,10 +106,7 @@ export function InstallPrompt({ hold = false }: { hold?: boolean }) {
           {event ? (
             <p className="mt-0.5 text-muted">Instale el portal en su pantalla de inicio: abre directo y la credencial se ve aunque falle la señal.</p>
           ) : ios ? (
-            <p className="mt-0.5 text-muted">
-              Toque <Share className="inline h-4 w-4 align-[-2px]" aria-label="Compartir" /> <strong className="text-ink">Compartir</strong> y luego
-              <strong className="text-ink"> «Agregar a pantalla de inicio»</strong>.
-            </p>
+            <IosInstallSteps className="mt-1.5" />
           ) : (
             <p className="mt-0.5 text-muted">Abra el menú del navegador y elija <strong className="text-ink">«Instalar app»</strong> o <strong className="text-ink">«Agregar a pantalla de inicio»</strong>.</p>
           )}
@@ -121,6 +120,6 @@ export function InstallPrompt({ hold = false }: { hold?: boolean }) {
           </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

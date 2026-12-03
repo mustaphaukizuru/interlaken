@@ -50,7 +50,11 @@ describe('PaymentsPage URL params, sort, date range and export (Data Ops Phase 9
 
   it('offers cafetería only: no «Colegiaturas y boletas» card (owner, 2026-10-20)', async () => {
     renderPage('/portal/pagos');
-    expect(await screen.findByText('Recargar cafetería', { selector: 'span' })).toBeInTheDocument();
+    expect(await screen.findByText('Recargar cafetería')).toBeInTheDocument();
+    // D3/D13: the portal's one «Recargar» (opens the top-up dialog), with the
+    // Banorte note beside it.
+    expect(screen.getByRole('link', { name: 'Recargar' })).toHaveAttribute('href', '/portal/cafeteria?recarga=');
+    expect(screen.getByText(/ventana segura de Banorte/)).toBeInTheDocument();
     expect(screen.queryByText(/Colegiaturas y boletas/)).not.toBeInTheDocument();
     expect(screen.queryByText(/servoescolar/i)).not.toBeInTheDocument();
   });
@@ -68,6 +72,9 @@ describe('PaymentsPage URL params, sort, date range and export (Data Ops Phase 9
   it('sorts by estado through ?orden= and resets the page', async () => {
     renderPage('/portal/pagos?page=4');
     await screen.findByText('Completado', { selector: 'span' });
+    // D4: the order and the dates wait behind «Más filtros».
+    expect(screen.queryByRole('button', { name: 'Ordenar por Estado' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /Más filtros/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Ordenar por Estado' }));
     await waitFor(() => expect(urlParams().get('orden')).toBe('-status'));
     expect(urlParams().get('page')).toBeNull();
@@ -77,6 +84,7 @@ describe('PaymentsPage URL params, sort, date range and export (Data Ops Phase 9
   it('uses the DateRangeFilter presets instead of raw inputs', async () => {
     renderPage();
     await screen.findByText('Completado', { selector: 'span' });
+    await userEvent.click(screen.getByRole('button', { name: /Más filtros/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Ciclo escolar' }));
     await waitFor(() => expect(urlParams().get('desde')).toMatch(/^\d{4}-08-01$/));
     expect(screen.getByLabelText('Desde')).toHaveValue(urlParams().get('desde'));
@@ -89,8 +97,9 @@ describe('PaymentsPage URL params, sort, date range and export (Data Ops Phase 9
     const blob = new Blob(['x']);
     mockedExport.mockResolvedValue({ data: blob } as never);
     renderPage('/portal/pagos?estado=pending&orden=-date&page=3');
-    await screen.findByRole('button', { name: 'Descargar pagos en CSV' });
-
+    // D4: CSV and Excel live behind one small «Descargar» menu.
+    expect(screen.queryByRole('button', { name: 'Descargar pagos en CSV' })).toBeNull();
+    await userEvent.click(await screen.findByRole('button', { name: 'Descargar' }));
     await userEvent.click(screen.getByRole('button', { name: 'Descargar pagos en CSV' }));
     await waitFor(() => expect(mockedExport).toHaveBeenCalledWith({
       fmt: 'csv', status: 'pending', student: undefined, from: undefined, to: undefined, ordering: '-date',
@@ -102,7 +111,8 @@ describe('PaymentsPage URL params, sort, date range and export (Data Ops Phase 9
     const body = new Blob([JSON.stringify({ detail: 'Acote los filtros: el límite es 10000 filas.' })], { type: 'application/json' });
     mockedExport.mockRejectedValue({ response: { status: 413, data: body } });
     renderPage();
-    await userEvent.click(await screen.findByRole('button', { name: 'Descargar pagos en Excel' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Descargar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Descargar pagos en Excel' }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
       'Acote los filtros: el límite es 10000 filas.', expect.objectContaining({ duration: 8000 }),
     ));
@@ -167,15 +177,32 @@ describe('PaymentsPage states', () => {
     expect(screen.queryByText('Completado', { selector: 'span' })).toBeNull();
   });
 
-  it('no top-up yet: «Última recarga» says «Sin recargas», never a bare «—» (QA 2026-11-24)', async () => {
+  it('no top-up yet: the action and the empty state, no zero figures, no filters or downloads (D3, D4)', async () => {
     mockedPayments.mockResolvedValue({ data: { count: 0, results: [] } } as never);
-    vi.mocked(paymentsApi.getSummary).mockResolvedValueOnce({
+    vi.mocked(paymentsApi.getSummary).mockResolvedValue({
       data: { month_total: '0.00', month_count: 0, last_success: null, pending_count: 0 },
     } as never);
     renderPage();
-    expect(await screen.findByText('Sin recargas')).toBeInTheDocument();
+    expect(await screen.findByText('Sin pagos')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Recargar' })).toBeInTheDocument();
+    expect(screen.queryByText('Sin recargas')).toBeNull();
+    expect(screen.queryByText('$0.00')).toBeNull();
     expect(screen.queryByText('—')).toBeNull();
-    expect(screen.queryByText('Sin recargas aún')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Más filtros/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Descargar' })).toBeNull();
+    vi.mocked(paymentsApi.getSummary).mockResolvedValue({ data: null } as never);
+  });
+
+  it('with history, the figures come after the «Recargar» action (D3)', async () => {
+    mockedPayments.mockResolvedValue({ data: { count: 1, results: [paid] } } as never);
+    vi.mocked(paymentsApi.getSummary).mockResolvedValue({
+      data: { month_total: '150.00', month_count: 1, last_success: paid, pending_count: 0 },
+    } as never);
+    renderPage();
+    const figure = await screen.findByText('$150.00', { selector: 'p, span, dd' });
+    const action = screen.getByRole('link', { name: 'Recargar' });
+    expect(action.compareDocumentPosition(figure) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    vi.mocked(paymentsApi.getSummary).mockResolvedValue({ data: null } as never);
   });
 });
 
@@ -188,7 +215,7 @@ describe('PaymentsPage after bitácora punto 10', () => {
   it('keeps cafetería payments in the portal and no colegiaturas card', async () => {
     renderPage();
     expect(await screen.findByText('Historial de pagos')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Recargar cafetería/ })).toHaveAttribute('href', '/portal/cafeteria');
+    expect(screen.getByRole('link', { name: 'Recargar' })).toHaveAttribute('href', '/portal/cafeteria?recarga=');
     expect(screen.queryByRole('link', { name: /Colegiaturas y boletas/ })).toBeNull();
     expect(screen.queryByText('Próximamente')).toBeNull();
   });

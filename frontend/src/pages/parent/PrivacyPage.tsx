@@ -30,6 +30,14 @@ const PURPOSE_LABELS: Record<string, string> = {
 const MEDICAL_HELP_OFF = 'Alergias, tipo de sangre y notas médicas de sus hijos. La cafetería no los ve.';
 const MEDICAL_HELP_ON = 'Alergias, tipo de sangre y notas médicas de sus hijos. Con esta autorización, la cafetería ve sus alergias (solo las alergias) al atenderlos.';
 
+/** The four rights in the family's words, the legal name kept in brackets
+ *  (D5, live check 2026-12-02); the admin queue keeps `ARCO_TYPE_LABEL`. */
+const REQUEST_LABEL: Record<string, string> = {
+  access: 'Consultar mis datos (acceso)',
+  rectification: 'Corregir mis datos (rectificación)',
+  cancellation: 'Eliminar mis datos (cancelación)',
+  opposition: 'Dejar de usar mis datos (oposición)',
+};
 
 type ConsentState = Record<string, boolean>;
 
@@ -80,11 +88,11 @@ export default function PrivacyPage() {
   const createArco = useMutation({
     mutationFn: () => legalApi.createArco(arcoType, arcoDetails.trim()),
     onSuccess: () => {
-      toast.success('Solicitud ARCO enviada.');
+      toast.success('Solicitud enviada. El colegio le responderá por correo.');
       setArcoDetails('');
       qc.invalidateQueries({ queryKey: ['legal-arco'] });
     },
-    onError: () => toast.error('No se pudo enviar la solicitud ARCO.'),
+    onError: () => toast.error('No se pudo enviar la solicitud. Intente de nuevo.'),
   });
   // A double click used to file two ARCO requests (QA 2026-11-24).
   const arcoOnce = useSingleFlight();
@@ -116,8 +124,8 @@ export default function PrivacyPage() {
   return (
     <>
       <PageHeader
-        title="Privacidad y ARCO"
-        subtitle="Gestione consentimientos LFPDPPP y ejerza sus derechos de Acceso, Rectificación, Cancelación u Oposición."
+        title="Privacidad"
+        subtitle="Sus autorizaciones y sus derechos sobre sus datos: consultarlos, corregirlos, eliminarlos o pedir que se dejen de usar."
       />
 
       <div className="mx-auto max-w-2xl space-y-4">
@@ -133,8 +141,8 @@ export default function PrivacyPage() {
             </div>
             {consentQ.data?.needs_acceptance && (
               <p className="mb-3 rounded-sm border border-amber/30 bg-amber/5 px-3 py-2 text-sm text-muted">
-                Debe aceptar el tratamiento académico del aviso vigente
-                {consentQ.data.notice_version ? ` (v${consentQ.data.notice_version})` : ''}.
+                Para continuar, acepte el uso de sus datos para fines escolares (Tratamiento
+                académico) según el aviso de privacidad vigente.
               </p>
             )}
             <div className="space-y-3">
@@ -186,8 +194,8 @@ export default function PrivacyPage() {
             <h2 className="font-head text-base font-semibold text-ink">Acceso a mis datos</h2>
           </div>
           <p className="mb-4 text-sm text-muted">
-            Descargue un archivo JSON con la información de su cuenta, hijos, pagos y consentimientos
-            (sin secretos de pasarela).
+            Descargue un archivo con la información de su cuenta, sus hijos, sus pagos y sus
+            autorizaciones. Nunca incluye datos de tarjetas.
           </p>
           <Button
             type="button"
@@ -203,7 +211,7 @@ export default function PrivacyPage() {
         <Card>
           <div className="mb-3 flex items-center gap-2">
             <Scale className="h-4 w-4 text-purple" />
-            <h2 className="font-head text-base font-semibold text-ink">Solicitud ARCO</h2>
+            <h2 className="font-head text-base font-semibold text-ink">Solicitud sobre sus datos</h2>
           </div>
           <p className="mb-4 text-sm text-muted">
             El colegio responde dentro del plazo legal (20 días hábiles).
@@ -217,7 +225,7 @@ export default function PrivacyPage() {
                 value={arcoType}
                 onChange={(e) => setArcoType(e.target.value)}
               >
-                {Object.entries(ARCO_TYPE_LABEL).map(([value, label]) => (
+                {Object.entries(REQUEST_LABEL).map(([value, label]) => (
                   <option key={value} value={value}>{label}</option>
                 ))}
               </select>
@@ -256,7 +264,7 @@ export default function PrivacyPage() {
               <EmptyState
                 icon={Scale}
                 title="Sin solicitudes"
-                description="Cuando envíe una solicitud ARCO aparecerá aquí."
+                description="Cuando envíe una solicitud aparecerá aquí."
               />
             ) : (
               <ul className="space-y-2">
@@ -271,7 +279,7 @@ export default function PrivacyPage() {
                   <li key={row.id} className="rounded-md border border-line px-3 py-2.5 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-medium text-ink">
-                        {ARCO_TYPE_LABEL[row.request_type] ?? row.request_type}
+                        {REQUEST_LABEL[row.request_type] ?? ARCO_TYPE_LABEL[row.request_type] ?? row.request_type}
                       </span>
                       <Badge variant={ARCO_STATUS_META[row.status]?.variant ?? 'neutral'}>
                         {ARCO_STATUS_META[row.status]?.label ?? row.status}

@@ -44,4 +44,13 @@ describe('NovedadesPanel', () => {
     expect(within(screen.getByRole('list', { name: 'Novedades' })).getAllByRole('listitem')).toHaveLength(8);
     expect(screen.queryByText('Novedades (9)')).toBeNull();
   });
+
+  it('a school date reads as the whole day, never «12:00 a.m.» (D11)', async () => {
+    vi.mocked(portalApi.novedades).mockResolvedValueOnce({ data: { since: 'x', unread: 0, items: [
+      { type: 'evento', title: 'Posada', text: '', link: '', at: '2026-12-07T06:00:00Z', all_day: true, day: '2026-12-07', unread: false },
+    ] } } as never);
+    renderWithProviders(<NovedadesPanel />);
+    expect(await screen.findByText('Lunes 7 de diciembre')).toBeInTheDocument();
+    expect(screen.queryByText(/12:00/)).toBeNull();
+  });
 });

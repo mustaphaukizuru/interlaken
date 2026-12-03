@@ -11,8 +11,8 @@ import { ListSkeleton } from '@/components/ui/ListSkeleton';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { useSingleFlight } from '@/hooks/useSingleFlight';
 import { myFamilyApi, type CodeSent, type MyChild } from '@/services/myFamilyApi';
+import { gradeLine } from './gradeLabel';
 
-const gradeLine = (s: { grade: string; group: string }) => `${s.grade}${s.group ? ` ${s.group}` : ''}`;
 const initial = (name: string) => (name.trim().charAt(0) || '?').toUpperCase();
 
 /**
@@ -58,8 +58,8 @@ export function MyChildren() {
               {initial(c.name)}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-semibold text-ink">{c.name}</span>
-              <span className="block truncate text-xs text-subtle">{gradeLine(c)} · Matrícula {c.student_id}</span>
+              <span className="block break-words text-sm font-semibold text-ink">{c.name}</span>
+              <span className="block break-words text-xs text-subtle">{[gradeLine(c.grade, c.group), `Matrícula ${c.student_id}`].filter(Boolean).join(' · ')}</span>
             </span>
             {c.status !== 'active' && <Badge variant="neutral">{c.status_label}</Badge>}
             {c.own && data.children.length > 1 && <Badge variant="info">Esta cuenta</Badge>}

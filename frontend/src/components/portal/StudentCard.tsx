@@ -12,6 +12,7 @@ import { apiErrorMessage } from '@/lib/apiErrors';
 import { cafeteriaApi } from '@/services/api';
 import type { CafeteriaCard } from '@/types';
 import { BalanceWithPending, PendingProjectionNote } from '@/components/portal/BalanceWithPending';
+import { gradeLine } from '@/components/portal/gradeLabel';
 
 export interface Sibling { id: number; name: string }
 
@@ -72,7 +73,7 @@ export default function StudentCard({ card, footer, siblings = [], onPick }: {
   // account menu does; inline so lib/people stays out of the shared graph).
   const roleLine = staff
     ? (s.puesto && s.puesto !== 'sin_asignar' && s.puesto_label) || 'Personal del colegio'
-    : [s.grade, s.group && `Grupo ${s.group}`].filter(Boolean).join(' · ');
+    : gradeLine(s.grade, s.group);
   // «Saldo bajo» as on the cafetería page and the dashboard: not while paid
   // top-ups on their way reach the alert level (older APIs: the raw flag).
   const low = card.low_balance_alert ?? card.is_low_balance;
@@ -199,6 +200,30 @@ export default function StudentCard({ card, footer, siblings = [], onPick }: {
         className="mx-auto grid w-full max-w-4xl items-start gap-5 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] md:gap-6 xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] xl:gap-8 print:block"
       >
         <div className="mx-auto w-full max-w-[28rem] md:max-w-none print:mx-0 print:w-[85.6mm]">
+          {/* Whose credential: named buttons, above the card (D9, 2026-12-02;
+              were two unlabelled dots). A swipe on the card still works. */}
+          {siblings.length > 1 && (
+            <div className="mb-3 print:hidden">
+              <p id="cred-switch-label" className="mb-1.5 text-xs font-semibold text-subtle">Credencial de</p>
+              <div className="flex flex-wrap gap-1.5 rounded-md bg-cream-2 p-1" role="group" aria-labelledby="cred-switch-label">
+                {siblings.map((x, i) => {
+                  const current = x.id === s.id;
+                  return (
+                    <button
+                      key={x.id}
+                      type="button"
+                      onClick={() => pick(x.id, i > index ? 'next' : 'prev')}
+                      aria-pressed={current}
+                      className={`min-h-[44px] flex-1 rounded-sm px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 ${current ? 'bg-white text-purple shadow-card' : 'text-muted hover:text-ink'}`}
+                    >
+                      {x.name.split(' ')[0]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div ref={flipRef} className="cred-flip cursor-pointer select-none" data-flipped={flipped ? 'true' : 'false'}>
             <div key={s.id} className={`cred-flip-inner ${animate}`}>
               <div className="cred-side" aria-hidden={flipped || undefined}>
@@ -211,24 +236,6 @@ export default function StudentCard({ card, footer, siblings = [], onPick }: {
               )}
             </div>
           </div>
-
-          {siblings.length > 1 && (
-            <div className="mt-2 flex items-center justify-center gap-1 print:hidden" role="group" aria-label="Credenciales de la familia">
-              {siblings.map((x, i) => (
-                <button
-                  key={x.id}
-                  type="button"
-                  onClick={() => pick(x.id, i > index ? 'next' : 'prev')}
-                  aria-label={`Ver credencial de ${x.name.split(' ')[0]}`}
-                  aria-current={x.id === s.id ? 'true' : undefined}
-                  className="group flex h-8 w-8 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40"
-                >
-                  <span className={`block h-2.5 rounded-full transition-all motion-reduce:transition-none ${x.id === s.id ? 'w-6 bg-purple' : 'w-2.5 bg-ink/20 group-hover:bg-ink/40'}`} />
-                </button>
-              ))}
-              <span className="sr-only md:hidden">Deslice la credencial para ver la de sus hermanos.</span>
-            </div>
-          )}
 
           <div className="mt-3 grid grid-cols-[1fr_auto] gap-2 print:hidden">
             {card.code ? (
@@ -300,9 +307,10 @@ export default function StudentCard({ card, footer, siblings = [], onPick }: {
             ) : !s.photo && (
               <li className="flex gap-2">
                 <SquareUserRound size={16} className="mt-px flex-shrink-0 text-subtle" aria-hidden="true" />
+                {/* Said for whoever reads it (D9): no Google-account mechanics. */}
                 <span>{staff
-                  ? 'Sin foto todavía: aparecerá la de su cuenta de Google cuando inicie sesión con ella.'
-                  : 'Sin foto todavía: aparecerá la de la cuenta de Google del alumno cuando inicie sesión con ella.'}</span>
+                  ? 'Sin foto todavía. La credencial funciona igual: en caja la identifican por el código.'
+                  : 'Sin foto todavía. La credencial funciona igual: en caja identifican al alumno por el código.'}</span>
               </li>
             )}
           </ul>
