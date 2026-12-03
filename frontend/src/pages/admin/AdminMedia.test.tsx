@@ -73,4 +73,46 @@ describe('AdminMedia', () => {
     await user.click(screen.getByRole('button', { name: 'Continuar' }));
     await waitFor(() => expect(bulk).toHaveBeenCalledWith(expect.objectContaining({ action: 'add_tag', ids: [3], dry_run: true, payload: { tag: 'campus' } })));
   });
+
+  it('shows the images as a grid of cards that say «Sin texto alternativo», not a table (C24)', async () => {
+    const user = userEvent.setup();
+    list.mockResolvedValue({ data: { count: 2, next: null, previous: null, results: [
+      ASSET,
+      { ...ASSET, id: 4, filename: 'patio.jpg', alt: 'Patio de primaria', referenced: true, urls: { original: '/p.jpg', thumb: '/p-thumb.webp' } },
+    ] } } as never);
+    renderWithProviders(<AdminMedia />, { route: '/admin/contenido/medios' });
+    const grid = await screen.findByRole('list', { name: 'Imágenes de la biblioteca' });
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    const tiles = within(grid).getAllByTestId('media-tile');
+    expect(tiles).toHaveLength(2);
+    expect(within(tiles[0]).getByText('Sin texto alternativo')).toBeInTheDocument();
+    expect(screen.queryByText('Sin alt')).not.toBeInTheDocument();
+    expect(within(tiles[1]).getByText('Patio de primaria')).toBeInTheDocument();
+    expect(within(tiles[1]).getByText('En uso')).toBeInTheDocument();
+    // The larger variant, not the original, fills the card.
+    expect(tiles[1].querySelector('img')).toHaveAttribute('src', '/p-thumb.webp');
+    // Every card has a labelled way in; the modal keeps alt text, copy and delete.
+    await user.click(within(tiles[0]).getByRole('button', { name: 'Editar campus.jpg' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Detalles de la imagen' });
+    expect(within(dialog).getByRole('button', { name: /Eliminar/ })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /URL original/ })).toBeInTheDocument();
+  });
+
+  it('orders through a labelled select and selects the whole page (C24)', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AdminMedia />, { route: '/admin/contenido/medios' });
+    await screen.findByText('campus.jpg');
+    await user.selectOptions(screen.getByLabelText('Ordenar'), 'Sin texto alternativo primero');
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ ordering: 'alt' })));
+    await user.click(screen.getByRole('checkbox', { name: 'Seleccionar las de esta página' }));
+    expect(screen.getByRole('checkbox', { name: 'Seleccionar imagen campus.jpg' })).toBeChecked();
+    expect(within(screen.getByRole('region', { name: 'Acciones en lote' })).getByText('1')).toBeInTheDocument();
+  });
+
+  it('a search with no match offers «Limpiar filtros»', async () => {
+    list.mockResolvedValue({ data: { count: 0, next: null, previous: null, results: [] } } as never);
+    renderWithProviders(<AdminMedia />, { route: '/admin/contenido/medios?q=zzz' });
+    expect(await screen.findByText('Sin resultados')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Limpiar filtros' })).toBeInTheDocument();
+  });
 });
