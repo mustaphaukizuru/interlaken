@@ -465,6 +465,20 @@ describe('AdminCafeteria POS Loyverse queues', () => {
     expect(screen.getByText('Sin pendientes de quitar del POS')).toBeInTheDocument();
   });
 
+  it('a quiet day is one short line per queue, without the how-to text (C33)', async () => {
+    api.topups.mockResolvedValue(page([]));
+    await openTab(/POS Loyverse/);
+    expect(await screen.findByRole('region', { name: 'Cargar en POS' })).toHaveTextContent('Sin pendientes de carga en POS');
+    expect(await screen.findByRole('region', { name: 'Por aplicar (carga de las 7:30)' })).toHaveTextContent('Nada por aplicar');
+    expect(screen.getByRole('region', { name: 'Aplicadas hoy' })).toHaveTextContent('Ninguna aplicada hoy todavía.');
+    expect(screen.getByRole('region', { name: 'Quitar del POS' })).toBeInTheDocument();
+    // The long explanations come back with the first item.
+    expect(screen.queryByText(/Verifíquelas en MultiCobros/)).toBeNull();
+    expect(screen.queryByText(/Compárelas con lo que cargó/)).toBeNull();
+    // Developer words gone from the POS tab (C1).
+    expect(screen.queryByText(/modo anterior|simulación de Banorte/)).toBeNull();
+  });
+
   it('asks staff to verify an unverified Banorte approval in MultiCobros first', async () => {
     const unverified = {
       ...loadRow, banorte: { ...loadRow.banorte, verified_at: null, verified_by_name: '', needs_verification: true },

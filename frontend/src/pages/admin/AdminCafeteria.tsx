@@ -34,6 +34,7 @@ import { CardRefundConfirm } from '@/components/admin/CardRefundConfirm';
 import { MulticobrosUploadButton } from '@/components/admin/MulticobrosUploadButton';
 import { AppliedTodayList, ApplyPaidDialog, PaidTopUpQueue } from '@/components/admin/PaidTopUpQueue';
 import { PersonalTag } from '@/components/admin/PersonalTag';
+import { QuietQueue } from '@/components/admin/QuietQueue';
 import { AllergyTag } from '@/components/admin/CafeteriaAllergy';
 import { RowActionsMenu, type RowMenuItem } from '@/components/admin/RowActionsMenu';
 import { ARCHIVE_ACTION, DELETE_ACTION, RESTORE_ACTION, removalPlanNote } from '@/components/admin/studentActions';
@@ -911,7 +912,7 @@ function DepositsTab() {
 // ── POS Loyverse: load + unload queues ───────────────────────────────────────
 function PosLoadTab() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PaidTopUpQueue />
       <AutoLoadedToVerify />
       <AppliedTodayList />
@@ -1010,6 +1011,9 @@ function PosQueue({ kind, title, intro, emptyTitle, emptyText }: { kind: 'load' 
   // A Banorte approval reaches us through the parent's browser: staff match it
   // in MultiCobros before real money goes into the POS.
   const [verifying, setVerifying] = useState<TopUpLogEntry | null>(null);
+
+  // C33: an empty queue is one short line (it was a 450 px empty section).
+  if (!isLoading && !isError && count === 0) return <QuietQueue title={title} message={emptyTitle} />;
 
   const columns: Column<TopUpLogEntry>[] = [
     {
