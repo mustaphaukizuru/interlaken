@@ -49,6 +49,22 @@ describe('AdminPrivacyNotice (/admin/aviso-privacidad)', () => {
     expect(within(list).getByRole('link', { name: 'Ver la versión 2026.1' })).toHaveAttribute('href', '/admin/aviso-privacidad/1');
   });
 
+  it('only the current version says «Vigente desde»; an earlier one says it is earlier and what replaced it (C24)', async () => {
+    open('/admin/aviso-privacidad');
+    const list = await screen.findByRole('list', { name: 'Versiones del aviso de privacidad' });
+    const [currentRow, oldRow] = within(list).getAllByRole('listitem');
+    expect(within(currentRow).getByText(/^Vigente desde el 9 de julio de 2026/)).toBeInTheDocument();
+    expect(oldRow).not.toHaveTextContent(/Vigente desde/);
+    expect(oldRow).toHaveTextContent('Versión anterior: vigente del 10 de enero de 2026 al 9 de julio de 2026 · la reemplazó la 2026.3');
+  });
+
+  it('an earlier version opened on its own says it is earlier, not «Vigente desde» (C24)', async () => {
+    open('/admin/aviso-privacidad/1');
+    const meta = await screen.findByText(/Versión anterior: fue vigente desde el 10 de enero de 2026/);
+    // The status line (the preview below is the public page as it read then).
+    expect(meta).not.toHaveTextContent(/^Vigente desde/);
+  });
+
   it('«Nueva versión» creates a draft from the current text and opens it', async () => {
     const user = userEvent.setup();
     open('/admin/aviso-privacidad');
