@@ -183,8 +183,12 @@ export default function AdminCaja() {
           tableLabel="Ingresos en recepción por día"
         />
       ) : (
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <Card title="Registrar recarga">
+      // C12: the form card keeps its own height (a long list of today's
+      // top-ups no longer stretches it into an empty box) and, on a wide
+      // screen, stays in view while that list scrolls. The tab already says
+      // «Registrar recarga»: no second title.
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:items-start">
+        <Card className="xl:sticky xl:top-4">
           {done ? (
             <Outcome done={done} onNew={reset} />
           ) : (
@@ -204,7 +208,8 @@ export default function AdminCaja() {
                       aria-describedby="caja-search-help"
                     />
                   </label>
-                  <Button type="submit" variant="secondary" loading={lookup.isPending} className="min-h-[44px]">
+                  {/* C12: the form's one action is its primary button. */}
+                  <Button type="submit" loading={lookup.isPending} className="min-h-[44px]">
                     <ScanLine size={16} aria-hidden="true" /> Buscar
                   </Button>
                 </div>
@@ -391,6 +396,29 @@ function Outcome({ done, onNew }: { done: { topup: CajaTopUp; outcome: CajaOutco
   );
 }
 
+const TOTAL_METHODS: [DeskMethod, string][] = [['cash', 'Efectivo'], ['card', 'Tarjeta'], ['link', 'Liga de pago'], ['transfer', 'Transferencia']];
+
+/** C12: today's money as a small summary, the total first (it was a run-on sentence with no total). */
+function TodayTotals({ totals }: { totals: Record<DeskMethod | 'total' | 'count', number> }) {
+  return (
+    <dl className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Totales de hoy" aria-live="polite">
+      <div className="col-span-2 flex flex-wrap items-baseline justify-between gap-x-3 rounded-md bg-purple-light px-3 py-2 sm:col-span-4">
+        <dt className="text-sm font-semibold text-purple">Total de hoy</dt>
+        <dd className="flex items-baseline gap-2">
+          <span className="font-head text-xl font-bold tabular-nums text-ink">{formatMXN(totals.total / 100)}</span>
+          <span className="text-xs text-muted">{plural(totals.count, 'recarga', 'recargas')}</span>
+        </dd>
+      </div>
+      {TOTAL_METHODS.map(([key, label]) => (
+        <div key={key} className="rounded-md bg-cream-2 px-3 py-2">
+          <dt className="text-xs text-muted">{label}</dt>
+          <dd className={`text-sm font-semibold tabular-nums ${totals[key] ? 'text-ink' : 'text-muted'}`}>{formatMXN(totals[key] / 100)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 const STATE_BADGE: Record<string, { label: string; variant: 'success' | 'warning' | 'error' | 'neutral' | 'info' }> = {
   pushed: { label: 'Cargada', variant: 'success' },
   applied: { label: 'Aplicada', variant: 'success' },
@@ -417,18 +445,22 @@ function TodayList({ rows, loading, isAdmin }: { rows?: CajaTopUp[]; loading: bo
     onError: (e) => toast.error(apiErrorMessage(e, 'No se pudo marcar como verificada.')),
   });
 
-  // What the desk received today and still counts (the base of the corte de caja).
+  // What the desk received today and still counts (the base of the corte de
+  // caja), in centavos so the sum never drifts. Display only.
   const totals = useMemo(() => {
     const t: Record<DeskMethod, number> = { cash: 0, card: 0, link: 0, transfer: 0 };
-    for (const r of rows ?? []) if (r.state !== 'voided') t[r.desk_method] += Number(r.amount);
-    return t;
+    let count = 0;
+    for (const r of rows ?? []) {
+      if (r.state === 'voided') continue;
+      t[r.desk_method] += Math.round(Number(r.amount) * 100);
+      count += 1;
+    }
+    return { ...t, total: t.cash + t.card + t.link + t.transfer, count };
   }, [rows]);
 
   return (
     <Card title={isAdmin ? 'Recargas de hoy en recepción' : 'Mis recargas de hoy'}>
-      <p className="mb-3 text-sm text-muted" aria-live="polite">
-        Efectivo {formatMXN(totals.cash)} · Tarjeta {formatMXN(totals.card)} · Liga de pago {formatMXN(totals.link)} · Transferencia {formatMXN(totals.transfer)}
-      </p>
+      <TodayTotals totals={totals} />
       {loading ? <p className="text-sm text-muted">Cargando…</p> : !rows?.length ? (
         <p className="text-sm text-muted">Aún no hay recargas registradas hoy.</p>
       ) : (
