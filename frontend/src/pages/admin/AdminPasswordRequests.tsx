@@ -140,12 +140,8 @@ export default function AdminPasswordRequests() {
       <PageHeader
         title="Solicitudes de contraseña"
         subtitle="Las familias piden su contraseña por WhatsApp o correo; aquí se registra y se resuelve cada solicitud."
-        actions={(
-          <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={() => setLogOpen(true)}><Plus size={16} aria-hidden="true" /> Registrar solicitud</Button>
-            <ExportMenu filenamePrefix="solicitudes_contrasena" selectedCount={selection.count} fetch={fetchExport} />
-          </div>
-        )}
+        primary={<Button onClick={() => setLogOpen(true)}><Plus size={16} aria-hidden="true" /> Registrar solicitud</Button>}
+        secondary={<ExportMenu filenamePrefix="solicitudes_contrasena" selectedCount={selection.count} fetch={fetchExport} />}
       />
 
       <Card>

@@ -123,7 +123,7 @@ export default function AdminVisitsWeek() {
       <PageHeader title="Visitas · semana" subtitle={seesAdmissions
         ? 'Agenda semanal de visitas y exámenes de admisión. Reprograme con un clic y registre el resultado al terminar.'
         : 'Agenda semanal de clases abiertas y visitas individuales. Reprograme con un clic y registre el resultado al terminar.'}
-        actions={<Link to="/admin/visitas" className="btn-outline">Lista de visitas</Link>} />
+        secondary={<Link to="/admin/visitas" className="btn-secondary">Lista de visitas</Link>} />
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="inline-flex items-center gap-1">
           <Button size="sm" variant="ghost" onClick={() => setStart((s) => shiftWeek(s, -1))} aria-label="Semana anterior"><ChevronLeft size={16} /></Button>

@@ -63,7 +63,7 @@ describe('AdminAudit (reference page)', () => {
     expect(screen.getByText('Alumno #9')).toBeInTheDocument();
     expect(getAuditLog).toHaveBeenCalledWith({ page: 2, actor: 'ana', action: 'update', from: '2026-09-01', to: '2026-09-24', ordering: '-date' });
     expect(screen.getByRole('columnheader', { name: 'Fecha' })).toHaveAttribute('aria-sort', 'descending');
-    expect(screen.getByRole('tab', { name: 'Modificación' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('radio', { name: 'Modificación' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('button', { name: 'Quitar filtro: Usuario: “ana”' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Columnas/ })).toBeInTheDocument();
   });

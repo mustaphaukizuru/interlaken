@@ -17,6 +17,7 @@ import { fromRoster, type PickedStudent } from '@/components/admin/families/fami
 import { ARCHIVE_ACTION, DELETE_ACTION, RESTORE_ACTION, removalPlanNote } from '@/components/admin/studentActions';
 import { RowActionsMenu, type RowMenuItem } from '@/components/admin/RowActionsMenu';
 import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { DataTable, type Column } from '@/components/ui/DataTable';
@@ -444,16 +445,17 @@ function Roster({ personal }: { personal: boolean }) {
           subtitle={personal
             ? 'Personal del colegio que compra en cafetería: mismo saldo, recargas, estado de cuenta y credencial que los alumnos. Aquí también decide quién entra a la consola.'
             : 'Directorio de alumnos: búsqueda, filtros, acciones en lote, importación y exportación.'}
-          actions={(
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className="btn-pink" onClick={() => setCreateOpen(true)}>
-                <Plus size={16} aria-hidden="true" /> {personal ? 'Nuevo personal' : 'Nuevo alumno'}
-              </button>
-              <ExportMenu filenamePrefix={personal ? 'personal' : 'alumnos'} selectedCount={selection.count} fetch={fetchExport} />
+          primary={(
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus size={16} aria-hidden="true" /> {personal ? 'Nuevo personal' : 'Nuevo alumno'}
+            </Button>
+          )}
+          secondary={(
+            <>
               <Dropdown
                 width={260}
                 trigger={({ open, toggle }) => (
-                  <button type="button" className="btn-outline min-h-[44px] sm:min-h-[40px]" aria-haspopup="menu" aria-expanded={open} onClick={toggle}>
+                  <button type="button" className="btn-secondary" aria-haspopup="menu" aria-expanded={open} onClick={toggle}>
                     <MoreHorizontal size={16} aria-hidden="true" /> Más acciones
                   </button>
                 )}
@@ -474,7 +476,8 @@ function Roster({ personal }: { personal: boolean }) {
                   </div>
                 )}
               </Dropdown>
-            </div>
+              <ExportMenu filenamePrefix={personal ? 'personal' : 'alumnos'} selectedCount={selection.count} fetch={fetchExport} />
+            </>
           )}
         />
 
@@ -542,16 +545,10 @@ function Roster({ personal }: { personal: boolean }) {
           </Link>
         )}
 
-        <Card title={personal
-          ? `${count.toLocaleString('es-MX')} ${count === 1 ? 'persona del personal' : 'personas del personal'}`
-          : `${count.toLocaleString('es-MX')} ${count === 1 ? 'alumno' : 'alumnos'}`}>
-          {/* «1 alumno encontrado», never «1 alumnos encontrados» (QA 2026-11-24). */}
-          <p role="status" aria-live="polite" className="sr-only">
-            {count === 1
-              ? (personal ? '1 persona del personal encontrada' : '1 alumno encontrado')
-              : `${count} ${personal ? 'personas del personal encontradas' : 'alumnos encontrados'}`}
-          </p>
+        <Card>
+          {/* The count heading (C25) is the table's own: «1 alumno», never «1 alumnos». */}
           <DataTable<RosterStudent>
+            countLabel={personal ? ['persona del personal', 'personas del personal'] : ['alumno', 'alumnos']}
             // Each list keeps its own column choices (their columns differ).
             tableId={personal ? 'staff-roster' : 'students'}
             columns={columns}

@@ -118,12 +118,8 @@ export default function AdminPages() {
   return (
     <>
       <PageHeader title="Páginas del sitio" subtitle="Cada página pública aparece una vez. «Personalizar» o «Editar» abre el editor; el sitio no cambia hasta que se publica."
-        actions={(
-          <div className="flex flex-wrap gap-2">
-            {isAdmin && <ExportMenu filenamePrefix="paginas" selectedCount={selection.count} fetch={fetchExport} />}
-            {newPageButton}
-          </div>
-        )} />
+        primary={newPageButton}
+        secondary={isAdmin ? <ExportMenu filenamePrefix="paginas" selectedCount={selection.count} fetch={fetchExport} /> : null} />
 
       <div className="mb-4">
         <FilterBar

@@ -266,9 +266,9 @@ export default function AdminAnnouncements() {
       <PageHeader
         title="Comunicados"
         subtitle="Publica avisos para las familias, alumnos y personal."
-        actions={(
-          <div className="flex flex-wrap gap-2">
-            <ExportMenu formats={['csv', 'xlsx']} filenamePrefix="comunicados" selectedCount={selection.count} fetch={fetchExport} />
+        primary={<Button onClick={openNew}><Plus className="h-4 w-4" aria-hidden="true" /> Nuevo comunicado</Button>}
+        secondary={(
+          <>
             {canBroadcast ? (
               <Button variant="danger" onClick={openAlert}>
                 <Siren className="h-4 w-4" aria-hidden="true" /> Aviso urgente
@@ -278,12 +278,12 @@ export default function AdminAnnouncements() {
                 <Siren size={16} aria-hidden="true" /> Aviso urgente
               </RestrictedAction>
             )}
-            <Button onClick={openNew}><Plus className="h-4 w-4" /> Nuevo comunicado</Button>
-          </div>
+            <ExportMenu formats={['csv', 'xlsx']} filenamePrefix="comunicados" selectedCount={selection.count} fetch={fetchExport} />
+          </>
         )}
       />
 
-      <Card title={`${count.toLocaleString('es-MX')} comunicados`}>
+      <Card>
         <DataTable<Announcement>
           tableId="announcements"
           columns={columns}

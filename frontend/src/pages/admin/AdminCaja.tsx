@@ -20,6 +20,7 @@ import {
   type CajaAccount, type CajaOutcome, type CajaTopUp, type DeskMethod,
 } from '@/services/caja';
 import { ingresosApi } from '@/services/ingresos';
+import { Tab, TabStrip } from '@/components/ui/TabStrip';
 
 /** The portal's own maximum ($1,000, `CAFETERIA_TOPUP_MAX`): the server refuses more. */
 const MAX = 1000;
@@ -152,26 +153,21 @@ export default function AdminCaja() {
         <PageHeader
           title="Caja"
           subtitle="Registre aquí el dinero que recibe en recepción. La app lo carga primero en Loyverse y luego en el saldo: no lo cargue también en el POS."
-          actions={fullReport ? (
-            <Link to="/admin/ingresos" className="btn-outline min-h-[44px]">
+          secondary={fullReport ? (
+            <Link to="/admin/ingresos" className="btn-secondary">
               <ChartColumn size={16} aria-hidden="true" /> Reporte de ingresos
             </Link>
           ) : undefined}
         />
       </div>
-      <div role="tablist" aria-label="Caja" className="mb-4 inline-flex flex-wrap gap-1 rounded-md bg-cream-2 p-1" data-print="hide">
-        {tabs.map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={view === value}
-            onClick={() => setParams(value === 'registrar' ? {} : { vista: value }, { replace: true })}
-            className={`min-h-[44px] rounded-sm px-4 text-sm font-semibold ${view === value ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'}`}
-          >
-            {label}
-          </button>
-        ))}
+      <div className="mb-4" data-print="hide">
+        <TabStrip label="Caja" activeKey={view}>
+          {tabs.map(([value, label]) => (
+            <Tab key={value} selected={view === value} onClick={() => setParams(value === 'registrar' ? {} : { vista: value }, { replace: true })}>
+              {label}
+            </Tab>
+          ))}
+        </TabStrip>
       </div>
       {view === 'corte' ? <CorteCaja isAdmin={isAdmin} meId={meId} /> : view === 'reporte' ? (
         <IngresosReport

@@ -37,9 +37,9 @@ describe('AdminPasswordRequests (Data Ops Phase 3)', () => {
     renderWithProviders(<AdminPasswordRequests />, { route: '/admin/contrasenas' });
     expect(await screen.findByText('Marta Ruiz')).toBeInTheDocument();
     expect(portalApi.getPasswordRequests).toHaveBeenCalledWith({ page: 1, status: 'open' });
-    expect(screen.getByRole('tab', { name: /Pendientes/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: /Pendientes/ })).toHaveTextContent('2');
-    await userEvent.click(screen.getByRole('tab', { name: 'Todas' }));
+    expect(screen.getByRole('radio', { name: /Pendientes/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: /Pendientes/ })).toHaveTextContent('2');
+    await userEvent.click(screen.getByRole('radio', { name: 'Todas' }));
     await waitFor(() => expect(portalApi.getPasswordRequests).toHaveBeenLastCalledWith({ page: 1 }));
   });
 

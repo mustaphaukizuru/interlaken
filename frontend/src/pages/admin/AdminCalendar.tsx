@@ -107,16 +107,16 @@ export default function AdminCalendar() {
       <PageHeader
         title="Calendario escolar"
         subtitle="Fechas que las familias ven en las Novedades de su portal y en su calendario suscrito (.ics). Sin publicar = solo visible aquí."
-        actions={(
-          <div className="flex flex-wrap gap-2">
+        primary={<Button onClick={() => setEditing('new')}><Plus size={16} aria-hidden="true" /> Nuevo evento</Button>}
+        secondary={(
+          <>
             <Button variant="secondary" onClick={() => { void copyIcs(); }}><Link2 size={16} aria-hidden="true" /> Copiar liga .ics</Button>
             <Button variant="secondary" onClick={() => setImporting(true)}><Upload size={16} aria-hidden="true" /> Importar</Button>
             <ExportMenu filenamePrefix="calendario" selectedCount={selection.count} fetch={fetchExport} />
-            <Button onClick={() => setEditing('new')}><Plus size={16} aria-hidden="true" /> Nuevo evento</Button>
-          </div>
+          </>
         )}
       />
-      <Card title={`${count.toLocaleString('es-MX')} eventos`}>
+      <Card>
         <DataTable<SchoolEvent>
           tableId="calendar"
           columns={COLUMNS}

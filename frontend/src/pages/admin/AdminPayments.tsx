@@ -122,7 +122,7 @@ export default function AdminPayments() {
       <PageHeader
         title="Pagos en línea"
         subtitle="Registro de pagos: recargas de cafetería pagadas con tarjeta. Reembolsos y pagos en caja se gestionan en Cafetería."
-        actions={<ExportMenu filenamePrefix="pagos" selectedCount={selection.count} fetch={fetchExport} />}
+        secondary={<ExportMenu filenamePrefix="pagos" selectedCount={selection.count} fetch={fetchExport} />}
       />
 
       {summary.isError ? (
@@ -171,7 +171,7 @@ export default function AdminPayments() {
         </Card>
       )}
 
-      <Card title={`${count.toLocaleString('es-MX')} pagos`}>
+      <Card>
         <DataTable<Payment>
           tableId="payments"
           columns={COLUMNS}

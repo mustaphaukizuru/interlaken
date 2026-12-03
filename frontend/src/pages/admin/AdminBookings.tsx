@@ -16,7 +16,7 @@ import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { parseSort, serializeSort, type SortState } from '@/components/ui/SortableTh';
-import { PageHeader } from '@/components/layout/PageHeader';
+import { InPageHeader, PageHeader, PageHeaderSlot } from '@/components/layout/PageHeader';
 import { ExportMenu } from '@/components/admin/ExportMenu';
 import { FilterBar } from '@/components/admin/FilterBar';
 import { BulkActionBar } from '@/components/admin/BulkActionBar';
@@ -34,7 +34,6 @@ import {
 } from '@/hooks/queries/bookings';
 import { invalidateEntity } from '@/hooks/queries/keys';
 import { apiErrorMessage } from '@/lib/apiErrors';
-import { plural } from '@/lib/plural';
 import { shortDateTime } from '@/lib/tableFormat';
 import {
   BOOKING_SOURCE_OPTIONS, BOOKING_STATUS_OPTIONS, VISIT_TYPE_LABEL, VISIT_TYPE_OPTIONS, bookingStatusMeta, canMove, visitStarted,
@@ -46,6 +45,7 @@ import type { Booking } from '@/types';
 import { canOpen } from '@/lib/areas';
 import { useAuthStore } from '@/store/authStore';
 import { PassToAdmissionsDialog } from '@/components/admin/admissions/PassToAdmissionsDialog';
+import { Tab, TabStrip } from '@/components/ui/TabStrip';
 
 const WEEKDAYS = [
   { value: 1, label: 'Lun' },
@@ -701,8 +701,10 @@ function BookingsView() {
   };
 
   return (
-    <Card title={plural(count, 'reserva', 'reservas')}
-      action={<ExportMenu filenamePrefix="visitas" selectedCount={selection.count} fetch={fetchExport} />}>
+    <Card>
+      <InPageHeader slot="lista">
+        <ExportMenu filenamePrefix="visitas" selectedCount={selection.count} fetch={fetchExport} />
+      </InPageHeader>
       <DataTable<Booking>
         tableId="bookings"
         caption="Reservas de visitas"
@@ -934,12 +936,12 @@ function SlotsView({ onFormDirty }: { onFormDirty?: (dirty: boolean) => void }) 
       </Card>
 
       <Card
-        title={`${count.toLocaleString('es-MX')} horarios publicados`}
+        title="Horarios publicados"
         subtitle="Active, desactive, elimine o cargue horarios desde un archivo."
         action={(
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setImportOpen(true)}>
-              <Upload className="h-3.5 w-3.5" aria-hidden="true" /> Cargar horarios
+            <Button variant="secondary" onClick={() => setImportOpen(true)}>
+              <Upload size={16} aria-hidden="true" /> Cargar horarios
             </Button>
             <ExportMenu filenamePrefix="horarios_visita" selectedCount={selection.count} fetch={fetchExport} />
           </div>
@@ -1094,23 +1096,15 @@ export default function AdminBookings() {
       <PageHeader
         title="Visitas"
         subtitle="Reservas de visitas individuales (/agendar-visita), eventos de Puertas Abiertas (solo agenda interna, sin reserva en línea) y los horarios publicados."
+        secondary={<PageHeaderSlot name="lista" />}
       />
-      <div role="tablist" aria-label="Vista" className="inline-flex rounded-md bg-white p-1 shadow-card">
+      <TabStrip label="Vista" activeKey={view}>
         {VIEWS.map((t) => (
-          <button
-            key={t.value}
-            type="button"
-            role="tab"
-            aria-selected={view === t.value}
-            onClick={() => switchTo(t.value)}
-            className={`min-h-[44px] rounded-sm px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 ${
-              view === t.value ? 'bg-purple text-white' : 'text-muted hover:text-ink'
-            }`}
-          >
+          <Tab key={t.value} selected={view === t.value} onClick={() => switchTo(t.value)}>
             {t.label}
-          </button>
+          </Tab>
         ))}
-      </div>
+      </TabStrip>
       {view === 'reservas' ? <BookingsView /> : <SlotsView onFormDirty={setSlotFormDirty} />}
       <ConfirmDialog
         open={!!leave.pending || !!askView}

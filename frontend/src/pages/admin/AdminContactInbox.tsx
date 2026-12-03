@@ -146,9 +146,9 @@ export default function AdminContactInbox() {
       <PageHeader
         title="Mensajes del sitio"
         subtitle="Formulario de contacto y solicitudes de factura. Responda por correo y marque como atendido."
-        actions={<ExportMenu filenamePrefix="mensajes" selectedCount={selection.count} fetch={fetchExport} />}
+        secondary={<ExportMenu filenamePrefix="mensajes" selectedCount={selection.count} fetch={fetchExport} />}
       />
-      <Card title={`${count.toLocaleString('es-MX')} mensajes`}>
+      <Card>
         <DataTable<ContactMessage>
           tableId="contact-messages"
           columns={COLUMNS}

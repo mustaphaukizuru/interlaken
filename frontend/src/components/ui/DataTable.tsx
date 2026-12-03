@@ -599,7 +599,7 @@ export function DataTable<Row>({
   return (
     <>
       {countHeading && (
-        <p className="table-count" role="status" data-testid="table-count">{countHeading}</p>
+        <h2 className="table-count" aria-live="polite" data-testid="table-count">{countHeading}</h2>
       )}
       {hasToolbar && (
         <TableToolbarSlot.Provider value={slot}>

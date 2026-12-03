@@ -56,7 +56,7 @@ describe('AdminArco', () => {
     expect(list).toHaveBeenLastCalledWith({ page: 1, q: undefined, status: 'open', type: undefined, overdue: undefined, from: undefined, to: undefined, ordering: undefined });
     expect(screen.getByRole('alert')).toHaveTextContent('7 solicitudes vencidas');
     expect(screen.getByText('Vencida hace 21 d')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Abiertas' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('radio', { name: 'Abiertas' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('maps URL filters and the deadline sort; the legacy ?status= still works', async () => {

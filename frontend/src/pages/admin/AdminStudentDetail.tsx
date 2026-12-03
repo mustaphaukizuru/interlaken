@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { TabStrip } from '@/components/ui/TabStrip';
 import { useLocation, useNavigate, useParams, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import StudentCard from '@/components/portal/StudentCard';
@@ -7,13 +6,14 @@ import { cafeteriaApi } from '@/services/api';
 import type { CafeteriaCard } from '@/types';
 import { Printer } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArrowLeft, Coffee, Pencil, ShieldCheck, ShieldOff } from 'lucide-react';
+import { Archive, Coffee, Pencil, ShieldCheck, ShieldOff } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { RecordNotFound } from '@/components/admin/RecordNotFound';
 import { apiErrorStatus } from '@/lib/apiErrors';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { BackLink } from '@/components/layout/BackLink';
 import { StudentGuardians } from '@/components/admin/StudentGuardians';
 import { RestrictedAction } from '@/components/admin/RestrictedAction';
 import { StudentFamily } from '@/components/admin/families/StudentFamily';
@@ -33,6 +33,7 @@ import { useAuthStore } from '@/store/authStore';
 import { portalApi } from '@/services/api';
 import type { BulkActionDef } from '@/services/api';
 import type { StudentProfile } from '@/types';
+import { Tab, TabStrip } from '@/components/ui/TabStrip';
 
 /**
  * /admin/alumnos/:studentId — student file: identity, guardians, family
@@ -68,9 +69,7 @@ export default function AdminStudentDetail({ id, embedded = false, onDeleted }: 
   return (
     <>
       {!embedded && (
-        <Link to={list.to} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-muted hover:text-ink">
-          <ArrowLeft className="h-4 w-4" /> {list.label}
-        </Link>
+        <BackLink to={list.to} label={list.label} className="mb-1" />
       )}
 
       {isLoading ? (
@@ -206,7 +205,8 @@ function StudentDetailBody({ student, onDeleted }: { student: StudentProfile; on
         subtitle={staff
           ? `Código ${student.student_id} · ${student.puesto_label || 'Sin asignar'}`
           : `Matrícula ${student.student_id} · ${student.grade}${student.group ? ` ${student.group}` : ''}`}
-        actions={(
+        breadcrumbs={false}
+        secondary={(
           <>
             <button type="button" className="btn-outline" onClick={() => setEditOpen(true)}>
               <Pencil size={16} aria-hidden="true" /> Editar
@@ -250,12 +250,11 @@ function StudentDetailBody({ student, onDeleted }: { student: StudentProfile; on
       )}
 
       {/* One row that scrolls with a cue, the chosen tab in view (A7: «Histo…» was cut on phones). */}
-      <TabStrip label="Secciones del expediente" activeKey={tab} className="mb-4" listClassName="gap-1 rounded-md bg-cream-2 p-1">
+      <TabStrip label="Secciones del expediente" activeKey={tab} className="mb-4">
         {tabs.map((t) => (
-          <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} aria-label={t.label}
-            className={`min-h-[44px] whitespace-nowrap rounded-sm px-3 text-sm font-semibold transition-colors sm:min-h-[40px] sm:px-4 ${tab === t.key ? 'bg-white text-ink shadow-card' : 'text-muted hover:text-ink'}`}>
+          <Tab key={t.key} selected={tab === t.key} onClick={() => setTab(t.key)} aria-label={t.label}>
             {t.short ? <><span className="sm:hidden">{t.short}</span><span className="hidden sm:inline">{t.label}</span></> : t.label}
-          </button>
+          </Tab>
         ))}
       </TabStrip>
 

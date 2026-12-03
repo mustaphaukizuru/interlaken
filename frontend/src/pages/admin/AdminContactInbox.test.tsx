@@ -46,7 +46,7 @@ describe('AdminContactInbox', () => {
     expect(await screen.findByText('Informes de primaria')).toBeInTheDocument();
     expect(list).toHaveBeenLastCalledWith({ page: 1, q: undefined, handled: '0', from: undefined, to: undefined, ordering: undefined });
     expect(screen.getByText('Factura')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Pendientes' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('radio', { name: 'Pendientes' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('reads q, estado, dates and orden from the URL', async () => {
@@ -54,7 +54,7 @@ describe('AdminContactInbox', () => {
     await screen.findByText('Informes de primaria');
     expect(list).toHaveBeenLastCalledWith({ page: 2, q: 'rfc', handled: undefined, from: '2026-09-01', to: '2026-09-30', ordering: '-name' });
     expect(screen.getByRole('columnheader', { name: 'Nombre' })).toHaveAttribute('aria-sort', 'descending');
-    expect(screen.getByRole('tab', { name: 'Todos' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('radio', { name: 'Todos' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('shows the error state with a retry', async () => {

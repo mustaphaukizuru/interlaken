@@ -14,6 +14,8 @@ import {
   IMPORT_ACCEPT, IMPORT_MAX_BYTES, IMPORT_MAX_ROWS, importFormatOf, validateImportFile,
   type ImportApi, type ImportFormat, type ImportReport, type ImportRow, type ImportRowAction,
 } from '@/services/dataOps';
+import { FilterChip } from '@/components/ui/FilterChip';
+import { ChipRow } from '@/components/ui/TabStrip';
 
 export interface ImportHeader {
   key: string;
@@ -213,16 +215,16 @@ function ImportFlow({ entity, related, api, headers, templatePrefix, description
 
       {step === 2 && preview && counts && (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar por resultado">
-            <button type="button" aria-pressed={filter === null} onClick={() => setFilter(null)} className={`min-h-[36px] rounded-sm px-3 text-xs font-medium ${filter === null ? 'bg-purple text-white' : 'bg-cream-2 text-muted hover:text-ink'}`}>
-              Todas ({preview.total_rows})
-            </button>
+          <ChipRow kind="group" label="Filtrar por resultado" activeKey={filter ?? ''}>
+            <FilterChip kind="toggle" on={filter === null} onClick={() => setFilter(null)} count={preview.total_rows}>
+              Todas
+            </FilterChip>
             {IMPORT_ACTIONS.map((a) => (
-              <button key={a} type="button" aria-pressed={filter === a} onClick={() => setFilter(filter === a ? null : a)} className={`min-h-[36px] rounded-sm px-3 text-xs font-medium ${filter === a ? 'bg-purple text-white' : 'bg-cream-2 text-muted hover:text-ink'}`}>
-                {IMPORT_ACTION_META[a].label} ({counts[a]})
-              </button>
+              <FilterChip key={a} kind="toggle" on={filter === a} onClick={() => setFilter(filter === a ? null : a)} count={counts[a]}>
+                {IMPORT_ACTION_META[a].label}
+              </FilterChip>
             ))}
-          </div>
+          </ChipRow>
           <DataTable<ImportRow>
             columns={columns}
             rows={rows}

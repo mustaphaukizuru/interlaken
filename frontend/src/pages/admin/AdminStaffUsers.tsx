@@ -240,17 +240,17 @@ export default function AdminStaffUsers() {
       <PageHeader
         title="Usuarios del personal"
         subtitle="Administradores (todo el portal) y personal con su puesto: Secretaría, Recepción, Cafetería, Admisiones o áreas a la medida. Las cuentas superusuario se gestionan en el panel técnico."
-        actions={(
-          <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={() => setInviteOpen(true)}><Plus size={16} aria-hidden="true" /> Invitar</Button>
-            <button type="button" className="btn-outline min-h-[44px] text-sm sm:min-h-[40px]" onClick={() => setImportOpen(true)}>
+        primary={<Button onClick={() => setInviteOpen(true)}><Plus size={16} aria-hidden="true" /> Invitar</Button>}
+        secondary={(
+          <>
+            <button type="button" className="btn-secondary" onClick={() => setImportOpen(true)}>
               <FileUp size={16} aria-hidden="true" /> Importar
             </button>
             <ExportMenu filenamePrefix="usuarios" selectedCount={selection.count} fetch={fetchExport} />
-          </div>
+          </>
         )}
       />
-      <Card title={`${count.toLocaleString('es-MX')} ${count === 1 ? 'cuenta' : 'cuentas'}`}>
+      <Card>
         <DataTable<StaffUser>
           tableId="staff"
           columns={columns}

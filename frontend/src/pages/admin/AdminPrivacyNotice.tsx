@@ -11,7 +11,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowLeft, ArrowUp, ExternalLink, Eye, FilePlus2, Lock, PencilLine, Plus, Send, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ExternalLink, Eye, FilePlus2, Lock, PencilLine, Plus, Send, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card } from '@/components/ui/Card';
@@ -33,6 +33,8 @@ import { withDefaults } from '@/cms/blocks/specs';
 import { usePublishedPage } from '@/cms/published';
 import aviso, { AvisoHero, AvisoNoticeBody, sectionIcon, type PrivacyNotice } from '@/cms/sections/aviso';
 import { plural } from '@/lib/plural';
+import { Tab, TabStrip } from '@/components/ui/TabStrip';
+import { BackLink } from '@/components/layout/BackLink';
 
 const BASE = '/admin/aviso-privacidad';
 const LIST_KEY = ['legal-notices'] as const;
@@ -164,7 +166,7 @@ function VersionView({ id }: { id: number }) {
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['legal-notice-version', id], queryFn: async () => (await legalNoticesApi.get(id)).data, enabled: Number.isFinite(id),
   });
-  const back = <Link to={BASE} className="mb-3 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-purple hover:underline"><ArrowLeft size={16} aria-hidden="true" /> Todas las versiones</Link>;
+  const back = <BackLink to={BASE} label="Todas las versiones" className="mb-1" />;
   // A version that does not exist (or a wrong id): say so, never «Reintentar» (QA 2026-11-24).
   if (!Number.isFinite(id) || (isError && apiErrorStatus(error) === 404)) {
     return <>{back}<Card><RecordNotFound backTo={BASE} backLabel="Ver todas las versiones" /></Card></>;
@@ -182,7 +184,7 @@ function VersionView({ id }: { id: number }) {
 function PublishedView({ notice }: { notice: NoticeVersion }) {
   return (
     <>
-      <PageHeader title={`Aviso de privacidad ${notice.version}`} subtitle={notice.title} />
+      <PageHeader title={`Aviso de privacidad ${notice.version}`} subtitle={notice.title} breadcrumbs={false} />
       <Card className="mb-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-3">
@@ -304,16 +306,15 @@ function DraftEditor({ notice }: { notice: NoticeVersion }) {
 
   return (
     <>
-      <PageHeader title={`Borrador ${meta.version || notice.version}`} subtitle="Nada de esto se ve en el sitio hasta que publique la versión." />
+      <PageHeader title={`Borrador ${meta.version || notice.version}`} subtitle="Nada de esto se ve en el sitio hasta que publique la versión." breadcrumbs={false} />
 
-      <div className="mb-4 inline-flex rounded-md bg-white p-1 shadow-card" role="tablist" aria-label="Modo del borrador">
+      <TabStrip label="Modo del borrador" activeKey={tab} className="mb-4">
         {(['edit', 'preview'] as const).map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-sm px-4 text-sm font-semibold transition-colors ${tab === k ? 'bg-purple text-white' : 'text-muted hover:text-ink'}`}>
-            {k === 'edit' ? <><PencilLine size={15} aria-hidden="true" /> Editar</> : <><Eye size={15} aria-hidden="true" /> Vista previa</>}
-          </button>
+          <Tab key={k} selected={tab === k} onClick={() => setTab(k)} icon={k === 'edit' ? PencilLine : Eye}>
+            {k === 'edit' ? 'Editar' : 'Vista previa'}
+          </Tab>
         ))}
-      </div>
+      </TabStrip>
 
       {tab === 'preview' ? (
         <NoticePreview notice={{ ...meta, body }} />

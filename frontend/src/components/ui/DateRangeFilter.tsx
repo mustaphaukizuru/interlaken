@@ -1,5 +1,7 @@
 import { CalendarRange, X } from 'lucide-react';
 import { DateField } from './DateField';
+import { FilterChip } from '@/components/ui/FilterChip';
+import { ChipRow } from '@/components/ui/TabStrip';
 
 export interface DateRange {
   from: string;
@@ -82,21 +84,16 @@ export function DateRangeFilter({ value, onChange, idPrefix, className = '', inp
 
   return (
     <div className={`space-y-2 ${className}`}>
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Rango de fechas">
-        <CalendarRange size={15} className="text-subtle" aria-hidden="true" />
-        {DATE_PRESETS.map((p) => (
-          <button
-            key={p.key}
-            type="button"
-            aria-pressed={active === p.key}
-            onClick={() => onChange(p.range())}
-            className={`min-h-[32px] rounded-sm px-3 text-[13px] font-medium [@media(pointer:coarse)]:min-h-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 ${
-              active === p.key ? 'bg-purple text-white' : 'bg-cream-2 text-muted hover:text-ink'
-            }`}
-          >
-            {p.label}
-          </button>
-        ))}
+      {/* Filter chips (C2): outlined, a check on the chosen range, one row that scrolls. */}
+      <div className="flex items-center gap-1.5">
+        <CalendarRange size={16} className="shrink-0 text-subtle" aria-hidden="true" />
+        <ChipRow kind="group" label="Rango de fechas" activeKey={active ?? ''} className="min-w-0 flex-1">
+          {DATE_PRESETS.map((p) => (
+            <FilterChip key={p.key} kind="toggle" on={active === p.key} onClick={() => onChange(p.range())}>
+              {p.label}
+            </FilterChip>
+          ))}
+        </ChipRow>
         {dirty && (
           <button
             type="button"

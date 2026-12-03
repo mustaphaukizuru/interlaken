@@ -68,7 +68,8 @@ export function SentRow({ label, sentAt, buttonLabel, onSend, disabled, hint, di
         onClick={onSend}
         disabled={disabled}
         aria-describedby={why ? reasonId : undefined}
-        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-sm border-2 border-purple bg-white px-4 text-sm font-semibold text-purple transition hover:bg-purple hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 disabled:cursor-not-allowed disabled:opacity-50"
+        // The console's one secondary style (C10: the Expediente had a third one).
+        className="btn-secondary min-h-[44px] disabled:cursor-not-allowed"
       >
         <Send size={15} aria-hidden="true" /> {sentAt ? `${buttonLabel} de nuevo` : buttonLabel}
       </button>

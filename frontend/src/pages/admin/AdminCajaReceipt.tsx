@@ -1,7 +1,8 @@
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { Printer } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { BackLink } from '@/components/layout/BackLink';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import Logo from '@/components/ui/Logo';
@@ -22,9 +23,7 @@ export default function AdminCajaReceipt() {
   return (
     <div className="mx-auto max-w-md">
       <div className="mb-4 flex items-center justify-between" data-print="hide">
-        <Link to="/admin/caja" className="inline-flex items-center gap-1 text-sm font-semibold text-muted hover:text-ink">
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Caja
-        </Link>
+        <BackLink to="/admin/caja" label="Caja" />
         {data && (
           <Button onClick={() => window.print()} className="min-h-[44px]">
             <Printer size={16} aria-hidden="true" /> Imprimir

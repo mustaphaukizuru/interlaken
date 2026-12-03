@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuthStore } from '@/store/authStore';
 import { Breadcrumbs } from './Breadcrumbs';
 import { BackLink } from './BackLink';
@@ -60,6 +61,28 @@ export function PageHeader({ title, subtitle, primary, secondary, actions, back,
       </div>
     </>
   );
+}
+
+/**
+ * A place in the header that a list section below fills (`InPageHeader`):
+ * the section owns the state («Nuevo prospecto» opens its dialog, «Exportar»
+ * exports its filters and selection), the header shows the button where every
+ * page has it. Put it inside `primary` or `secondary`.
+ */
+export function PageHeaderSlot({ name }: { name: string }) {
+  return <span data-page-header-slot={name} className="contents" />;
+}
+
+/** Renders its children into the page header's `PageHeaderSlot` of that name. */
+export function InPageHeader({ slot, children }: { slot: string; children: ReactNode }) {
+  const [node, setNode] = useState<HTMLElement | null>(null);
+  // The header is above the section, so its slot is in the DOM by the time this runs.
+  useLayoutEffect(() => {
+    // The slot is another component's DOM node: it can only be found after the commit.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setNode(document.querySelector<HTMLElement>(`[data-page-header-slot="${slot}"]`));
+  }, [slot]);
+  return node ? createPortal(children, node) : null;
 }
 
 export default PageHeader;

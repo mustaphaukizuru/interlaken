@@ -241,11 +241,11 @@ describe('AdminStudents on DataTable v2 (Data Ops Phase 3)', () => {
       renderWithProviders(<><AdminStudents /><LocationProbe /></>, { route: '/admin/alumnos' });
       await screen.findByText('Ana López');
       expect(mockedStudents).toHaveBeenCalledWith({ page: 1, status: 'active' });
-      expect(screen.getByRole('tab', { name: 'Activo' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('radio', { name: 'Activo' })).toHaveAttribute('aria-checked', 'true');
 
-      await userEvent.click(screen.getByRole('tab', { name: 'Todos' }));
+      await userEvent.click(screen.getByRole('radio', { name: 'Todos' }));
       await waitFor(() => expect(mockedStudents).toHaveBeenLastCalledWith({ page: 1 }));
-      await userEvent.click(screen.getByRole('tab', { name: 'Activo' }));
+      await userEvent.click(screen.getByRole('radio', { name: 'Activo' }));
       await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/admin\/alumnos$/));
     });
 
@@ -253,7 +253,7 @@ describe('AdminStudents on DataTable v2 (Data Ops Phase 3)', () => {
       roster({ archived: 1 });
       const user = userEvent.setup();
       renderWithProviders(<AdminStudents />, { route: '/admin/alumnos' });
-      const tab = await screen.findByRole('tab', { name: /Archivados/ });
+      const tab = await screen.findByRole('radio', { name: /Archivados/ });
       await waitFor(() => expect(tab).toHaveTextContent('1'));
 
       await user.click(tab);

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Card } from '@/components/ui/Card';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
@@ -173,31 +174,26 @@ export default function AdminCafeteriaStudent() {
 
   return (
     <div className="space-y-6">
+      {/* C3: the same header as every console page (back link, primary on the right). */}
       <div>
-        <Link to="/admin/cafeteria" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
-          <ArrowLeft className="w-4 h-4" /> Volver a cafetería
-        </Link>
-      </div>
-
-      {/* Header: student + balance + actions */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-head text-fluid-xl font-bold leading-tight tracking-[-0.3px] text-ink">{balance.student.user.full_name}</h1>
-          <p className="text-muted text-sm mt-0.5">
-            Matrícula {balance.student.student_id} · {balance.student.grade} {balance.student.group}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <ExportMenu
-            label="Estado de cuenta"
-            formats={['csv', 'pdf']}
-            filenamePrefix={`estado_cafeteria_${balance.student.student_id}`}
-            fetch={(fmt) => fetchStatement(fmt)}
-          />
-          <Button size="sm" onClick={() => openAdjust(1)}>
-            <SlidersHorizontal className="w-3.5 h-3.5" /> Ajustar saldo
-          </Button>
-        </div>
+        <PageHeader
+          back={{ to: '/admin/cafeteria', label: 'Cafetería' }}
+          title={balance.student.user.full_name}
+          subtitle={`Matrícula ${balance.student.student_id} · ${balance.student.grade} ${balance.student.group}`.trim()}
+          primary={(
+            <Button onClick={() => openAdjust(1)}>
+              <SlidersHorizontal size={16} aria-hidden="true" /> Ajustar saldo
+            </Button>
+          )}
+          secondary={(
+            <ExportMenu
+              label="Estado de cuenta"
+              formats={['csv', 'pdf']}
+              filenamePrefix={`estado_cafeteria_${balance.student.student_id}`}
+              fetch={(fmt) => fetchStatement(fmt)}
+            />
+          )}
+        />
       </div>
 
       {/* Allergies, only under the school's switch (Ajustes) and the family's authorisation. */}

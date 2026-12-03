@@ -125,15 +125,9 @@ export default function AdminForms() {
   return (
     <>
       <PageHeader title="Formularios" subtitle="Cree formularios para el sitio, elija el buzón que recibe cada envío y atienda las respuestas."
-        actions={(
-          canEdit ? (
-            <div className="flex flex-wrap gap-2">
-              <ExportMenu filenamePrefix="formularios" selectedCount={selection.count} fetch={fetchExport} />
-              <Button onClick={() => setEditing(EMPTY)}><Plus size={16} aria-hidden="true" /> Nuevo formulario</Button>
-            </div>
-          ) : null
-        )} />
-      <Card title={`${count.toLocaleString('es-MX')} formularios`}>
+        primary={canEdit ? <Button onClick={() => setEditing(EMPTY)}><Plus size={16} aria-hidden="true" /> Nuevo formulario</Button> : null}
+        secondary={canEdit ? <ExportMenu filenamePrefix="formularios" selectedCount={selection.count} fetch={fetchExport} /> : null} />
+      <Card>
         <DataTable<FormDefinitionAdmin>
           tableId="forms"
           columns={columns}

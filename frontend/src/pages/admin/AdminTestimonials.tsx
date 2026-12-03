@@ -114,13 +114,9 @@ export default function AdminTestimonials() {
   return (
     <>
       <PageHeader title="Testimonios" subtitle="Frases de familias y egresados que aparecen en Inicio y Admisiones. El orden menor aparece primero."
-        actions={(
-          <div className="flex flex-wrap gap-2">
-            <ExportMenu filenamePrefix="testimonios" selectedCount={selection.count} fetch={fetchExport} />
-            <Button onClick={() => setEditing('new')}><Plus size={16} aria-hidden="true" /> Nuevo testimonio</Button>
-          </div>
-        )} />
-      <Card title={`${count.toLocaleString('es-MX')} testimonios`}>
+        primary={<Button onClick={() => setEditing('new')}><Plus size={16} aria-hidden="true" /> Nuevo testimonio</Button>}
+        secondary={<ExportMenu filenamePrefix="testimonios" selectedCount={selection.count} fetch={fetchExport} />} />
+      <Card>
         <DataTable<Testimonial>
           tableId="testimonials"
           columns={columns}

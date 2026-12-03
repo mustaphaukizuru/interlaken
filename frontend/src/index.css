@@ -404,10 +404,14 @@
   .page-header__primary,
   .page-header__secondary { @apply flex flex-wrap items-center gap-2; }
   .page-header__actions :is(button, a) { @apply min-h-[44px]; }
+  /* A slot a section has not filled (PageHeaderSlot) takes no room. */
+  .page-header__primary:has(> .contents:only-child:empty) { display: none; }
   @media (max-width: 639px) {
-    .page-header__primary > *,
+    .page-header__primary > :not(.contents),
+    .page-header__primary > .contents > *,
     .page-header__primary > * > button { width: 100%; }
-    .page-header__secondary > * { flex: 1 1 auto; }
+    .page-header__secondary > :not(.contents),
+    .page-header__secondary > .contents > * { flex: 1 1 auto; }
     .page-header__secondary > * > button { width: 100%; }
   }
   /* «231 alumnos» above every console list (DataTable, C25). */

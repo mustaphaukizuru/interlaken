@@ -80,8 +80,8 @@ describe('ImportDialog', () => {
     expect(within(table).getAllByRole('row')).toHaveLength(4);
     expect(within(table).getByText('Duplicado de la fila 2')).toBeInTheDocument();
     expect(within(table).getByText('CURP sin validar')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Error (1)' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Error (1)' }));
+    expect(screen.getByRole('button', { name: /^Error\s*1$/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^Error\s*1$/ }));
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2);
 
     await userEvent.click(screen.getByRole('button', { name: 'Descargar reporte de errores' }));

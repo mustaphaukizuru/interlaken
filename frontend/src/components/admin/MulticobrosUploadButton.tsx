@@ -10,8 +10,9 @@ export function MulticobrosUploadButton({ className }: { className?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="sm" variant="secondary" className={className} onClick={() => setOpen(true)}>
-        <FileUp className="h-3.5 w-3.5" aria-hidden="true" /> Subir reporte de MultiCobros
+      {/* One height with the buttons beside it, one line from tablet up (C10). */}
+      <Button variant="secondary" className={className} onClick={() => setOpen(true)}>
+        <FileUp size={16} aria-hidden="true" /> Subir reporte de MultiCobros
       </Button>
       {open && (
         <Suspense fallback={null}>

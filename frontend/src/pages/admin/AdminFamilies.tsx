@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Eye, Lightbulb, Link2, Plus, Unlink, UsersRound, XCircle } from 'lucide-react';
-import { PageHeader } from '@/components/layout/PageHeader';
+import { InPageHeader, PageHeader, PageHeaderSlot } from '@/components/layout/PageHeader';
+import { Tab, TabStrip } from '@/components/ui/TabStrip';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -12,7 +13,6 @@ import { DataTable, type Column } from '@/components/ui/DataTable';
 import { parseSort, serializeSort, type SortState } from '@/components/ui/SortableTh';
 import { ExportMenu } from '@/components/admin/ExportMenu';
 import { FilterBar } from '@/components/admin/FilterBar';
-import { StatusTabs } from '@/components/admin/StatusTabs';
 import { BulkActionBar } from '@/components/admin/BulkActionBar';
 import { BulkConfirmDialog } from '@/components/admin/BulkConfirmDialog';
 import { FamilyLinkDialog } from '@/components/admin/families/FamilyLinkDialog';
@@ -74,7 +74,7 @@ function Kids({ students }: { students: FamilyStudent[] }) {
  *   goes through the same preview of who gains access.
  */
 export default function AdminFamilies() {
-  const { get } = useUrlFilters();
+  const { get, set } = useUrlFilters();
   const view = get('vista') === SUGGESTIONS ? SUGGESTIONS : '';
   const [creating, setCreating] = useState(false);
   const { data: suggestionCount } = useFamilySuggestions({});
@@ -85,23 +85,23 @@ export default function AdminFamilies() {
       <PageHeader
         title="Familias"
         subtitle="Hermanos agrupados: con cualquiera de sus cuentas, la familia ve a todos sus hijos en el portal."
-        actions={(
+        primary={(
           <Button onClick={() => setCreating(true)}>
             <Plus size={16} aria-hidden="true" /> Nueva familia
           </Button>
         )}
+        secondary={<PageHeaderSlot name="lista" />}
       />
 
-      <StatusTabs
-        paramKey="vista"
-        allLabel={null}
-        label="Vista"
-        className="mb-4"
-        options={[
-          { value: '', label: 'Familias', count: familyCount?.count },
-          { value: SUGGESTIONS, label: 'Sugerencias', count: suggestionCount?.count },
-        ]}
-      />
+      {/* Two views of the page, so tabs, not filter chips (C2). */}
+      <TabStrip label="Vista" activeKey={view || 'familias'} className="mb-4">
+        {([['', 'Familias', familyCount?.count], [SUGGESTIONS, 'Sugerencias', suggestionCount?.count]] as const).map(([value, label, n]) => (
+          <Tab key={label} selected={view === value} onClick={() => set({ vista: value || null, page: null })}>
+            {label}
+            {n !== undefined && <span className="rounded-full bg-cream px-1.5 text-xs font-semibold tabular-nums text-muted">{n.toLocaleString('es-MX')}</span>}
+          </Tab>
+        ))}
+      </TabStrip>
 
       {view === SUGGESTIONS ? <SuggestionsView /> : <FamiliesView onCreate={() => setCreating(true)} />}
 
@@ -160,6 +160,9 @@ function FamiliesView({ onCreate }: { onCreate: () => void }) {
 
   return (
     <Card>
+      <InPageHeader slot="lista">
+        <ExportMenu filenamePrefix="familias" selectedCount={selection.count} fetch={fetchExport} />
+      </InPageHeader>
       <DataTable<FamilyRow>
         tableId="families"
         columns={columns}
@@ -188,9 +191,7 @@ function FamiliesView({ onCreate }: { onCreate: () => void }) {
           <FilterBar
             search={{ placeholder: 'Familia, alumno o matrícula…', label: 'Buscar familias' }}
             selects={[{ key: 'tamano', label: 'Tamaño', options: SIZE_OPTIONS, allLabel: 'Cualquier tamaño' }]}
-          >
-            <ExportMenu filenamePrefix="familias" selectedCount={selection.count} fetch={fetchExport} />
-          </FilterBar>
+          />
         )}
         bulkBar={(
           <BulkActionBar

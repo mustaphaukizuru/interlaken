@@ -278,13 +278,12 @@ export default function AdminSettings() {
       <PageHeader
         title="Ajustes del sitio"
         subtitle="Datos de contacto y redes que se muestran en el sitio público."
-        actions={
+        primary={
           <Button
             onClick={() => save.mutate()}
             loading={save.isPending}
             disabled={!loaded}
             title={loaded ? undefined : 'Disponible cuando carguen los ajustes actuales'}
-            className="min-h-[44px] w-full sm:w-auto"
           >
             <Save className="h-4 w-4" /> Guardar
           </Button>

@@ -152,12 +152,8 @@ export default function AdminArco() {
       <PageHeader
         title="Solicitudes ARCO"
         subtitle="Acceso, rectificación, cancelación y oposición. Plazo legal: 20 días hábiles desde la recepción. Las que llegan a privacidad@ o por WhatsApp se registran aquí."
-        actions={(
-          <div className="flex flex-wrap gap-2">
-            <ExportMenu filenamePrefix="solicitudes_arco" selectedCount={selection.count} fetch={fetchExport} />
-            <Button onClick={() => setIntake(true)}><Plus size={16} aria-hidden="true" /> Registrar solicitud recibida</Button>
-          </div>
-        )}
+        primary={<Button onClick={() => setIntake(true)}><Plus size={16} aria-hidden="true" /> Registrar solicitud recibida</Button>}
+        secondary={<ExportMenu filenamePrefix="solicitudes_arco" selectedCount={selection.count} fetch={fetchExport} />}
       />
       {overdue > 0 && (
         <p className="mb-4 flex items-center gap-2 rounded-md border border-coral-200 bg-coral-50 px-4 py-2 text-sm text-coral-700" role="alert">
