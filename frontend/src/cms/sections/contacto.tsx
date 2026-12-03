@@ -383,14 +383,10 @@ function ContactMapView(p: MapProps) {
   const info = (
     <div className={embed ? 'lg:col-span-4' : ''}>
       <div className="flex items-start justify-between gap-4 lg:flex-col lg:justify-start lg:gap-0">
+        {/* No address line here: the facade card above already shows it with its own
+            directions button, and the footer a third time (live check 12-02, E17). */}
         <div className="lg:order-2">
           {p.title && <h2 className="font-head text-fluid-xl font-bold text-ink">{t(p.title)}</h2>}
-          {settings.address && (
-            <p className="mt-2 flex items-start gap-2 text-base leading-relaxed text-muted">
-              <MapPin size={18} className="mt-1 shrink-0 text-green-dark" aria-hidden="true" />
-              <span>{settings.address}</span>
-            </p>
-          )}
         </div>
         {art && <Illustration name={art} size={150} fluid className="w-[88px] shrink-0 lg:order-1 lg:mb-5 lg:w-[150px]" />}
       </div>
@@ -529,7 +525,7 @@ export const sections = [
       f.illustration('illustration', 'Ilustración', { hint: 'Junto a la dirección. Sin elegir, el pin en el mapa.' }),
     ],
     defaults: {
-      title: 'Cómo llegar', mapsLabel: 'Abrir en Google Maps', embed: MAP_EMBED,
+      title: 'Ubicación en el mapa', mapsLabel: 'Abrir en Google Maps', embed: MAP_EMBED,
       mapTitle: 'Mapa — Colegio Interlaken, Av. de los Reyes 67, Tlalnepantla',
       illustration: 'ubicacion',
     },

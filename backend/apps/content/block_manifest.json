@@ -1314,7 +1314,7 @@
         "illustration": "select"
       },
       "defaults": {
-        "title": "Cómo llegar",
+        "title": "Ubicación en el mapa",
         "mapsLabel": "Abrir en Google Maps",
         "embed": "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3759.6587772437156!2d-99.20946797478247!3d19.556257781749714!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x85d21d6c27c972e1%3A0x3c76d65bc761079b!2sCollege%20Interlaken%20%2F%20ADCE%20Education!5e0!3m2!1sen!2smx!4v1783605176683!5m2!1sen!2smx",
         "mapTitle": "Mapa — Colegio Interlaken, Av. de los Reyes 67, Tlalnepantla",
