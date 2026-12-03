@@ -154,7 +154,7 @@ function CaseView({ detail, isAdmin }: { detail: CaseDetail; isAdmin: boolean })
       />
 
       <div className="card mb-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className={`flex flex-wrap items-center gap-3 ${detail.closed ? 'justify-start' : 'justify-between'}`}>
           <div className="flex flex-wrap items-center gap-2">
             {/* Announced when an outcome moves the case (aria-live). C16: a closed
                 case says so once, in the banner below; the chip stays for screen readers. */}

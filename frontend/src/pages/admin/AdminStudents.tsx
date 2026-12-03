@@ -578,7 +578,7 @@ function Roster({ personal }: { personal: boolean }) {
             resizable
             pinFirstColumn
             pinActions
-            selection={selection}
+            selection={nobodyYet ? undefined : selection}
             // 2xl: the student opens in the panel beside the list; closing it points at the row.
             openKey={twoPane ? selectedId : null}
             rowActions={(s) => (

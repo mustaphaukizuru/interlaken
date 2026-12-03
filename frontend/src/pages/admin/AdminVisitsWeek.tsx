@@ -140,8 +140,8 @@ export default function AdminVisitsWeek() {
         // C14: each sample is a small card with the same coloured edge as the
         // cards in the week (the round dots looked like radio buttons).
         <ul className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted" aria-label="Simbología">
-          <li className="inline-flex items-center gap-1.5"><span className="h-4 w-6 rounded-sm border border-line border-l-[3px] border-l-purple bg-white" aria-hidden="true" /> Visita</li>
-          <li className="inline-flex items-center gap-1.5"><span className="h-4 w-6 rounded-sm border border-pink/30 border-l-[3px] border-l-pink bg-pink-light" aria-hidden="true" /> Examen de admisión</li>
+          <li className="inline-flex items-center gap-1.5"><span className="h-3.5 w-5 rounded-none border border-line border-l-[3px] border-l-purple bg-white" aria-hidden="true" /> Visita</li>
+          <li className="inline-flex items-center gap-1.5"><span className="h-3.5 w-5 rounded-none border border-pink/30 border-l-[3px] border-l-pink bg-pink-light" aria-hidden="true" /> Examen de admisión</li>
           {exams.isError && <li className="text-coral-700" role="status">No se pudieron cargar los exámenes.</li>}
         </ul>
       )}

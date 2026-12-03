@@ -191,7 +191,7 @@ function IngresosTable({ report: r, label }: { report: Report; label: string }) 
             if (!grouped || !isDesk(c.key)) return channelHead(c);
             // The «Recepción» group heading, once, over its columns.
             return i === r.channels.findIndex((x) => isDesk(x.key)) ? (
-              <th key="desk" scope="colgroup" colSpan={desk.length} className="whitespace-nowrap border-b border-line pb-1 pr-3 pt-2 text-center">Recepción</th>
+              <th key="desk" scope="colgroup" colSpan={desk.length} className="whitespace-nowrap border-b border-line pb-1 pr-3 pt-2 text-left">Recepción</th>
             ) : null;
           })}
           <th scope="col" rowSpan={grouped ? 2 : undefined} className={`${head} text-right align-bottom`}>Total</th>

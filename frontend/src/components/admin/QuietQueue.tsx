@@ -21,7 +21,7 @@ export function QuietQueue({ title, message, actions, children }: {
     <section aria-label={title} className="card !py-3.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <CheckCircle2 className="h-5 w-5 shrink-0 text-green-700" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-56">
           <h2 className="font-head text-[15px] font-semibold leading-snug text-ink">{title}</h2>
           <p className="text-sm text-muted">{message}</p>
         </div>

@@ -410,7 +410,8 @@ export function SyncHealthPanel({ actions, defaultOpen = false }: { actions?: Re
             onClick={() => setOpen((o) => !o)}
             className="inline-flex min-h-[44px] items-center gap-2 rounded-sm px-1 text-left text-sm text-ink hover:text-purple focus:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 disabled:cursor-default"
           >
-            <span className="font-semibold">Estado de la sincronización</span>
+            {/* Short on a phone so the summary stays on the same line. */}
+            <span className="font-semibold"><span className="sm:hidden">Sincronización</span><span className="hidden sm:inline">Estado de la sincronización</span></span>
             {summary ? (
               <span className={`inline-flex items-center gap-1 ${SUMMARY_TONE[summary.tone]}`}>
                 <SummaryIcon size={15} className="shrink-0" aria-hidden="true" />
