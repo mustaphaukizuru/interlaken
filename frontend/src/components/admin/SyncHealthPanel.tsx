@@ -1,11 +1,14 @@
-import { useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { formatMXN } from '@/lib/format';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { invalidateEntity } from '@/hooks/queries/keys';
 import { STUDENTS_ENTITY, STUDENTS_RELATED } from '@/hooks/queries/studentKeys';
 import { format, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { AlertTriangle, CheckCircle2, CloudUpload, HelpCircle, History, Link2Off, ListChecks, PlugZap, RefreshCw, Scale, Timer, Users, Zap, DatabaseBackup } from 'lucide-react';
+import {
+  AlertTriangle, CheckCircle2, ChevronDown, CloudUpload, History, Info, Link2Off, ListChecks, PlugZap, RefreshCw, Scale,
+  Timer, Users, Zap, DatabaseBackup,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -57,20 +60,31 @@ function hoursSince(iso: string | null): number | null {
   return (Date.now() - new Date(iso).getTime()) / 36e5;
 }
 
-interface Check {
+/** The on-demand roster sync, in the office's words (C1: no «roster»). */
+export const SYNC_PEOPLE_LABEL = 'Actualizar alumnos desde Loyverse';
+
+export interface Check {
   key: string;
   icon: typeof PlugZap;
   tone: Tone;
+  /** Plain Spanish for the office: what is happening. */
   label: string;
+  /** Plain Spanish for the office: what it means and what to do. */
   detail: string;
+  /** For a superuser only («Detalles técnicos»): job names, paths, settings, raw errors. */
+  tech?: string;
 }
 
 /**
- * Turn the raw health payload into the questions an admin is actually
- * asking, in the order that makes them diagnostic: a dead token makes every
- * later signal meaningless, an unlinked roster explains "unmatched", a stale
- * cursor means nothing is polling, and a fresh cursor with a stale ledger is
- * the signature of receipts arriving that nobody recognises as wallet spend.
+ * Turn the raw health payload into the questions the office actually asks, in
+ * the order that makes them diagnostic: a dead connection makes every later
+ * signal meaningless, an unlinked roster explains "unmatched", a stopped
+ * check means nothing is read, and a running check with no purchases is the
+ * signature of receipts arriving that nobody recognises as wallet spend.
+ *
+ * C1 (live check 2026-12-02): every `label` and `detail` is for school staff
+ * (no «roster», «webhook», «token», file paths or settings); what support
+ * needs goes in `tech`, shown to superusers behind «Detalles técnicos».
  */
 export function buildChecks(h: SyncHealth): Check[] {
   // Older builds have no last_poll_at yet; fall back to the cursor so the light
@@ -110,25 +124,27 @@ export function buildChecks(h: SyncHealth): Check[] {
   const rosterLabel = rosterIssues.length > 0 && parked > 0
     ? [...rosterIssues, `${plural(parked, 'recibo', 'recibos')} sin alumno`] : rosterIssues;
 
-  return [
+  const checks: Check[] = [
     {
       key: 'api',
       icon: PlugZap,
       tone: h.loyverse_ok ? 'ok' : 'bad',
-      label: h.loyverse_ok ? 'Loyverse responde' : 'Loyverse no responde',
+      label: h.loyverse_ok ? 'Loyverse responde' : 'La app no se comunica con Loyverse',
+      // The server already words the reason for the office (`loyverse_error_es`).
       detail: h.loyverse_ok
-        ? 'El token es válido y la API está disponible.'
-        : `${h.loyverse_error || 'Sin detalle.'} Nada puede sincronizarse hasta resolverlo.`,
+        ? 'La app se comunica con Loyverse sin problema.'
+        : `${h.loyverse_error || 'Sin detalle. Avise a soporte técnico.'} Mientras tanto no se actualizan compras ni saldos.`,
     },
     {
       key: 'poll',
       icon: Timer,
       tone: pollStale ? 'bad' : 'ok',
-      label: pollStale ? 'El sondeo no está corriendo' : 'Sondeo al día',
+      label: pollStale ? 'La lectura de compras está detenida' : 'Compras al día',
       detail: pollStale
-        ? `Última corrida del sondeo: ${ago(pollAt)}. Si no corre cada 5 minutos, `
-          + 'los saldos solo se mueven cuando alguien presiona Sincronizar.'
-        : `Corrió ${ago(pollAt)}; último recibo leído ${ago(h.last_purchases_cursor)}.`,
+        ? `Última lectura: ${ago(pollAt)}. Debe correr cada 5 minutos; mientras tanto los saldos solo se `
+          + 'mueven al presionar «Sincronizar todos». Avise a soporte técnico.'
+        : `La app leyó Loyverse ${ago(pollAt)}; última compra leída ${ago(h.last_purchases_cursor)}.`,
+      tech: `Sondeo de recibos (cada 5 min): última corrida ${pollAt ?? 'nunca'}; cursor ${h.last_purchases_cursor ?? 'vacío'}.`,
     },
     {
       key: 'roster_sync',
@@ -139,28 +155,30 @@ export function buildChecks(h: SyncHealth): Check[] {
       tone: rosterStale ? 'bad' : 'ok',
       label: rosterStale
         ? (h.last_roster_sync_at
-          ? `El roster no se ha sincronizado desde ${format(new Date(h.last_roster_sync_at), "d 'de' MMMM, HH:mm", { locale: es })}`
-          : 'El roster nunca se ha sincronizado con Loyverse')
-        : `Roster sincronizado ${ago(h.last_roster_sync_at ?? null)}`,
+          ? `Los datos de los alumnos no se actualizan desde el ${format(new Date(h.last_roster_sync_at), "d 'de' MMMM, HH:mm", { locale: es })}`
+          : 'Los datos de los alumnos nunca se han actualizado desde Loyverse')
+        : `Datos de los alumnos al día (${ago(h.last_roster_sync_at ?? null)})`,
       detail: rosterStale
         // Plain Spanish for the office (QA 2026-11-24: it said «revise `crontab -l`»).
-        ? 'Debe correr cada madrugada a las 06:07. Los cambios que la '
-          + 'oficina hace en Loyverse (grado, nombre, código) no llegan a la app hasta entonces: use '
-          + 'Sincronizar roster ahora y, si mañana sigue en rojo, avise a soporte técnico: la tarea '
-          + 'programada del servidor no está corriendo.'
-        : 'Grado, nombre y Código Loyverse de cada alumno siguen a Loyverse. Corre cada madrugada '
-          + 'a las 06:07, o ahora mismo con el botón.',
+        ? 'Debe correr cada madrugada a las 06:07. Los cambios que la oficina hace en Loyverse (grado, '
+          + `nombre, código) no llegan a la app hasta entonces: use «${SYNC_PEOPLE_LABEL}» y, si mañana `
+          + 'sigue en rojo, avise a soporte técnico.'
+        : 'Grado, nombre y código Loyverse de cada alumno se copian de Loyverse cada madrugada a las 06:07, '
+          + 'o en el momento con el botón de abajo.',
+      tech: `sync_roster (cron 06:07): última corrida escrita ${h.last_roster_sync_at ?? 'nunca'}.`,
     },
     {
       key: 'webhook',
       icon: Zap,
       // A dead hook is a warning, not a failure: the 5-minute poll still runs.
       tone: hookStale ? 'warn' : 'ok',
-      label: hookStale ? 'Sin entregas en tiempo real' : 'Tiempo real activo',
+      label: hookStale ? 'Sin avisos al instante de Loyverse' : 'Avisos al instante activos',
       detail: hookStale
-        ? `Última entrega de Loyverse: ${ago(h.last_webhook_at)}. Las ventas siguen llegando cada 5 minutos por el sondeo; `
-          + 'revise que el webhook en Loyverse apunte a interlaken.edu.mx.'
-        : `Loyverse avisó ${ago(h.last_webhook_at)} (${h.last_webhook_type || 'evento'}). Compras y recargas llegan en segundos.`,
+        ? `Último aviso de Loyverse: ${ago(h.last_webhook_at)}. Las ventas siguen llegando cada 5 minutos; `
+          + 'si mañana sigue así, avise a soporte técnico.'
+        : `Loyverse avisó ${ago(h.last_webhook_at)}: compras y recargas llegan en segundos.`,
+      tech: `Webhook de Loyverse: última entrega ${h.last_webhook_at ?? 'nunca'} (${h.last_webhook_type || 'sin tipo'}); `
+        + 'debe apuntar a interlaken.edu.mx con la URL secreta.',
     },
     {
       key: 'linked',
@@ -183,9 +201,9 @@ export function buildChecks(h: SyncHealth): Check[] {
       detail: h.purchases_last_7d > 0
         ? `Último movimiento ${ago(h.last_transaction_at)}.`
         : pollStale
-          ? 'Esperado si el sondeo no corre: primero resuelva el sondeo.'
-          : 'El sondeo corre pero no registra nada: probablemente el POS cobra el monedero '
-            + 'de una forma que el lector de recibos no reconoce.',
+          ? 'Es de esperar mientras la lectura de compras esté detenida.'
+          : 'La app lee Loyverse pero no registra ninguna compra: puede que el POS cobre el saldo de una '
+            + 'forma que la app no reconoce. Avise a soporte técnico.',
     },
     {
       key: 'drift',
@@ -195,25 +213,31 @@ export function buildChecks(h: SyncHealth): Check[] {
       // only needs to act if it survives the night.
       tone: !audit ? 'warn' : drifting === 0 ? 'ok' : 'warn',
       label: !audit
-        ? 'Sin conciliación reciente'
+        ? 'Saldos sin comparar con Loyverse'
         : drifting === 0
           ? 'Saldos conciliados con Loyverse'
           : `${plural(drifting, 'alumno', 'alumnos')} con saldo por encima de Loyverse`,
       detail: !audit
-        ? 'El sondeo aún no ha comparado el plantel completo con Loyverse.'
+        ? 'La app aún no ha comparado los saldos de todos los alumnos con Loyverse.'
         : drifting === 0
           ? `${plural(audit.compared, 'alumno comparado', 'alumnos comparados')} ${ago(audit.at)}`
             + (audit.deferred > 0 ? `; ${audit.deferred} en espera por movimientos recientes.` : '.')
-          : `Diferencia total ${formatMXN(driftTotal)} (${ago(audit.at)}). Si persiste después del `
-            + 'repaso nocturno, revise la pestaña Reconciliación.',
+          : `Diferencia total ${formatMXN(driftTotal)} (${ago(audit.at)}). Si sigue después de la `
+            + 'revisión nocturna, revise la pestaña Reconciliación.',
     },
-    {
+  ];
+
+  // The Loyverse side of the roster. Before the first full comparison there
+  // is nothing to say (the drift light already says it has not compared), and
+  // «alineado» would contradict «N alumnos sin vincular» above (C1).
+  if (audit || rosterIssues.length > 0) {
+    checks.push({
       key: 'roster',
       icon: Users,
       tone: rosterIssues.length === 0 ? 'ok' : 'warn',
-      label: rosterIssues.length === 0 ? 'Plantel alineado con Loyverse' : rosterLabel.join(', '),
+      label: rosterIssues.length === 0 ? 'Clientes de Loyverse en orden' : rosterLabel.join(', '),
       detail: rosterIssues.length === 0
-        ? 'Ningún alumno sin cliente en Loyverse ni cliente de alumno sin vincular.'
+        ? 'Ningún alumno apunta a un cliente que ya no existe y ningún cliente nuevo de Loyverse espera vínculo.'
           + (audit?.profiles_total
             ? ` ${plural(audit.profiles_total, 'tarjeta sincronizada', 'tarjetas sincronizadas')}, ${audit.profiles_staff ?? 0} de personal.`
             : '')
@@ -221,7 +245,10 @@ export function buildChecks(h: SyncHealth): Check[] {
         : 'Un alumno sin cliente en Loyverse ya no puede comprar en cafetería: en Alumnos, el aviso '
           + '«Revisarlos» los lista para eliminarlos o darlos de baja. Los alumnos nuevos se vinculan '
           + 'solos cada madrugada y sus recibos pendientes se aplican en ese momento.',
-    },
+    });
+  }
+
+  checks.push(
     {
       key: 'backup',
       icon: DatabaseBackup,
@@ -231,8 +258,9 @@ export function buildChecks(h: SyncHealth): Check[] {
         ? (h.backup && !h.backup.ok ? 'El respaldo de anoche falló' : 'Sin respaldo reciente')
         : `Respaldo nocturno ${ago(h.backup?.at ?? null)}`,
       detail: backupStale
-        ? `Último respaldo correcto: ${ago(h.backup?.ok ? h.backup.at : null)}. Mientras tanto no existe una copia reciente de los datos.`
-        : `${Math.round((h.backup?.size ?? 0) / 1024)} KB, guardado en el servidor. Corre cada noche a las 02:30.`,
+        ? `Último respaldo correcto: ${ago(h.backup?.ok ? h.backup.at : null)}. Mientras tanto no existe una copia reciente de los datos. Avise a soporte técnico.`
+        : `${Math.round((h.backup?.size ?? 0) / 1024)} KB, guardado en el servidor. Se hace cada noche a las 02:30.`,
+      tech: h.backup ? `backup-db.sh: ${h.backup.path} → ${h.backup.target} (${h.backup.at}).` : 'backup-db.sh aún no ha reportado.',
     },
     {
       key: 'offsite',
@@ -248,17 +276,21 @@ export function buildChecks(h: SyncHealth): Check[] {
             ? 'Aún no hay copia externa'
             : offsiteStale ? 'Sin copia externa reciente' : `Copia externa ${ago(offsiteAt)}`,
       detail: !offsiteConfigured
-        ? 'El respaldo solo existe en el propio servidor: si el servidor se pierde, se pierde con él. '
-          + 'Configure un bucket privado para la copia cifrada (BACKUP_S3_* en deploy/.env, ver '
-          + 'docs/DEPLOY_HOSTINGER_VPS.md).'
-          + (rawOffsiteError ? ` Último intento: ${rawOffsiteError}.` : '')
+        ? 'El respaldo solo está guardado en el propio servidor: si el servidor se pierde, se pierde con él. '
+          + 'Pida a soporte técnico que active la copia externa cifrada.'
         : offsiteError
-          ? `${offsiteError}. Última copia correcta: ${ago(offsiteAt)}. Revise /var/log/interlaken/backup.log en el servidor.`
+          ? `${offsiteError}. Última copia correcta: ${ago(offsiteAt)}. Avise a soporte técnico.`
           : offsiteAt === null
-            ? 'Está configurada, pero todavía no se ha guardado ninguna. Se hace cada noche justo después del respaldo.'
+            ? 'Está activada, pero todavía no se ha guardado ninguna. Se hace cada noche justo después del respaldo.'
             : offsiteStale
               ? `Última copia correcta: ${ago(offsiteAt)}. Debe hacerse cada noche justo después del respaldo.`
               : 'Cifrada con la llave del colegio antes de salir del servidor: solo se abre con la llave privada.',
+      tech: !offsiteConfigured
+        ? 'Configure un bucket privado: BACKUP_S3_* en deploy/.env (docs/DEPLOY_HOSTINGER_VPS.md).'
+          + (rawOffsiteError ? ` Último intento: ${rawOffsiteError}.` : '')
+        : offsiteError
+          ? `Revise /var/log/interlaken/backup.log en el servidor. Destino: ${h.backup?.offsite ?? 'sin dato'}.`
+          : h.backup?.offsite ? `Destino: ${h.backup.offsite}.` : undefined,
     },
     {
       key: 'drill',
@@ -271,17 +303,35 @@ export function buildChecks(h: SyncHealth): Check[] {
           ? 'La prueba de restauración falló'
           : drillStale ? 'La prueba de restauración dejó de correr' : `Respaldo restaurable (prueba ${ago(drill.at)})`,
       detail: !drill
-        ? 'Corre sola el primer domingo de cada mes a las 04:00: restaura el respaldo más reciente en una '
+        ? 'Se hace sola el primer domingo de cada mes a las 04:00: abre el respaldo más reciente en una '
           + 'base aparte, cuenta los registros y la borra. Aún no ha reportado ninguna.'
         : !drill.ok
-          ? `${ago(drill.at)}: ${drill.detail || 'sin detalle'}. Revise /var/log/interlaken/restore-drill.log en el servidor.`
+          ? `${ago(drill.at)}. Avise a soporte técnico.`
           : drillStale
-            ? `Última prueba ${ago(drill.at)}. Debe correr el primer domingo de cada mes: avise a soporte técnico para que revise la tarea programada del servidor.`
-            : `Se restauró ${drill.dump || 'el respaldo'} en una base aparte`
+            ? `Última prueba ${ago(drill.at)}. Debe hacerse el primer domingo de cada mes: avise a soporte técnico.`
+            : `Se abrió el respaldo en una base aparte`
               + (drill.detail ? `: ${drillCounts(drill.detail)}.` : '.'),
+      tech: drill
+        ? `restore-db.sh: ${drill.dump || 'sin archivo'}${drill.detail ? ` (${drill.detail})` : ''}`
+          + (!drill.ok ? '. Revise /var/log/interlaken/restore-drill.log en el servidor.' : '.')
+        : undefined,
     },
-  ];
+  );
+  return checks;
 }
+
+/** The one line the collapsed panel shows: ⚠ only when something actually fails (C1). */
+export function healthSummary(checks: Check[]): { tone: Tone; text: string } {
+  const bad = checks.filter((c) => c.tone === 'bad').length;
+  const warn = checks.filter((c) => c.tone === 'warn').length;
+  if (bad) {
+    return { tone: 'bad', text: [plural(bad, 'falla', 'fallas'), warn ? plural(warn, 'aviso', 'avisos') : ''].filter(Boolean).join(', ') };
+  }
+  if (warn) return { tone: 'warn', text: `Funciona, con ${plural(warn, 'aviso', 'avisos')}` };
+  return { tone: 'ok', text: 'Todo en orden' };
+}
+
+const SUMMARY_TONE: Record<Tone, string> = { ok: 'text-green-dark', warn: 'text-amber', bad: 'text-coral-dark' };
 
 /**
  * "¿Está funcionando la sincronización?" as a panel.
@@ -289,9 +339,15 @@ export function buildChecks(h: SyncHealth): Check[] {
  * This was previously answerable only by SSH-ing to the server and reading the
  * cron log, so in practice nobody could answer it — the balances just drifted
  * and the cause stayed invisible.
+ *
+ * C1 (live check 2026-12-02): Saldos opens on the balances. The checks sit
+ * behind one line («Estado de la sincronización · Todo en orden») that opens
+ * them; `actions` (the tab's own refresh buttons) share that line.
  */
-export function SyncHealthPanel() {
+export function SyncHealthPanel({ actions, defaultOpen = false }: { actions?: ReactNode; defaultOpen?: boolean }) {
   const queryClient = useQueryClient();
+  const [open, setOpen] = useState(defaultOpen);
+  const bodyId = useId();
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['cafeteria-sync-health'],
     queryFn: async () => (await cafeteriaApi.syncHealth()).data,
@@ -314,7 +370,7 @@ export function SyncHealthPanel() {
       setPreview(null);
       const s = r.summary;
       toast.success(
-        `Roster sincronizado: ${plural(s.created, 'alta', 'altas')}, ${plural(s.updated, 'actualizado', 'actualizados')}, ${plural(s.renamed, 'nombre', 'nombres')}, `
+        `Alumnos actualizados desde Loyverse: ${plural(s.created, 'alta', 'altas')}, ${plural(s.updated, 'actualizado', 'actualizados')}, ${plural(s.renamed, 'nombre', 'nombres')}, `
         + `${plural(s.linked, 'vinculado', 'vinculados')}`
         + (s.possible_leavers ? `, ${s.possible_leavers} sin grado en Loyverse (posible baja)` : '')
         + '.',
@@ -324,87 +380,104 @@ export function SyncHealthPanel() {
       // Admin list data (Data Ops hooks layer): ['admin', <entity>, …].
       void invalidateEntity(queryClient, STUDENTS_ENTITY, [...STUDENTS_RELATED, 'cafeteria-customers']);
     },
-    onError: (e: unknown) => toast.error(apiErrorMessage(e, 'No se pudo sincronizar el roster con Loyverse.')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, 'No se pudo actualizar los alumnos desde Loyverse.')),
   });
 
-  if (isError && !data) {
-    return (
-      <section aria-label="Estado de la sincronización" className="mb-4">
-        <div className={`flex flex-wrap items-start justify-between gap-2 rounded-md border px-3 py-2.5 ${TONE.bad}`} role="alert">
-          <div className="flex min-w-0 items-start gap-2.5">
-            <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-            <div className="min-w-0">
-              <p className="text-[13px] font-semibold">No se pudo consultar el estado de la sincronización</p>
-              <p className="mt-0.5 text-[12px] leading-relaxed text-muted">
-                No sabemos si la sincronización con Loyverse está funcionando. Reintente; si persiste, revise el servidor.
-              </p>
-            </div>
-          </div>
-          <Button variant="secondary" size="sm" loading={isFetching} onClick={() => refetch()}>
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Reintentar
-          </Button>
-        </div>
-      </section>
-    );
-  }
-  if (isLoading || !data) return null;
-  const checks = buildChecks(data);
-  const worst: Tone = checks.some((c) => c.tone === 'bad')
-    ? 'bad' : checks.some((c) => c.tone === 'warn') ? 'warn' : 'ok';
+  const failed = isError && !data;
+  const checks = data ? buildChecks(data) : [];
+  const summary = data ? healthSummary(checks) : null;
+  const SummaryIcon = summary?.tone === 'bad' ? AlertTriangle : summary?.tone === 'warn' ? Info : CheckCircle2;
+  const apiDown = checks.some((c) => c.key === 'api' && c.tone === 'bad');
+  const technical = data?.show_technical ? checks.filter((c) => c.tech) : [];
 
   return (
-    <section aria-label="Estado de la sincronización" className="mb-4">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-1.5 font-head text-[13px] font-bold uppercase tracking-wider text-subtle">
-          Estado de la sincronización
-          {worst === 'ok' ? (
-            <CheckCircle2 size={14} className="text-green-dark" aria-label="Todo en orden" />
-          ) : (
-            <AlertTriangle size={14} className={worst === 'bad' ? 'text-coral' : 'text-amber'} aria-label="Requiere atención" />
-          )}
-        </h2>
-        <Button
-          variant="secondary"
-          size="sm"
-          loading={previewRoster.isPending}
-          onClick={() => previewRoster.mutate()}
-          title="Muestra primero qué cambiaría (vincular, importar y actualizar grado, nombre y código desde Loyverse) y luego lo aplica; lo mismo que corre cada madrugada."
-        >
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Sincronizar roster ahora
-        </Button>
+    <section aria-label="Estado de la sincronización" className="mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {failed ? (
+          <div className="flex min-h-[44px] flex-wrap items-center gap-2 text-sm font-semibold text-coral-dark">
+            <AlertTriangle size={16} className="shrink-0" aria-hidden="true" />
+            <span role="alert">No se pudo consultar el estado de la sincronización</span>
+            <Button variant="ghost" size="sm" loading={isFetching} onClick={() => refetch()}>
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Reintentar
+            </Button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={bodyId}
+            disabled={isLoading || !data}
+            onClick={() => setOpen((o) => !o)}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-sm px-1 text-left text-sm text-ink hover:text-purple focus:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 disabled:cursor-default"
+          >
+            <span className="font-semibold">Estado de la sincronización</span>
+            {summary ? (
+              <span className={`inline-flex items-center gap-1 ${SUMMARY_TONE[summary.tone]}`}>
+                <SummaryIcon size={15} className="shrink-0" aria-hidden="true" />
+                {summary.text}
+              </span>
+            ) : <span className="text-muted">Consultando…</span>}
+            {data && <ChevronDown size={16} className={`shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />}
+          </button>
+        )}
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      <ul className="grid gap-2 sm:grid-cols-2">
-        {checks.map((c) => {
-          const Icon = c.tone === 'ok' ? CheckCircle2 : c.icon;
-          return (
-            <li key={c.key} className={`flex items-start gap-2.5 rounded-md border px-3 py-2.5 ${TONE[c.tone]}`}>
-              <Icon size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-              <div className="min-w-0">
-                <p className="text-[13px] font-semibold">{c.label}</p>
-                <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{c.detail}</p>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      <Modal open={!!preview} onClose={() => setPreview(null)} title="Sincronizar roster con Loyverse" maxWidth={560}>
+
+      {data && open && (
+        <div id={bodyId} className="mt-2 space-y-2 rounded-md bg-cream-2 p-3">
+          {apiDown && (
+            <p className="text-[13px] text-ink">Mientras la app no se comunique con Loyverse, los demás avisos pueden no ser exactos.</p>
+          )}
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {checks.map((c) => {
+              const Icon = c.tone === 'ok' ? CheckCircle2 : c.icon;
+              return (
+                <li key={c.key} className={`flex items-start gap-2.5 rounded-md border bg-white px-3 py-2.5 ${TONE[c.tone]}`}>
+                  <Icon size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-semibold">{c.label}</p>
+                    <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{c.detail}</p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <p className="max-w-xl text-[12px] text-muted">
+              Grado, nombre y código de cada alumno se copian de Loyverse cada madrugada. Para no esperar, actualícelos ahora: primero verá qué cambiaría.
+            </p>
+            <Button variant="secondary" size="sm" loading={previewRoster.isPending} onClick={() => previewRoster.mutate()}>
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> {SYNC_PEOPLE_LABEL}
+            </Button>
+          </div>
+          {technical.length > 0 && (
+            <details className="rounded-sm border border-line bg-white px-3 py-2 text-[12px] text-muted">
+              <summary className="min-h-[32px] cursor-pointer font-semibold text-ink">Detalles técnicos</summary>
+              <dl className="mt-1 space-y-1">
+                {technical.map((c) => (
+                  <div key={c.key}>
+                    <dt className="sr-only">{c.label}</dt>
+                    <dd className="break-words font-mono">{c.tech}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          )}
+        </div>
+      )}
+
+      <Modal open={!!preview} onClose={() => setPreview(null)} title={SYNC_PEOPLE_LABEL} maxWidth={560}>
         {preview && <RosterPreview report={preview} />}
         <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={() => setPreview(null)}>Cancelar</Button>
-          <Button loading={syncRoster.isPending} onClick={() => syncRoster.mutate()}>Aplicar sincronización</Button>
+          <Button loading={syncRoster.isPending} onClick={() => syncRoster.mutate()}>Aplicar cambios</Button>
         </div>
       </Modal>
-      {worst !== 'ok' && (
-        <p className="mt-2 flex items-start gap-1.5 text-[12px] text-subtle">
-          <HelpCircle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
-          Resuelva de arriba hacia abajo: una falla temprana hace que las siguientes no signifiquen nada.
-        </p>
-      )}
     </section>
   );
 }
 
-/** Dry-run summary shown before «Aplicar sincronización». */
+/** Dry-run summary shown before «Aplicar cambios». */
 function RosterPreview({ report }: { report: RosterSyncReport }) {
   const s = report.summary;
   const changes = report.import?.changes ?? [];
@@ -419,7 +492,7 @@ function RosterPreview({ report }: { report: RosterSyncReport }) {
         <li className="rounded-sm bg-cream-2 p-2 text-center"><span className="block text-lg font-bold text-ink">{s.linked}</span><span className="text-xs text-subtle">{pluralWord(s.linked, 'vínculo', 'vínculos')}</span></li>
       </ul>
       {s.possible_leavers > 0 && <p className="text-xs text-amber">{plural(s.possible_leavers, 'alumno', 'alumnos')} sin grado en Loyverse (posible baja): no se {s.possible_leavers === 1 ? 'da' : 'dan'} de baja automáticamente.</p>}
-      {nothing && <p className="text-xs text-subtle">No hay cambios pendientes: el roster ya coincide con Loyverse.</p>}
+      {nothing && <p className="text-xs text-subtle">No hay cambios pendientes: los alumnos ya coinciden con Loyverse.</p>}
       {changes.length > 0 && (
         <ul className="max-h-48 divide-y divide-line/60 overflow-y-auto rounded-sm border border-line text-xs" aria-label="Cambios">
           {changes.slice(0, 50).map((c, i) => (

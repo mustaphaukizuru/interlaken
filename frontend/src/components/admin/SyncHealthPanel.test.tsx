@@ -14,7 +14,7 @@ vi.mock('react-hot-toast', () => ({
 }));
 
 import toast from 'react-hot-toast';
-import { buildChecks, SyncHealthPanel } from './SyncHealthPanel';
+import { buildChecks, healthSummary, SyncHealthPanel } from './SyncHealthPanel';
 import { cafeteriaApi, type SyncHealth } from '@/services/api';
 import { renderWithProviders } from '@/test/renderWithProviders';
 
@@ -118,7 +118,10 @@ describe('buildChecks — real-time and backup lights', () => {
     const c = check({ backup_offsite_configured: false, backup: { ...base.backup!, offsite: null, offsite_at: null } }, 'offsite');
     expect(c.tone).toBe('warn');
     expect(c.label).toBe('Sin copia externa');
-    expect(c.detail).toMatch(/BACKUP_S3_/);
+    // C1: the setting names are for a superuser («Detalles técnicos»), not the office.
+    expect(c.detail).not.toMatch(/BACKUP_S3_|deploy/);
+    expect(c.detail).toMatch(/soporte técnico/);
+    expect(c.tech).toMatch(/BACKUP_S3_/);
   });
 
   it('off-site: green when fresh, red when configured but old, missing or failed', () => {
@@ -181,27 +184,65 @@ describe('buildChecks — the Roster light (2026-09-24: sync_roster had never ru
   it('is green with the last run time when the daily job ran within 30 h', () => {
     const c = check({ last_roster_sync_at: hoursAgo(3) }, 'roster_sync');
     expect(c.tone).toBe('ok');
-    expect(c.label).toMatch(/^Roster sincronizado hace/);
+    expect(c.label).toMatch(/^Datos de los alumnos al día \(hace/);
     expect(c.detail).toMatch(/06:07/);
   });
 
   it('is red after 30 h and names the date it last ran plus what to do, in plain Spanish (QA 2026-11-24)', () => {
     const c = check({ last_roster_sync_at: hoursAgo(31) }, 'roster_sync');
     expect(c.tone).toBe('bad');
-    expect(c.label).toMatch(/^El roster no se ha sincronizado desde /);
+    expect(c.label).toMatch(/^Los datos de los alumnos no se actualizan desde el /);
     expect(c.detail).toMatch(/avise a soporte técnico/);
-    expect(c.detail).not.toMatch(/crontab|cron\b/);
-    expect(c.detail).toMatch(/Sincronizar roster ahora/);
+    expect(c.detail).not.toMatch(/crontab|cron\b|roster/);
+    expect(c.detail).toMatch(/Actualizar alumnos desde Loyverse/);
   });
 
   it('is red, not "never" in fine print, when it has never run', () => {
     const c = check({ last_roster_sync_at: null }, 'roster_sync');
     expect(c.tone).toBe('bad');
-    expect(c.label).toBe('El roster nunca se ha sincronizado con Loyverse');
+    expect(c.label).toBe('Los datos de los alumnos nunca se han actualizado desde Loyverse');
   });
 });
 
-describe('SyncHealthPanel — Sincronizar roster ahora', () => {
+describe('buildChecks — words for the office (C1, live check 2026-12-02)', () => {
+  const broken: Partial<SyncHealth> = {
+    loyverse_ok: false, loyverse_error: 'Loyverse rechazó la clave de acceso de la app. Avise a soporte técnico.',
+    last_poll_at: null, last_purchases_cursor: null, last_roster_sync_at: null, last_webhook_at: null,
+    purchases_last_7d: 0, linked_students: 4, stale_links: 3,
+    backup: { ...base.backup!, ok: false, offsite_error: 'falló la subida', offsite_at: null },
+    backup_offsite_configured: false,
+    restore_drill: { ...base.restore_drill!, ok: false, detail: 'código 3' },
+  };
+
+  it('no developer words in any label or detail, healthy or broken', () => {
+    for (const h of [base, { ...base, ...broken }, { ...base, ...broken, wallet_audit: null }]) {
+      for (const c of buildChecks(h as SyncHealth)) {
+        expect(`${c.label} ${c.detail}`).not.toMatch(/roster|webhook|sondeo|token|BACKUP_S3|deploy\/|\/var\/log|\.sh\b|crontab|bucket/i);
+      }
+    }
+  });
+
+  it('keeps the server paths and settings for «Detalles técnicos»', () => {
+    const checks = buildChecks({ ...base, ...broken } as SyncHealth);
+    const tech = checks.map((c) => c.tech ?? '').join(' ');
+    expect(tech).toMatch(/BACKUP_S3_/);
+    expect(tech).toMatch(/restore-drill\.log/);
+    expect(tech).toMatch(/sync_roster/);
+  });
+
+  it('says nothing about the Loyverse customers before the first full comparison (no «en orden» beside «sin vincular»)', () => {
+    expect(buildChecks({ ...base, wallet_audit: null, linked_students: 7 }).some((c) => c.key === 'roster')).toBe(false);
+    expect(check({ wallet_audit: null, stale_links: 2 }, 'roster').tone).toBe('warn');
+  });
+
+  it('the one-line summary: ⚠ only when a check fails', () => {
+    expect(healthSummary(buildChecks(base))).toEqual({ tone: 'ok', text: 'Todo en orden' });
+    expect(healthSummary(buildChecks({ ...base, last_webhook_at: null }))).toEqual({ tone: 'warn', text: 'Funciona, con 1 aviso' });
+    expect(healthSummary(buildChecks({ ...base, last_webhook_at: null, last_poll_at: hoursAgo(3) }))).toEqual({ tone: 'bad', text: '1 falla, 1 aviso' });
+  });
+});
+
+describe('SyncHealthPanel — one line, then the checks and «Actualizar alumnos desde Loyverse»', () => {
   const syncHealth = vi.mocked(cafeteriaApi.syncHealth);
   const syncRoster = vi.mocked(cafeteriaApi.syncRoster);
 
@@ -210,7 +251,47 @@ describe('SyncHealthPanel — Sincronizar roster ahora', () => {
     syncHealth.mockResolvedValue({ data: { ...base, last_roster_sync_at: hoursAgo(40) } } as never);
   });
 
-  it('shows the red Roster light and runs the sync on click, reporting the counts', async () => {
+  const openPanel = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: /Estado de la sincronización/ }));
+  };
+
+  it('opens on one closed line (C1): the balances come first, the checks on demand', async () => {
+    const user = userEvent.setup();
+    syncHealth.mockResolvedValue({ data: base } as never);
+    renderWithProviders(<SyncHealthPanel actions={<button type="button">Sincronizar todos</button>} />);
+    const toggle = await screen.findByRole('button', { name: /Estado de la sincronización Todo en orden/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Loyverse responde')).toBeNull();
+    // The tab's own buttons share the line.
+    expect(screen.getByRole('button', { name: 'Sincronizar todos' })).toBeInTheDocument();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Loyverse responde')).toBeInTheDocument();
+    // An office account sees no technical details.
+    expect(screen.queryByText('Detalles técnicos')).toBeNull();
+  });
+
+  it('a warning is not a ⚠: «Funciona, con 1 aviso»; a failure says so', async () => {
+    syncHealth.mockResolvedValue({ data: { ...base, last_webhook_at: null } } as never);
+    const { unmount } = renderWithProviders(<SyncHealthPanel />);
+    expect(await screen.findByText('Funciona, con 1 aviso')).toBeInTheDocument();
+    expect(screen.queryByText(/falla/)).toBeNull();
+    unmount();
+    syncHealth.mockResolvedValue({ data: { ...base, last_roster_sync_at: hoursAgo(40) } } as never);
+    renderWithProviders(<SyncHealthPanel />);
+    expect(await screen.findByText('1 falla')).toBeInTheDocument();
+  });
+
+  it('a superuser can open «Detalles técnicos» with the server paths', async () => {
+    const user = userEvent.setup();
+    syncHealth.mockResolvedValue({ data: { ...base, backup_offsite_configured: false, show_technical: true } } as never);
+    renderWithProviders(<SyncHealthPanel />);
+    await openPanel(user);
+    expect(screen.getByText('Detalles técnicos')).toBeInTheDocument();
+    expect(screen.getByText(/BACKUP_S3_\* en deploy\/\.env/)).toBeInTheDocument();
+  });
+
+  it('shows the red light and runs the update on click, reporting the counts', async () => {
     const user = userEvent.setup();
     syncRoster.mockResolvedValue({ data: {
       commit: true, detail: 'sync_roster (written): …', synced_at: new Date().toISOString(), stale_links: 0,
@@ -222,15 +303,16 @@ describe('SyncHealthPanel — Sincronizar roster ahora', () => {
     } } as never);
 
     renderWithProviders(<SyncHealthPanel />);
-    expect(await screen.findByText(/El roster no se ha sincronizado desde/)).toBeInTheDocument();
+    await openPanel(user);
+    expect(screen.getByText(/Los datos de los alumnos no se actualizan desde el/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Sincronizar roster ahora/ }));
+    await user.click(screen.getByRole('button', { name: /Actualizar alumnos desde Loyverse/ }));
     // A dry run first: nothing is written until the admin applies the preview.
     await waitFor(() => expect(syncRoster).toHaveBeenCalledWith(true));
     expect(syncRoster).not.toHaveBeenCalledWith(false);
-    const dialog = await screen.findByRole('dialog', { name: 'Sincronizar roster con Loyverse' });
+    const dialog = await screen.findByRole('dialog', { name: 'Actualizar alumnos desde Loyverse' });
     expect(within(dialog).getByRole('list', { name: 'Resumen de la vista previa' })).toHaveTextContent('1alta5actualizados3nombres2vínculos');
-    await user.click(within(dialog).getByRole('button', { name: 'Aplicar sincronización' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Aplicar cambios' }));
 
     await waitFor(() => expect(syncRoster).toHaveBeenCalledWith(false));
     expect(vi.mocked(toast.success)).toHaveBeenCalledWith(
@@ -245,16 +327,17 @@ describe('SyncHealthPanel — Sincronizar roster ahora', () => {
     const user = userEvent.setup();
     syncRoster.mockRejectedValue({ response: { data: { detail: 'No se pudo conectar con Loyverse: 401' } } });
     renderWithProviders(<SyncHealthPanel />);
-    await user.click(await screen.findByRole('button', { name: /Sincronizar roster ahora/ }));
+    await openPanel(user);
+    await user.click(screen.getByRole('button', { name: /Actualizar alumnos desde Loyverse/ }));
     await waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalledWith('No se pudo conectar con Loyverse: 401'));
   });
 
-  it('shows an error card with retry when the health check fails (instead of nothing)', async () => {
+  it('shows an error line with retry when the health check fails (instead of nothing)', async () => {
     const user = userEvent.setup();
     syncHealth.mockRejectedValueOnce(new Error('500'));
     renderWithProviders(<SyncHealthPanel />);
     expect(await screen.findByText('No se pudo consultar el estado de la sincronización')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Reintentar/ }));
-    expect(await screen.findByText(/El roster no se ha sincronizado desde/)).toBeInTheDocument();
+    expect(await screen.findByText('1 falla')).toBeInTheDocument();
   });
 });
