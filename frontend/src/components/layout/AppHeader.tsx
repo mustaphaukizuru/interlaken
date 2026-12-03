@@ -58,7 +58,7 @@ export default function AppHeader() {
         >
           <Menu size={24} aria-hidden="true" />
           {waiting > 0 && (
-            <span aria-hidden="true" className="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-coral px-1 text-[10px] font-bold leading-none text-white ring-2 ring-cream">
+            <span aria-hidden="true" className="absolute right-0 top-0 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-coral px-1 text-xs font-bold leading-none text-white ring-2 ring-cream">
               {waiting > 99 ? '99+' : waiting}
             </span>
           )}
@@ -92,7 +92,7 @@ export default function AppHeader() {
           >
             <Search size={16} className="text-subtle" aria-hidden="true" />
             <span className="flex-1 text-[13px] text-subtle">{user.role === 'admin' ? 'Buscar…' : 'Ir a…'}</span>
-            <kbd className="rounded-sm border border-line px-1.5 py-0.5 text-[11px] font-semibold text-subtle">Ctrl K</kbd>
+            <kbd className="rounded-sm border border-line px-1.5 py-0.5 text-xs font-semibold text-subtle">Ctrl K</kbd>
           </button>
         )}
 

@@ -259,7 +259,7 @@ export default function AdminPricing() {
               className={`-mb-px inline-flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple/40 ${selected ? 'border-purple font-semibold text-purple' : 'border-transparent font-medium text-muted hover:border-line hover:text-ink'}`}>
               {t.tab}
               {errs > 0 ? (
-                <span className="rounded-full bg-coral-600 px-1.5 text-[11px] font-bold tabular-nums text-white">{errs}<span className="sr-only"> {errs === 1 ? 'dato por corregir' : 'datos por corregir'}</span></span>
+                <span className="rounded-full bg-coral-600 px-1.5 text-xs font-bold tabular-nums text-white">{errs}<span className="sr-only"> {errs === 1 ? 'dato por corregir' : 'datos por corregir'}</span></span>
               ) : n > 0 ? (
                 <span className="h-2 w-2 rounded-full bg-coral-600"><span className="sr-only">, {changesLabel(n)} sin guardar</span></span>
               ) : null}

@@ -88,7 +88,7 @@ export function StageBar({ stage, closedFrom, onJump }: {
                       : state === 'current' ? <Icon className="h-5 w-5" aria-hidden="true" />
                         : meta.step}
                 </span>
-                <span className={clsx('w-full truncate text-[11px] leading-tight sm:text-xs', state === 'current' ? 'font-bold text-ink' : 'font-medium text-muted')}>
+                <span className={clsx('w-full truncate text-xs leading-tight', state === 'current' ? 'font-bold text-ink' : 'font-medium text-muted')}>
                   <span className="sm:hidden">{TINY[s]}</span>
                   <span className="hidden sm:inline">{SHORT[s]}</span>
                 </span>

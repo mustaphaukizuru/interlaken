@@ -54,7 +54,7 @@ export function NotificationsMenu() {
     >
       <Bell size={24} aria-hidden="true" />
       {unread > 0 && (
-        <span aria-hidden="true" className="absolute right-1 top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-coral px-1 text-[11px] font-bold leading-none text-white ring-2 ring-cream">
+        <span aria-hidden="true" className="absolute right-0.5 top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-coral px-1 text-xs font-bold leading-none text-white ring-2 ring-cream">
           {unread > 9 ? '9+' : unread}
         </span>
       )}

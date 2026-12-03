@@ -15,3 +15,16 @@ describe('QuickActions (header «Nuevo»)', () => {
     expect(screen.queryByText(/broadcast/i)).toBeNull();
   });
 });
+
+describe('QuickActions is a quiet shortcut (C4, live check 2026-12-02)', () => {
+  it('is not a filled button: the page\'s own create button is the only primary', () => {
+    render(<MemoryRouter><QuickActions /></MemoryRouter>);
+    const trigger = screen.getByRole('button', { name: 'Crear' });
+    expect(trigger.className).not.toMatch(/\bbg-purple\b/);
+    expect(trigger.className).not.toMatch(/text-white/);
+    expect(trigger.className).not.toMatch(/shadow-/);
+    // Same family as the other header controls: muted icon, 44 px target.
+    expect(trigger.className).toMatch(/text-muted/);
+    expect(trigger.className).toMatch(/h-11/);
+  });
+});

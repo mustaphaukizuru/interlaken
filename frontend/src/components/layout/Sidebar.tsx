@@ -215,7 +215,7 @@ export default function Sidebar({ role, open = false, onNavigate }: SidebarProps
         <div className="flex items-center gap-2.5 rounded-md bg-purple-light px-3 py-2">
           <Users size={18} className="text-purple" aria-hidden="true" />
           <div>
-            <div className="font-head text-[11px] font-bold uppercase tracking-[1.4px] text-purple">Portal</div>
+            <div className="font-head text-xs font-bold uppercase tracking-[1.2px] text-purple">Portal</div>
             <div className="font-head text-[13px] font-bold tracking-[0.5px] text-ink">{staffPortal ? 'Personal' : (ROLE_LABEL[role] ?? role)}</div>
           </div>
         </div>
@@ -241,11 +241,11 @@ export default function Sidebar({ role, open = false, onNavigate }: SidebarProps
                 aria-controls={panelId}
                 aria-label={waiting > 0 ? `${group.heading}, ${waiting} pendientes` : undefined}
                 onClick={() => toggleGroup(group.heading)}
-                className="flex min-h-[36px] w-full items-center gap-2 rounded-sm px-3.5 py-1 text-left font-head text-[11px] font-bold uppercase tracking-[1.6px] text-subtle hover:bg-cream-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40"
+                className="flex min-h-[36px] w-full items-center gap-2 rounded-sm px-3.5 py-1 text-left font-head text-xs font-bold uppercase tracking-[1.2px] text-subtle hover:bg-cream-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40"
               >
                 <span className="flex-1">{group.heading}</span>
                 {waiting > 0 && (
-                  <span aria-hidden="true" className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-coral px-1.5 text-[10px] font-bold normal-case tracking-normal text-white">
+                  <span aria-hidden="true" className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-coral px-1.5 text-xs font-bold normal-case tracking-normal text-white">
                     {waiting > 99 ? '99+' : waiting}
                   </span>
                 )}
@@ -291,13 +291,13 @@ export default function Sidebar({ role, open = false, onNavigate }: SidebarProps
                         <span className={`flex-1 ${rail ? 'hidden' : ''}`}>
                           {label}
                           {sub > 0 && subBadge && !subLink && (
-                            <span aria-hidden="true" className={`block text-[11px] font-semibold leading-tight ${isActive ? 'text-white/85' : 'text-amber'}`}>
+                            <span aria-hidden="true" className={`block text-xs font-semibold leading-tight ${isActive ? 'text-white/85' : 'text-amber'}`}>
                               {subBadge.label}: {sub > 99 ? '99+' : sub}
                             </span>
                           )}
                         </span>
                         {count > 0 && (
-                          <span className={`flex h-[19px] min-w-[20px] items-center justify-center rounded-full bg-coral px-1.5 text-[11px] font-bold text-white ${rail ? 'absolute right-0.5 top-0.5 h-4 min-w-[16px] px-1 text-[10px]' : ''}`}>
+                          <span className={`flex h-5 min-w-[20px] items-center justify-center rounded-full bg-coral px-1.5 text-xs font-bold text-white ${rail ? 'absolute right-0 top-0 h-[18px] min-w-[18px] px-1' : ''}`}>
                             {count > 99 ? '99+' : count}
                           </span>
                         )}

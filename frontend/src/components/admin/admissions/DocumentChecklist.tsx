@@ -290,7 +290,7 @@ export function DocumentChecklist({ registrationId, columns = 1, onSendLink }: {
                 <MessageCircle size={16} aria-hidden="true" /> Abrir WhatsApp
               </a>
             ) : (
-              <p className="rounded-md bg-amber/10 px-3 py-2 text-sm text-amber" role="status">La familia no tiene celular registrado. Copie el mensaje y envíelo por otro medio.</p>
+              <p className="rounded-md bg-amber/10 px-3 py-2 text-sm text-amber-dark" role="status">La familia no tiene celular registrado. Copie el mensaje y envíelo por otro medio.</p>
             )}
           </div>
         )}

@@ -102,7 +102,7 @@ export default function MobileTabBar({ role }: { role: Role }) {
                   <span className="tabbar-icon relative flex h-6 w-10 items-center justify-center">
                     <Icon size={22} strokeWidth={isActive ? 2.2 : 1.7} aria-hidden="true" />
                     {count > 0 && (
-                      <span aria-hidden="true" className="absolute -top-1.5 right-0 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-coral px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">
+                      <span aria-hidden="true" className="absolute -top-1.5 right-0 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-coral px-1 text-xs font-bold leading-none text-white ring-2 ring-white">
                         {count > 99 ? '99+' : count}
                       </span>
                     )}

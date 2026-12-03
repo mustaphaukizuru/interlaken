@@ -386,7 +386,7 @@ const BOOKING_COLUMNS: Column<Booking>[] = [
         <span className="flex flex-col items-start gap-1">
           <Badge variant={m.variant}>{m.label}</Badge>
           {/* Already in Admisiones (owner 2026-11-26): the stage of its case. */}
-          {b.admissions_case && <span className="text-[11px] leading-tight text-muted">Admisiones: {b.admissions_case.stage_label}</span>}
+          {b.admissions_case && <span className="text-xs leading-tight text-muted">Admisiones: {b.admissions_case.stage_label}</span>}
         </span>
       );
     },
@@ -496,7 +496,7 @@ function BookingRowActions({
   // A cancelled visit comes back only through «Deshacer cancelación» below.
   if (canMove(s, 'confirmed') && !isMarked && s !== 'cancelled') {
     moves.push({ act: 'confirm', label: 'Confirmar', ariaLabel: `Confirmar la reserva de ${who}`, Icon: Check,
-      tone: 'hover:bg-green-50 hover:text-green-600', run: () => onAct(booking, 'confirm') });
+      tone: 'hover:bg-green-50 hover:text-green-700', run: () => onAct(booking, 'confirm') });
   }
   if (started && canMove(s, 'attended')) {
     moves.push({ act: 'attended', label: 'Asistió', ariaLabel: `Marcar que ${who} asistió`, Icon: UserCheck,

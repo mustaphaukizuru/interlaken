@@ -19,11 +19,11 @@ const djangoAdmin = (path: string) =>
 
 function Delta({ pct, label }: { pct: number | null; label: string }) {
   if (pct === null) {
-    return <span className="text-[11px] text-subtle">{label}</span>;
+    return <span className="text-xs text-subtle">{label}</span>;
   }
   const up = pct >= 0;
   return (
-    <span className={`inline-flex items-center gap-0.5 text-[11px] font-semibold ${
+    <span className={`inline-flex items-center gap-0.5 text-xs font-semibold ${
       up ? 'text-green-dark' : 'text-coral-dark'
     }`}>
       {up ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}

@@ -337,7 +337,7 @@ function PalettePanel({ onClose }: { onClose: () => void }) {
               return (
                 <div key={item.key} role="group">
                   {header && (
-                    <p className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-subtle">
+                    <p className="px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-subtle">
                       {header}
                     </p>
                   )}

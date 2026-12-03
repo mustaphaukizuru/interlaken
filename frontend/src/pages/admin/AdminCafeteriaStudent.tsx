@@ -259,7 +259,7 @@ export default function AdminCafeteriaStudent() {
         <Card>
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="font-semibold text-ink">Información de Loyverse</h2>
-            <span className="text-[11px] text-subtle">
+            <span className="text-xs text-subtle">
               Sincronizado {fmtDate(loyverse.synced_at)}
             </span>
           </div>

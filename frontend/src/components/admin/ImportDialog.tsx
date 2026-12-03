@@ -159,7 +159,7 @@ function ImportFlow({ entity, related, api, headers, templatePrefix, description
       <ol className="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Pasos de la importación">
         {STEPS.map((s) => (
           <li key={s.n} aria-current={step === s.n ? 'step' : undefined} className={`flex items-center gap-1.5 ${step === s.n ? 'font-semibold text-purple' : step > s.n ? 'text-green-700' : 'text-subtle'}`}>
-            <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${step === s.n ? 'bg-purple text-white' : step > s.n ? 'bg-green-50 text-green-700' : 'bg-cream-2'}`}>{s.n}</span>
+            <span className={`flex h-5 w-5 items-center justify-center rounded-full text-xs ${step === s.n ? 'bg-purple text-white' : step > s.n ? 'bg-green-50 text-green-700' : 'bg-cream-2'}`}>{s.n}</span>
             {s.label}
           </li>
         ))}

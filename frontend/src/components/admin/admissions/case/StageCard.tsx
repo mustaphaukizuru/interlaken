@@ -69,7 +69,7 @@ export function StageCard({ stage, title, state, summary, open, onToggle, childr
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-head text-[15px] font-bold text-ink">{meta.step}. {title ?? meta.label}</span>
-              <span className={clsx('inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset', chip.cls)}>
+              <span className={clsx('inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset', chip.cls)}>
                 {chip.label}
               </span>
             </span>

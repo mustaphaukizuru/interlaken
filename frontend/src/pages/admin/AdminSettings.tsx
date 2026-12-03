@@ -68,11 +68,11 @@ function SiteChromePreview({ form }: { form: SettingsForm }) {
     >
       <div className="overflow-hidden rounded-md bg-cream">
         {/* Preheader + accent (escritorio) */}
-        <p className="px-3 pt-3 text-[11px] font-semibold uppercase tracking-wide text-subtle">
+        <p className="px-3 pt-3 text-xs font-semibold uppercase tracking-wide text-subtle">
           Barra superior
         </p>
         {hasPreheader ? (
-          <div className="mx-3 mt-1.5 rounded-sm bg-brand-800 px-3 py-2 text-[11px] text-white">
+          <div className="mx-3 mt-1.5 rounded-sm bg-brand-800 px-3 py-2 text-xs text-white">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 {socials.length > 0 ? socials.map(({ key, label }) => {
@@ -114,7 +114,7 @@ function SiteChromePreview({ form }: { form: SettingsForm }) {
         <div className="accent-bar mx-3 mt-2 rounded-full" aria-hidden="true" />
 
         {/* Contact strip / footer bits */}
-        <p className="px-3 pt-4 text-[11px] font-semibold uppercase tracking-wide text-subtle">
+        <p className="px-3 pt-4 text-xs font-semibold uppercase tracking-wide text-subtle">
           Pie de contacto
         </p>
         <div className="mx-3 mt-1.5 mb-3 rounded-sm bg-dark px-3 py-3 text-xs text-white/70">
@@ -164,7 +164,7 @@ function SiteChromePreview({ form }: { form: SettingsForm }) {
 
         {/* WhatsApp float mock */}
         <div className="relative mx-3 mb-3 h-20 overflow-hidden rounded-sm border border-dashed border-line bg-white">
-          <p className="absolute left-3 top-2 text-[11px] font-semibold uppercase tracking-wide text-subtle">
+          <p className="absolute left-3 top-2 text-xs font-semibold uppercase tracking-wide text-subtle">
             Botón de WhatsApp
           </p>
           {form.whatsapp_number ? (

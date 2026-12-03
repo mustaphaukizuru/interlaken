@@ -454,7 +454,7 @@ function BulkConfirmBody({ action, entityLabel, gender = 'f', ids, allMatching, 
       {phase === 'done' && result && (
         <div className="space-y-3">
           <div className="flex gap-3">
-            <span className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-sm ${result.failed.length ? 'bg-amber/10 text-amber' : 'bg-green-50 text-green-700'}`}>
+            <span className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-sm ${result.failed.length ? 'bg-amber/10 text-amber-dark' : 'bg-green-50 text-green-700'}`}>
               {result.failed.length ? <AlertTriangle className="h-5 w-5" aria-hidden="true" /> : <CheckCircle2 className="h-5 w-5" aria-hidden="true" />}
             </span>
             <div className="text-sm text-muted" role="status">

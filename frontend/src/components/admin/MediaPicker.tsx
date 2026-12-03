@@ -74,7 +74,7 @@ export function MediaPicker({ value, onChange, label, multiple = false, onPickMa
               <button type="button" onClick={() => pick(a.id)} aria-pressed={multiple ? picked.includes(a.id) : undefined} className={`block aspect-square w-full overflow-hidden rounded-sm ring-2 ${(multiple ? picked.includes(a.id) : value === a.id) ? 'ring-purple' : 'ring-transparent hover:ring-purple/40'}`} aria-label={a.alt || a.filename}>
                 <img src={a.urls.thumb ?? a.urls.original} alt={a.alt || ''} className="h-full w-full object-cover" loading="lazy" />
               </button>
-              {!a.alt && <span className="block text-[10px] text-coral-600">Sin alt</span>}
+              {!a.alt && <span className="block text-xs text-coral-600">Sin alt</span>}
             </li>
           ))}
         </ul>

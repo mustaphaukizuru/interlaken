@@ -12,6 +12,9 @@
  *     scale (z-sticky, z-header, z-dropdown, z-drawer, z-modal, z-toast,
  *     z-overlay). z-0 / z-10 stay allowed for stacking inside one component.
  *  3. Colour: no raw hex in components outside the allowlist below.
+ *  4. Console type: no text under 12 px in the admin console (C27, live check
+ *     2026-12-02: 11 px sidebar labels, badges and chart labels). Arbitrary
+ *     sizes text-[9px]…text-[11.5px] are refused in the console's files.
  *
  * Each rule has an ALLOW list of `path` (or `path:reason`) entries. Adding to
  * it is a reviewed decision.
@@ -31,6 +34,17 @@ const BAD_RADIUS = new RegExp(
 const BARE_RADIUS = new RegExp(`(?<![\\w\\-/.\\[])(?:[a-z0-9\\-]+:)*rounded${SIDE}(?=["'\` ])(?!\\s*[?:=,})(])`, 'g');
 const BAD_Z = /(?<![\w\-/.[])(?:[a-z0-9-]+:)*-?z-(?:\[[^\]\s]+\]|[2-9]\d|\d{3,})(?![\w-])/g;
 const HEX = /#[0-9a-fA-F]{3,8}\b/g;
+const TINY_TEXT = /(?<![\w\-/.[])(?:[a-z0-9\-[\]():]+:)*text-\[(?:[0-9]|1[01])(?:\.\d+)?px\]/g;
+const CONSOLE_FILES = [
+  'pages/admin/',
+  'components/admin/',
+  'components/staff/',
+  'components/layout/Sidebar.tsx',
+  'components/layout/AppHeader.tsx',
+  'components/layout/NotificationsMenu.tsx',
+  'components/layout/QuickActions.tsx',
+  'components/layout/PageHeader.tsx',
+];
 
 const HEX_ALLOW = new Set([
   'components/icons', // official third-party marks (Google "G")
@@ -59,6 +73,9 @@ for (const file of walk(ROOT)) {
     for (const m of line.matchAll(BAD_RADIUS)) problems.push(`${where}  radius  ${m[0]} → rounded-sm | rounded-md | rounded-full`);
     for (const m of line.matchAll(BARE_RADIUS)) problems.push(`${where}  radius  bare "${m[0]}" → rounded-sm`);
     for (const m of line.matchAll(BAD_Z)) problems.push(`${where}  layer   ${m[0]} → z-sticky | z-header | z-dropdown | z-drawer | z-modal | z-toast | z-overlay`);
+    if (CONSOLE_FILES.some((a) => rel.startsWith(a))) {
+      for (const m of line.matchAll(TINY_TEXT)) problems.push(`${where}  type    ${m[0]} → text-xs (12 px) or larger in the console`);
+    }
     if (![...HEX_ALLOW].some((a) => rel.startsWith(a))) {
       for (const m of line.matchAll(HEX)) {
         // skip HTML entities (&#8199;) and hashes inside URLs/anchors
@@ -75,4 +92,4 @@ if (problems.length) {
   console.error(problems.join('\n'));
   process.exit(1);
 }
-console.log('check:ui: radius, layer and colour rules hold.');
+console.log('check:ui: radius, layer, colour and console type rules hold.');

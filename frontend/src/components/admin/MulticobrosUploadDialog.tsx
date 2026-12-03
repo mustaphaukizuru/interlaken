@@ -361,7 +361,7 @@ function StepIndicator({ step }: { step: Step }) {
         return (
           <li key={s.n} aria-current={current ? 'step' : undefined} className="flex items-center gap-2">
             <span className={`flex items-center gap-1.5 ${current ? 'font-semibold text-purple' : past ? 'text-green-700' : 'text-muted'}`}>
-              <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold ${
+              <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${
                 current ? 'bg-purple text-white' : past ? 'bg-green-50 text-green-700 ring-1 ring-green-600/30' : 'bg-cream-2 text-muted'}`}>
                 {past ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : s.n}
               </span>
@@ -600,7 +600,7 @@ function StatButtons({ cards, filter, onFilter, label }: { cards: StatCard[]; fi
             <span className="min-w-0">
               <span className="block font-head text-xl font-semibold leading-7 tabular-nums">{value}</span>
               <span className="block text-xs font-medium leading-4">{text}</span>
-              {hint && <span className="mt-0.5 block text-[11px] leading-4">{hint}</span>}
+              {hint && <span className="mt-0.5 block text-xs leading-4">{hint}</span>}
             </span>
             {active && <Check className="absolute right-2 top-2 h-4 w-4 text-purple" aria-hidden="true" />}
           </button>
@@ -716,7 +716,7 @@ function Rows({ rows, done, filter, onFilter, reconciled, onReconcile }: ListPro
                     <td className="min-w-[130px] align-top lg:min-w-[200px]"><OutcomeBadge row={r} done={done} /></td>
                     <td className="min-w-[200px] align-top">
                       <p className={`text-[13px] leading-5 ${reasonCls(r)}`}>{r.message}</p>
-                      {facts(r) && <p className="break-all font-mono text-[11px] text-muted">{facts(r)}</p>}
+                      {facts(r) && <p className="break-all font-mono text-xs text-muted">{facts(r)}</p>}
                       {conciliar(r) && <div className="mt-1.5">{conciliar(r)}</div>}
                     </td>
                   </tr>

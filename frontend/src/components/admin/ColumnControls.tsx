@@ -84,7 +84,7 @@ export function ColumnControls({
       )}
       {columnsList && (
         <>
-          <p className="px-2 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-subtle">Columnas visibles</p>
+          <p className="px-2 pb-1 pt-1 text-xs font-semibold uppercase tracking-wide text-subtle">Columnas visibles</p>
           <ul className="max-h-64 overflow-y-auto">
             {columns.map((c) => {
               const auto = isAuto(c.id);
@@ -101,21 +101,21 @@ export function ColumnControls({
                       onChange={() => toggle(c)}
                     />
                     <span className="min-w-0 flex-1 truncate">{c.label}</span>
-                    {auto && <span className="shrink-0 text-[11px] text-subtle">sin espacio</span>}
+                    {auto && <span className="shrink-0 text-xs text-subtle">sin espacio</span>}
                   </label>
                 </li>
               );
             })}
           </ul>
           {autoHidden && autoHidden.size > 0 && (
-            <p className="px-2 pt-1 text-[11px] leading-snug text-subtle">
+            <p className="px-2 pt-1 text-xs leading-snug text-subtle">
               Las marcadas «sin espacio» vuelven solas en una pantalla más ancha.
             </p>
           )}
         </>
       )}
       <div className={columnsList || selectMode ? 'mt-2 border-t border-line pt-2' : ''}>
-        <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-subtle">Densidad</p>
+        <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-subtle">Densidad</p>
         <div className="flex gap-1 px-1" role="group" aria-label="Densidad de filas">
           {(['normal', 'dense'] as const).map((d) => (
             <button
@@ -200,7 +200,7 @@ export function ColumnControls({
             <SlidersHorizontal size={16} aria-hidden="true" />
             <span>Columnas</span>
             {hiddenCount > 0 && (
-              <span className="rounded-full bg-purple/10 px-1.5 text-[11px] font-semibold text-purple" aria-label={`${hiddenCount} ocultas`}>
+              <span className="rounded-full bg-purple/10 px-1.5 text-xs font-semibold text-purple" aria-label={`${hiddenCount} ocultas`}>
                 {hiddenCount}
               </span>
             )}

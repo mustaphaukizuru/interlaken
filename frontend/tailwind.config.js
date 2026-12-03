@@ -68,7 +68,8 @@ export default {
         // pink darkened (was #ef2558) and amber darkened (was #d97706) for WCAG AA;
         // mirrors --pink / --amber in index.css.
         pink:    { DEFAULT: '#e01a4e', dark: '#d81a49', hot: '#ec1f7f', light: '#fde8ed', soft: '#ff6a8e', pale: '#ff8fa8' },
-        amber:   { DEFAULT: '#b45309', bright: '#f5b300' },
+        // amber.dark: amber text on an amber tint (6.2:1 on amber/10, A9); mirrors --amber-dark.
+        amber:   { DEFAULT: '#b45309', bright: '#f5b300', dark: '#92400e' },
         dark:    { DEFAULT: '#080516', 2: '#0f0a24', 3: '#1a1035', card: '#2a2342' },
         // Match CSS tokens / BRAND.md — was #F1EFF8 and drifted from --cream.
         cream:   { DEFAULT: '#F5F4FA', 2: '#FAF9FD' },

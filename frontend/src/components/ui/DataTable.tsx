@@ -10,6 +10,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { ColumnControls } from '@/components/admin/ColumnControls';
 import { ADMIN_PAGE_SIZE } from '@/lib/pagination';
+import { plural, singularOf } from '@/lib/plural';
 import { useTablePrefs } from '@/hooks/useTablePrefs';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useReturnHighlight } from '@/hooks/useReturnHighlight';
@@ -75,7 +76,16 @@ interface Props<Row> {
   count?: number;
   onPage?: (page: number) => void;
   pageSize?: number;
+  /** Plural noun of the rows («alumnos»): the pager and the count heading use it. */
   itemLabel?: string;
+  /**
+   * The count heading above the list («231 alumnos», C25, live check
+   * 2026-12-02: some lists said how many records they had, most did not).
+   * On by default for console lists (those with a `tableId`), worded from
+   * `itemLabel`; pass both forms for a longer noun, or `false` for a table
+   * that is part of something else (an import preview).
+   */
+  countLabel?: readonly [one: string, many: string] | false;
   isLoading?: boolean;
   isError?: boolean;
   onRetry?: () => void;
@@ -138,11 +148,12 @@ const MIN_WIDTH = 56;
  * paging stay server-side (the props are the URL state the page already keeps).
  */
 export function DataTable<Row>({
-  columns, rows, rowKey, sort, onSort, page, count = 0, onPage, pageSize = ADMIN_PAGE_SIZE, itemLabel = 'resultados',
-  isLoading, isError, onRetry, empty, noResults, rowClassName, wrapClassName = '',
+  columns, rows, rowKey, sort, onSort, page, count: countProp, onPage, pageSize = ADMIN_PAGE_SIZE, itemLabel = 'resultados',
+  countLabel, isLoading, isError, onRetry, empty, noResults, rowClassName, wrapClassName = '',
   tableId, selection, toolbar, bulkBar, columnControls = false, pinFirstColumn = false, pinActions = false, resizable = false,
   onRowClick, stickyHeader = true, rowActions, rowLabel, caption, openKey,
 }: Props<Row>) {
+  const count = countProp ?? 0;
   const cols = useMemo(
     () => columns.map((c) => ({ ...c, id: c.id ?? c.header, hideable: c.hideable ?? true })),
     [columns],
@@ -580,8 +591,16 @@ export function DataTable<Row>({
     );
   }
 
+  // «231 alumnos» (C25): the server total on a paged list, the rows otherwise.
+  const words = countLabel === false ? null : countLabel ?? (tableId ? [singularOf(itemLabel), itemLabel] as const : null);
+  const total = countProp ?? rows?.length;
+  const countHeading = words && !isError && rows && total !== undefined ? plural(total, words[0], words[1]) : null;
+
   return (
     <>
+      {countHeading && (
+        <p className="table-count" role="status" data-testid="table-count">{countHeading}</p>
+      )}
       {hasToolbar && (
         <TableToolbarSlot.Provider value={slot}>
           <div className="mb-3 flex flex-wrap items-start justify-between gap-3">

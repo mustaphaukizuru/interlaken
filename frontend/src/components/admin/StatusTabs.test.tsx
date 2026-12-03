@@ -22,33 +22,56 @@ const mount = (route: string) =>
     </MemoryRouter>,
   );
 
-describe('StatusTabs', () => {
-  it('renders a tablist with counts and marks the URL value as selected', () => {
+describe('StatusTabs (filter chips, C2)', () => {
+  it('renders a radio group of chips with counts and checks the URL value', () => {
     mount('/x?estado=confirmed');
-    expect(screen.getByRole('tablist', { name: 'Filtrar por estado' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Confirmadas 12/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: /Todos 15/ })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('radiogroup', { name: 'Filtrar por estado' })).toBeInTheDocument();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.getByRole('radio', { name: /Confirmadas 12/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: /Todos 15/ })).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('looks like a filter, not a tab: outlined chip, a check only on the chosen one', () => {
+    mount('/x?estado=confirmed');
+    const on = screen.getByRole('radio', { name: /Confirmadas/ });
+    const off = screen.getByRole('radio', { name: /Pendientes/ });
+    expect(on).toHaveClass('filter-chip');
+    expect(on).toHaveAttribute('data-on');
+    expect(on.querySelector('svg')).not.toBeNull();
+    expect(off).not.toHaveAttribute('data-on');
+    expect(off.querySelector('svg')).toBeNull();
+    expect(on.className).not.toMatch(/bg-purple\b/);
+  });
+
+  it('keeps every chip on one row that scrolls (never wraps)', () => {
+    mount('/x');
+    const group = screen.getByRole('radiogroup');
+    expect(group).toHaveClass('overflow-x-auto');
+    expect(group.className).not.toMatch(/flex-wrap/);
   });
 
   it('writes the param on click, resets the page, and clears it on "Todos"', async () => {
     mount('/x?page=4');
-    await userEvent.click(screen.getByRole('tab', { name: /Pendientes/ }));
+    await userEvent.click(screen.getByRole('radio', { name: /Pendientes/ }));
     expect(screen.getByTestId('url')).toHaveTextContent('?estado=pending');
-    await userEvent.click(screen.getByRole('tab', { name: /Todos/ }));
+    await userEvent.click(screen.getByRole('radio', { name: /Todos/ }));
     expect(screen.getByTestId('url')).toHaveTextContent('');
   });
 
-  it('moves focus with the arrow keys (roving tabindex)', async () => {
+  it('arrow keys move and choose, like any radio group (roving tabindex)', async () => {
     mount('/x');
-    const all = screen.getByRole('tab', { name: /Todos/ });
+    const all = screen.getByRole('radio', { name: /Todos/ });
     expect(all).toHaveAttribute('tabindex', '0');
-    expect(screen.getByRole('tab', { name: /Pendientes/ })).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('radio', { name: /Pendientes/ })).toHaveAttribute('tabindex', '-1');
     all.focus();
     await userEvent.keyboard('{ArrowRight}');
-    expect(screen.getByRole('tab', { name: /Pendientes/ })).toHaveFocus();
+    expect(screen.getByRole('radio', { name: /Pendientes/ })).toHaveFocus();
+    expect(screen.getByTestId('url')).toHaveTextContent('?estado=pending');
     await userEvent.keyboard('{End}');
-    expect(screen.getByRole('tab', { name: /Confirmadas/ })).toHaveFocus();
+    expect(screen.getByRole('radio', { name: /Confirmadas/ })).toHaveFocus();
+    expect(screen.getByTestId('url')).toHaveTextContent('?estado=confirmed');
     await userEvent.keyboard('{ArrowRight}');
-    expect(all).toHaveFocus();
+    expect(screen.getByRole('radio', { name: /Todos/ })).toHaveFocus();
+    expect(screen.getByTestId('url')).toHaveTextContent('');
   });
 });

@@ -137,8 +137,8 @@ export function PriceGrid({ def, rows, before, errors, onChange, onDelete, group
           <input {...common} type="text" autoComplete="off" maxLength={(c.max ?? 120) + 20} className={`${CELL} ${err ? bad : ok}`} value={value} placeholder={c.required ? undefined : 'Opcional'} onChange={(e) => setValue(row._key, c.key, e.target.value)} />
         )}
         {err && <p id={`${id}-err`} className="mt-1 text-xs font-medium text-coral-700">{err}</p>}
-        {prev !== null && <p id={`${id}-prev`} className="mt-1 text-[11px] text-subtle">antes <span className="line-through decoration-coral-600/60">{prev}</span></p>}
-        {warn && !err && <p id={`${id}-warn`} className="mt-1 flex items-start gap-1 text-[11px] text-amber"><AlertTriangle className="mt-px h-3 w-3 shrink-0" aria-hidden="true" />{warn}</p>}
+        {prev !== null && <p id={`${id}-prev`} className="mt-1 text-xs text-subtle">antes <span className="line-through decoration-coral-600/60">{prev}</span></p>}
+        {warn && !err && <p id={`${id}-warn`} className="mt-1 flex items-start gap-1 text-xs text-amber"><AlertTriangle className="mt-px h-3 w-3 shrink-0" aria-hidden="true" />{warn}</p>}
       </>
     );
   };
@@ -153,8 +153,8 @@ export function PriceGrid({ def, rows, before, errors, onChange, onDelete, group
   );
   const badges = (row: EditRow) => (
     <>
-      {!row.id && <span className="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-700">Nueva</span>}
-      {highlighted && highlighted(row.values.text ?? '') && <span className="rounded-full bg-amber/10 px-2 py-0.5 text-[11px] font-semibold text-amber" title="Se ve en negritas con el ícono ámbar">Destacada</span>}
+      {!row.id && <span className="rounded-full bg-green-50 px-2 py-0.5 text-xs font-semibold text-green-700">Nueva</span>}
+      {highlighted && highlighted(row.values.text ?? '') && <span className="rounded-full bg-amber/10 px-2 py-0.5 text-xs font-semibold text-amber-dark" title="Se ve en negritas con el ícono ámbar">Destacada</span>}
     </>
   );
 

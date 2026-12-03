@@ -52,7 +52,7 @@ export const STAGE_META: Record<StageKey, StageMeta> = {
   },
   visita: {
     label: 'Visita guiada', short: 'Visita', step: 2, icon: MapPin,
-    chip: 'bg-amber/10 text-amber ring-amber/30', dot: 'bg-amber', text: 'text-amber',
+    chip: 'bg-amber/10 text-amber-dark ring-amber/30', dot: 'bg-amber', text: 'text-amber',
   },
   becas: {
     label: 'Becas y descuentos', short: 'Becas', step: 3, icon: BadgePercent,
