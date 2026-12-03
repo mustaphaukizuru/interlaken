@@ -185,11 +185,11 @@ export default function AdminStaffUsers() {
       )),
     },
     {
-      id: 'access', header: 'Puesto y áreas', minWidth: 180,
+      id: 'access', priority: 'low', header: 'Puesto y áreas', minWidth: 180,
       cell: (u) => <StaffAccessSummary user={u} />,
     },
     {
-      id: 'last_login', header: 'Último acceso', sortKey: 'last_login', minWidth: 120, className: 'whitespace-nowrap text-xs text-subtle',
+      id: 'last_login', priority: 'low', header: 'Último acceso', sortKey: 'last_login', minWidth: 120, className: 'whitespace-nowrap text-xs text-subtle',
       cell: (u) => (u.last_login ? shortDate(u.last_login) : 'Nunca'),
     },
     { id: 'email', header: 'Correo', sortKey: 'email', defaultHidden: true, minWidth: 180, truncate: 240, className: 'text-xs text-subtle', cell: (u) => u.email },

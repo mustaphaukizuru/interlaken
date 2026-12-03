@@ -21,6 +21,7 @@ import { DataTable, type Column } from '@/components/ui/DataTable';
 import { parseSort, serializeSort, type SortState } from '@/components/ui/SortableTh';
 import { LiveBadge } from '@/components/ui/LiveBadge';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { TabStrip } from '@/components/ui/TabStrip';
 import { BulkTopUpDialog } from '@/components/admin/BulkTopUpDialog';
 import { SyncHealthPanel } from '@/components/admin/SyncHealthPanel';
 import { FilterBar } from '@/components/admin/FilterBar';
@@ -130,13 +131,9 @@ export default function AdminCafeteria() {
         actions={<HeaderActions />}
       />
 
-      {/* One scrolling row on phones; -mx cancels the page gutter so the strip
-          bleeds to the edge like a native tab bar. */}
-      <div
-        role="tablist"
-        aria-label="Secciones de cafetería"
-        className="scrollbar-none -mx-4 flex snap-x gap-1 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
-      >
+      {/* One scrolling row at every width (A7/B15): no tab alone on a second
+          row at iPad width, a fade where more tabs wait, the chosen one in view. */}
+      <TabStrip label="Secciones de cafetería" activeKey={tab} className="border-b border-line" listClassName="snap-x gap-1">
         {TABS.map(({ key, label, icon: Icon }) => (
           <button
             key={key}
@@ -150,7 +147,7 @@ export default function AdminCafeteria() {
             <Icon className="w-4 h-4" aria-hidden="true" /> {label}
           </button>
         ))}
-      </div>
+      </TabStrip>
 
       {tab === 'roster' && <RosterTab />}
       {tab === 'movements' && <MovementsTab />}
@@ -278,7 +275,7 @@ function balanceColumns(name: string): Column<CafeteriaBalance>[] {
     { id: 'grade', header: 'Grado', label: 'Grado o puesto', sortKey: 'grade', className: 'text-muted whitespace-nowrap', cell: (b) => gradeOrPuesto(b.student) },
     {
       // The POS code under the matrícula when it is spelled differently (ci09932), as in Alumnos.
-      id: 'matricula', header: 'Matrícula', className: 'whitespace-nowrap text-muted',
+      id: 'matricula', priority: 'low', header: 'Matrícula', className: 'whitespace-nowrap text-muted',
       cell: (b) => (
         <>
           {b.student.student_id}
@@ -289,7 +286,7 @@ function balanceColumns(name: string): Column<CafeteriaBalance>[] {
       ),
     },
     { id: 'code', header: 'Código Loyverse', defaultHidden: true, className: 'font-mono text-xs text-muted', cell: (b) => b.student.loyverse_code || b.student.student_id },
-    { id: 'last_synced', header: 'Últ. sinc.', label: 'Última sincronización', sortKey: 'last_synced', className: 'whitespace-nowrap text-xs text-muted', cell: (b) => fmtDate(b.last_synced) },
+    { id: 'last_synced', priority: 'low', header: 'Últ. sinc.', label: 'Última sincronización', sortKey: 'last_synced', className: 'whitespace-nowrap text-xs text-muted', cell: (b) => fmtDate(b.last_synced) },
   ];
 }
 
@@ -564,9 +561,9 @@ const TX_COLUMNS: Column<AdminTransaction>[] = [
   // and every amount signed: «+$200.00» in green, «−$60.00» in ink.
   { id: 'type', header: 'Tipo', sortKey: 'type', cell: (t) => <MovementType type={t.transaction_type} sign={movementSign(t)} label={t.type_display} /> },
   { id: 'amount', header: 'Monto', sortKey: 'amount', align: 'right', hideable: false, className: 'font-semibold', cell: (t) => <MovementAmount amount={t.amount} sign={movementSign(t)} /> },
-  { id: 'balance', header: 'Saldo después', sortKey: 'balance', align: 'right', className: 'text-muted', cell: (t) => <BalanceAfter t={t} /> },
+  { id: 'balance', priority: 'low', header: 'Saldo después', sortKey: 'balance', align: 'right', className: 'text-muted', cell: (t) => <BalanceAfter t={t} /> },
   { id: 'date', header: 'Fecha', sortKey: 'date', hideable: false, minWidth: 150, className: 'whitespace-nowrap text-muted', cell: (t) => fmtDate(t.date) },
-  { id: 'description', header: 'Descripción', className: 'text-muted', truncate: 280, cell: (t) => t.description },
+  { id: 'description', priority: 'low', header: 'Descripción', className: 'text-muted', truncate: 280, cell: (t) => t.description },
   { id: 'receipt', header: 'Recibo', defaultHidden: true, className: 'font-mono text-xs text-subtle', cell: (t) => t.loyverse_receipt_id || '—' },
 ];
 
@@ -1353,7 +1350,7 @@ function CustomersTab() {
         ? <Link to={`/admin/cafeteria/${c.student.id}`} className="hover:text-brand-700">{c.name || c.student.name}</Link>
         : (c.name || '—'),
     },
-    { id: 'code', header: 'Código', sortKey: 'code', className: 'font-mono text-xs text-muted', cell: (c) => c.customer_code || '—' },
+    { id: 'code', priority: 'low', header: 'Código', sortKey: 'code', className: 'font-mono text-xs text-muted', cell: (c) => c.customer_code || '—' },
     { id: 'kind', header: 'Tipo', sortKey: 'kind', cell: (c) => <Badge variant={CUSTOMER_KIND[c.kind].variant}>{CUSTOMER_KIND[c.kind].label}</Badge> },
     {
       id: 'state', header: 'Estado',
@@ -1361,8 +1358,8 @@ function CustomersTab() {
     },
     { id: 'points', header: 'Saldo', sortKey: 'points', align: 'right', className: 'font-semibold text-ink', cell: (c) => mxn(c.total_points) },
     // The pupil's purchases from the ledger; a card with no student has none.
-    { id: 'spent', header: 'Consumo', label: 'Consumo registrado', sortKey: 'spent', align: 'right', className: 'text-muted', cell: (c) => (c.consumption == null ? '—' : mxn(c.consumption)) },
-    { id: 'last_visit', header: 'Última visita', sortKey: 'last_visit', className: 'whitespace-nowrap text-muted', cell: (c) => fmtDate(c.last_visit) },
+    { id: 'spent', priority: 'low', header: 'Consumo', label: 'Consumo registrado', sortKey: 'spent', align: 'right', className: 'text-muted', cell: (c) => (c.consumption == null ? '—' : mxn(c.consumption)) },
+    { id: 'last_visit', priority: 'low', header: 'Última visita', sortKey: 'last_visit', className: 'whitespace-nowrap text-muted', cell: (c) => fmtDate(c.last_visit) },
     { id: 'visits', header: 'Visitas', sortKey: 'visits', align: 'right', defaultHidden: true, className: 'text-muted', cell: (c) => c.total_visits },
     { id: 'email', header: 'Correo', defaultHidden: true, truncate: 220, className: 'text-muted', cell: (c) => c.email },
     {

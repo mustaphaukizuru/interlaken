@@ -130,7 +130,7 @@ export default function AdminPayments() {
           <ErrorState title="No se pudo cargar el resumen de pagos" onRetry={() => summary.refetch()} />
         </Card>
       ) : (
-        <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
           <StatCard title="Cobrado (30 días)" value={s ? formatMXN(s.by_status.success?.total ?? 0) : '…'} icon={CreditCard} color="green" />
           <StatCard title="Pagos completados" value={tile(s?.by_status.success?.count)} icon={CreditCard} color="purple" />
           <StatCard

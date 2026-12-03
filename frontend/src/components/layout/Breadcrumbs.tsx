@@ -46,7 +46,7 @@ function Trail({ role, current }: { role: Role; current?: string }) {
               {last ? (
                 <span aria-current="page" className="font-semibold text-ink">{c.label}</span>
               ) : (
-                <Link to={c.to} className="hover:text-ink hover:underline">{c.label}</Link>
+                <Link to={c.to} className="inline-flex min-h-[24px] items-center hover:text-ink hover:underline">{c.label}</Link>
               )}
               {!last && <ChevronRight size={12} aria-hidden="true" />}
             </li>

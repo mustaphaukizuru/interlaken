@@ -103,8 +103,8 @@ export default function AdminTestimonials() {
     },
     { id: 'quote', header: 'Testimonio', hideable: false, minWidth: 260, className: 'text-sm text-ink', cell: (t) => <span className="line-clamp-2">“{t.quote}”</span> },
     { id: 'author', header: 'Nombre', sortKey: 'author', minWidth: 140, className: 'font-medium text-ink', cell: (t) => t.author },
-    { id: 'role', header: 'Relación', minWidth: 160, className: 'text-xs text-muted', cell: (t) => t.role || '—' },
-    { id: 'level', header: 'Nivel', sortKey: 'level', minWidth: 110, className: 'text-muted', cell: (t) => levelLabel(t.level, 'General') },
+    { id: 'role', priority: 'low', header: 'Relación', minWidth: 160, className: 'text-xs text-muted', cell: (t) => t.role || '—' },
+    { id: 'level', priority: 'low', header: 'Nivel', sortKey: 'level', minWidth: 110, className: 'text-muted', cell: (t) => levelLabel(t.level, 'General') },
     {
       id: 'published', header: 'Estado', sortKey: 'published', minWidth: 110,
       cell: (t) => { const m = publishedMeta(t.is_published); return <Badge variant={m.variant}>{m.label}</Badge>; },

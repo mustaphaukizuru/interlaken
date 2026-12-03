@@ -1,4 +1,5 @@
 import { CalendarRange, X } from 'lucide-react';
+import { DateField } from './DateField';
 
 export interface DateRange {
   from: string;
@@ -62,6 +63,9 @@ interface Props {
   /** Prefix for the input ids so several filters can share a page. */
   idPrefix: string;
   className?: string;
+  /** `text`: dd/mm/aaaa fields with a calendar button (the admin toolbar, B7);
+   *  `native`: the browser's date inputs (its own language and format). */
+  inputs?: 'native' | 'text';
 }
 
 /**
@@ -72,7 +76,7 @@ interface Props {
  * picker each time, on a phone. The presets are the fast path; the inputs stay
  * for the arbitrary range, and typing in them just clears the preset highlight.
  */
-export function DateRangeFilter({ value, onChange, idPrefix, className = '' }: Props) {
+export function DateRangeFilter({ value, onChange, idPrefix, className = '', inputs = 'native' }: Props) {
   const active = activePreset(value);
   const dirty = Boolean(value.from || value.to);
 
@@ -86,7 +90,7 @@ export function DateRangeFilter({ value, onChange, idPrefix, className = '' }: P
             type="button"
             aria-pressed={active === p.key}
             onClick={() => onChange(p.range())}
-            className={`min-h-[32px] rounded-sm px-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 ${
+            className={`min-h-[32px] rounded-sm px-3 text-[13px] font-medium [@media(pointer:coarse)]:min-h-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 ${
               active === p.key ? 'bg-purple text-white' : 'bg-cream-2 text-muted hover:text-ink'
             }`}
           >
@@ -97,12 +101,38 @@ export function DateRangeFilter({ value, onChange, idPrefix, className = '' }: P
           <button
             type="button"
             onClick={() => onChange({ from: '', to: '' })}
-            className="inline-flex min-h-[32px] items-center gap-1 rounded-sm px-2.5 text-[13px] text-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40"
+            className="inline-flex min-h-[32px] items-center gap-1 rounded-sm px-2.5 text-[13px] text-muted [@media(pointer:coarse)]:min-h-[44px] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40"
           >
             <X size={13} aria-hidden="true" /> Limpiar
           </button>
         )}
       </div>
+      {/* dd/mm/aaaa whatever the browser language (B7): the native date input
+          printed mm/dd/yyyy in an English browser while the tables say dd/mm. */}
+      {inputs === 'text' ? (
+      <div className="grid grid-cols-2 gap-2 sm:max-w-md">
+        <div>
+          <label className="label" htmlFor={`${idPrefix}-desde`}>Desde</label>
+          <DateField
+            id={`${idPrefix}-desde`}
+            value={value.from}
+            max={value.to || undefined}
+            pickerLabel="Elegir la fecha Desde en el calendario"
+            onChange={(from) => onChange({ ...value, from })}
+          />
+        </div>
+        <div>
+          <label className="label" htmlFor={`${idPrefix}-hasta`}>Hasta</label>
+          <DateField
+            id={`${idPrefix}-hasta`}
+            value={value.to}
+            min={value.from || undefined}
+            pickerLabel="Elegir la fecha Hasta en el calendario"
+            onChange={(to) => onChange({ ...value, to })}
+          />
+        </div>
+      </div>
+      ) : (
       <div className="grid grid-cols-2 gap-2 sm:max-w-md">
         <div>
           <label className="label" htmlFor={`${idPrefix}-desde`}>Desde</label>
@@ -127,6 +157,7 @@ export function DateRangeFilter({ value, onChange, idPrefix, className = '' }: P
           />
         </div>
       </div>
+      )}
     </div>
   );
 }

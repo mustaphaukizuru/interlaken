@@ -149,7 +149,7 @@ function FamiliesView({ onCreate }: { onCreate: () => void }) {
     },
     { id: 'children', header: 'Hermanos', sortKey: 'children', minWidth: 260, cell: (f) => <Kids students={f.students} /> },
     {
-      id: 'logins', header: 'Cuentas con acceso', align: 'right', minWidth: 120, className: 'whitespace-nowrap text-sm text-muted',
+      id: 'logins', priority: 'low', header: 'Cuentas con acceso', align: 'right', minWidth: 120, className: 'whitespace-nowrap text-sm text-muted',
       cell: (f) => `${f.logins_count} ${f.logins_count === 1 ? 'cuenta' : 'cuentas'}`,
     },
     {

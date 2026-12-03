@@ -380,11 +380,47 @@
   .section-label-coral  { @apply badge-coral;  font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 16px; border-radius: var(--radius-sm); }
   .section-label-pink   { @apply badge-pink;   font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 16px; border-radius: var(--radius-sm); }
 
+  /* ── Tab strips (TabStrip.tsx, A7/B15) ── one row that scrolls; a fade at
+     the edge that has more tabs, and on pointer screens a small arrow there. */
+  .tab-strip > [role="tablist"] { -webkit-mask-image: var(--tab-mask); mask-image: var(--tab-mask); }
+  .tab-strip[data-more-right] { --tab-mask: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
+  .tab-strip[data-more-left] { --tab-mask: linear-gradient(to left, #000 calc(100% - 48px), transparent); }
+  .tab-strip[data-more-left][data-more-right] { --tab-mask: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
+  .tab-strip__arrow {
+    @apply absolute top-1/2 z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white text-muted shadow-raised hover:text-ink;
+  }
+  .tab-strip__arrow--left { left: 0; }
+  .tab-strip__arrow--right { right: 0; }
+  @media (hover: hover) and (pointer: fine) {
+    .tab-strip[data-more-left] .tab-strip__arrow--left,
+    .tab-strip[data-more-right] .tab-strip__arrow--right { display: inline-flex; }
+  }
+
   /* ── Admin data tables (DENSE variant — single source of admin table density) ──
-     Sticky header works because the wrapper is a bounded scroll container. On
-     mobile these tables are replaced by card stacks, so internal scroll is
-     desktop-only by design. */
-  .admin-table-wrap { @apply w-full overflow-auto rounded-md bg-white shadow-card; max-height: 68vh; }
+     No box of its own to scroll up and down (B2, live check 2026-12-02: a
+     68vh box inside a scrolling page meant two scroll bars on the office
+     laptop). A table that fits its box gets `data-fits` (DataTable measures
+     it) and `overflow: clip`, so it is no scroll container at all and the
+     sticky header holds on to the page. A wider table scrolls sideways, with a
+     shade at the edge that has more (`data-more-*` on the frame, A6).
+     Phones get cards (below). */
+  .admin-table-frame { position: relative; }
+  .admin-table-wrap { @apply w-full overflow-auto rounded-md bg-white shadow-card; }
+  .admin-table-wrap[data-fits] { overflow: clip; }
+  .scroll-x-frame::before,
+  .scroll-x-frame::after,
+  .admin-table-frame::before,
+  .admin-table-frame::after {
+    content: ''; position: absolute; top: 0; bottom: 0; z-index: 20; width: 28px;
+    pointer-events: none; opacity: 0; transition: opacity 200ms ease-out;
+  }
+  .scroll-x-frame::before, .admin-table-frame::before { left: 0; border-radius: var(--radius-md) 0 0 var(--radius-md); background: linear-gradient(to right, rgba(26, 17, 48, 0.14), rgba(26, 17, 48, 0)); }
+  .scroll-x-frame::after, .admin-table-frame::after { right: 0; border-radius: 0 var(--radius-md) var(--radius-md) 0; background: linear-gradient(to left, rgba(26, 17, 48, 0.14), rgba(26, 17, 48, 0)); }
+  .scroll-x-frame[data-more-left]::before,
+  .scroll-x-frame[data-more-right]::after,
+  .admin-table-frame[data-more-left]::before,
+  .admin-table-frame[data-more-right]::after { opacity: 1; }
+  @media print { .scroll-x-frame::before, .scroll-x-frame::after { content: none; } }
   /* Inside a card the table is part of that surface: no second shadow (no card-in-card). */
   .card .admin-table-wrap { box-shadow: none; border-radius: 0; }
   .admin-table--dense tbody td { @apply py-1.5 text-[13px]; }
@@ -403,7 +439,7 @@
   .admin-table--static thead th { position: static; }
   .admin-table__select { width: 44px; }
   .admin-table thead th.admin-table__select,
-  .admin-table tbody td.admin-table__select { @apply px-3 text-center; }
+  .admin-table tbody td.admin-table__select { @apply px-1.5 text-center; }
   .admin-table tbody tr.admin-table__row--selected { @apply bg-brand-50; }
   .admin-table tbody tr.admin-table__row--selected:hover { @apply bg-brand-100; }
   .admin-table--clickable tbody tr { @apply cursor-pointer; }
@@ -427,6 +463,11 @@
     .admin-table--pin-first tbody tr:hover td.admin-table__pin { @apply bg-cream; }
     .admin-table--pin-first tbody tr.admin-table__row--selected td.admin-table__select,
     .admin-table--pin-first tbody tr.admin-table__row--selected td.admin-table__pin { @apply bg-brand-50; }
+    /* Scrolled sideways: the pinned column casts the shade instead of the frame. */
+    .admin-table-frame[data-more-left]:has(.admin-table--pin-first)::before { opacity: 0; }
+    .admin-table-frame[data-more-left] .admin-table--pin-first .admin-table__pin {
+      box-shadow: inset -1px 0 0 theme('colors.line'), 12px 0 12px -10px rgba(26, 17, 48, 0.22);
+    }
   }
   @media (min-width: 1024px) {
     .admin-table--pin-actions thead th.admin-table__actions,
@@ -437,37 +478,88 @@
     .admin-table--pin-actions thead th.admin-table__actions { z-index: 15; @apply bg-cream-2; }
     .admin-table--pin-actions tbody tr:hover td.admin-table__actions { @apply bg-cream; }
     .admin-table--pin-actions tbody tr.admin-table__row--selected td.admin-table__actions { @apply bg-brand-50; }
+    /* More columns under the pinned actions: they cast the shade (A6: the
+       column under them looked cut, with nothing saying it scrolls). */
+    .admin-table-frame[data-pin-actions][data-more-right]::after { opacity: 0; }
+    .admin-table-frame[data-more-right] .admin-table--pin-actions .admin-table__actions {
+      box-shadow: inset 1px 0 0 theme('colors.line'), -12px 0 12px -10px rgba(26, 17, 48, 0.22);
+    }
   }
 
   /* Mobile (<768px): dense tables that ship no bespoke card list collapse into
-     stacked cards. Scoped with :not(.hidden) so tables that already pair a
+     cards. Scoped with :not(.hidden) so tables that already pair a
      `md:hidden <ul>` with a `hidden md:block` desktop table are left alone —
-     they're display:none here and render their own cards. Each row becomes a
-     card and each cell a label/value line driven by the td's data-label. */
+     they're display:none here and render their own cards.
+     Compact cards (B12, live check 2026-12-02: about 380 px per student, a
+     row spent on «SELECCIONAR» and one on «ACCIONES ⋯»): the first column is
+     the card's title, the other values sit two to a row with their label
+     above them, the «⋯» menu sits in the top corner and the checkbox only
+     shows while choosing (`data-selecting`). */
   @media (max-width: 767px) {
+    .admin-table-frame::before, .admin-table-frame::after { content: none; }
     .admin-table-wrap:not(.hidden) { max-height: none; overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
     .admin-table-wrap:not(.hidden) .admin-table,
-    .admin-table-wrap:not(.hidden) tbody,
-    .admin-table-wrap:not(.hidden) tr { display: block; width: 100%; }
+    .admin-table-wrap:not(.hidden) tbody { display: block; width: 100%; }
     .admin-table-wrap:not(.hidden) thead { display: none; }
-    .admin-table-wrap:not(.hidden) tbody tr { @apply mb-3 rounded-md bg-white p-1.5 shadow-card; }
+    .admin-table-wrap:not(.hidden) tbody tr {
+      @apply mb-2.5 rounded-md border-0 bg-white shadow-card;
+      position: relative; display: grid; width: 100%;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 14px; padding: 12px 14px;
+    }
+    .admin-table-wrap:not(.hidden) .admin-table--dense tbody tr { gap: 4px 12px; padding: 8px 12px; }
     .admin-table-wrap:not(.hidden) tbody tr:last-child { @apply mb-0; }
     .admin-table-wrap:not(.hidden) tbody tr:hover { @apply bg-white; }
-    .admin-table-wrap:not(.hidden) tbody td {
-      @apply flex items-center justify-between gap-4 border-t border-cream px-3 py-2 text-right;
-      min-height: 42px;
+    .admin-table-wrap:not(.hidden) tbody td,
+    .admin-table-wrap:not(.hidden) .admin-table--dense tbody td {
+      display: block; min-width: 0; padding: 0; border: 0; text-align: left; overflow-wrap: anywhere;
+      @apply text-sm;
     }
-    .admin-table-wrap:not(.hidden) tbody td:first-child { @apply border-t-0; }
     .admin-table-wrap:not(.hidden) tbody td:empty,
     .admin-table-wrap:not(.hidden) tbody td.admin-table__blank { display: none; }
     .admin-table-wrap:not(.hidden) tbody td::before {
-      content: attr(data-label);
-      @apply flex-shrink-0 text-left font-head text-[10.5px] font-bold uppercase tracking-wide text-muted;
+      content: attr(data-label); display: block; margin-bottom: 2px;
+      @apply font-head text-[11px] font-bold uppercase leading-tight tracking-wide text-subtle;
     }
-    .admin-table-wrap:not(.hidden) tbody td:not([data-label]) { @apply justify-end; }
     .admin-table-wrap:not(.hidden) tbody td:not([data-label])::before { content: none; }
-    .admin-table-wrap:not(.hidden) .num { @apply text-right; }
-    .admin-table-wrap:not(.hidden) tbody td.admin-table__select { width: auto; }
+    .admin-table-wrap:not(.hidden) .num { @apply text-left; }
+    /* The title: the whole first line, room left for the «⋯» corner. */
+    .admin-table-wrap:not(.hidden) tbody td.admin-table__lead { grid-column: 1 / -1; padding-right: 44px; @apply text-[15px] font-semibold text-ink; }
+    .admin-table-wrap:not(.hidden) tbody td.admin-table__lead::before { content: none; }
+    .admin-table-wrap:not(.hidden) tbody td.admin-table__actions {
+      position: absolute; top: 2px; right: 2px; width: auto;
+    }
+    .admin-table-wrap:not(.hidden) tbody td.admin-table__actions::before,
+    .admin-table-wrap:not(.hidden) tbody td.admin-table__select::before { content: none; }
+    .admin-table-wrap:not(.hidden) tbody td.admin-table__select { display: none; }
+    .admin-table-wrap[data-selecting]:not(.hidden) tbody tr { cursor: pointer; }
+    .admin-table-wrap[data-selecting]:not(.hidden) tbody td.admin-table__select {
+      display: flex; position: absolute; top: 5px; left: 5px; width: auto; align-items: center;
+    }
+    .admin-table-wrap[data-selecting]:not(.hidden) tbody td.admin-table__select input { width: 20px; height: 20px; }
+    .admin-table-wrap[data-selecting]:not(.hidden) tbody td.admin-table__lead { padding-left: 30px; }
     .admin-table-wrap:not(.hidden) tbody tr.admin-table__row--selected { @apply bg-brand-50; box-shadow: inset 0 0 0 1px theme('colors.brand.300'); }
   }
 }
+
+/* ── Touch sizes in the signed-in app (B4/B5, live check 2026-12-02) ──
+   `.app-shell` is PortalLayout's frame; dialogs render outside it.
+   No form field under 16 px where a phone or tablet may focus it (iOS zooms
+   the whole page in on a smaller one: Ajustes, Navegación, the Usuarios role
+   selects at 12 px), and no button or link box under 24 px (WCAG 2.5.8):
+   Navegación's ↑ ↓ were 22 px, table links 20 px.
+   Specificity is kept at the floor (`:where`) so every size a component sets
+   itself (min-h-[44px], text-lg…) still wins; only the small text utilities
+   on fields are raised, explicitly. */
+@media (max-width: 1023px), (pointer: coarse) {
+  /* Fields that inherit their size (beats preflight's 100 %, loses to any utility). */
+  :where(.app-shell, [role="dialog"], dialog) :is(input, select, textarea):where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"])) {
+    font-size: 16px;
+  }
+  /* Fields given a small size on purpose. */
+  :where(.app-shell, [role="dialog"], dialog) :is(input, select, textarea):is(.text-xs, .text-sm, .text-\[11px\], .text-\[12px\], .text-\[13px\], .text-\[14px\], .text-\[15px\]) {
+    font-size: 16px;
+  }
+}
+:where(.app-shell, [role="dialog"], dialog) :where(button, [role="button"], [role="tab"], summary) { min-height: 24px; min-width: 24px; }
+:where(.app-shell, [role="dialog"], dialog) :where(a[href]) { min-height: 24px; } /* inline text links ignore it */

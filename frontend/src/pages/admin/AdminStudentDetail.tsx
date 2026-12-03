@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { TabStrip } from '@/components/ui/TabStrip';
 import { useLocation, useNavigate, useParams, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import StudentCard from '@/components/portal/StudentCard';
@@ -248,14 +249,15 @@ function StudentDetailBody({ student, onDeleted }: { student: StudentProfile; on
         </div>
       )}
 
-      <div role="tablist" aria-label="Secciones del expediente" className="mb-4 flex gap-1 overflow-x-auto rounded-md bg-cream-2 p-1">
+      {/* One row that scrolls with a cue, the chosen tab in view (A7: «Histo…» was cut on phones). */}
+      <TabStrip label="Secciones del expediente" activeKey={tab} className="mb-4" listClassName="gap-1 rounded-md bg-cream-2 p-1">
         {tabs.map((t) => (
           <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} aria-label={t.label}
             className={`min-h-[44px] whitespace-nowrap rounded-sm px-3 text-sm font-semibold transition-colors sm:min-h-[40px] sm:px-4 ${tab === t.key ? 'bg-white text-ink shadow-card' : 'text-muted hover:text-ink'}`}>
             {t.short ? <><span className="sm:hidden">{t.short}</span><span className="hidden sm:inline">{t.label}</span></> : t.label}
           </button>
         ))}
-      </div>
+      </TabStrip>
 
       {tab === 'datos' && (<>
       <Card title={staff ? 'Datos del personal' : 'Datos del alumno'}>

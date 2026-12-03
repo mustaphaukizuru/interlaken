@@ -60,7 +60,7 @@ const COLUMNS: Column<AuditLogEntry>[] = [
   },
   {
     // «Movimiento de cafetería #123», not «cafeteria.cafeteriatransaction#123».
-    id: 'object', header: 'Registro', sortKey: 'object', minWidth: 160, className: 'text-ink',
+    id: 'object', priority: 'low', header: 'Registro', sortKey: 'object', minWidth: 160, className: 'text-ink',
     cell: (e) => <span className="block max-w-[220px] truncate" title={objectRef(e.object_type, e.object_id)}>{objectRef(e.object_type, e.object_id)}</span>,
   },
   {

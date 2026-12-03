@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { NavLink, useLocation, Link } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import { authApi } from '@/services/api';
@@ -8,6 +9,8 @@ import { accountEntries, navGroupsByRole, type NavGroup, type Role } from './nav
 import { canOpen, consoleHome, homePath, myCafeteriaPath } from '@/lib/areas';
 import { useBadges } from '@/hooks/useBadges';
 import { Avatar } from '@/components/ui/Avatar';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useMobileNav } from './PortalLayout';
 
 interface SidebarProps {
   role: Role;
@@ -143,8 +146,37 @@ export default function Sidebar({ role, open = false, onNavigate }: SidebarProps
     if (dx < -60) onNavigate?.();
   };
 
-  // Collapsed rail only applies at lg+ (the drawer is always full width).
-  const rail = collapsed;
+  // The icon rail: the person's choice at lg+, and the console's tablet
+  // layout from md (B3, live check 2026-12-02: iPad portrait got the phone
+  // layout, Caja, Visitas and Pagos only in the drawer). The menu button
+  // opens the full drawer over it. The phone drawer is always full width.
+  const isMd = useMediaQuery('(min-width: 768px)');
+  const isLg = useMediaQuery('(min-width: 1024px)');
+  const tabletRail = role === 'admin' && isMd && !isLg;
+  const rail = (collapsed && isLg) || (tabletRail && !open);
+  const { toggle: toggleDrawer } = useMobileNav();
+
+  // Labels of the rail on hover and on keyboard focus (a fixed tooltip, so
+  // the scrolling list does not clip it).
+  const [tip, setTip] = useState<{ label: string; top: number; left: number } | null>(null);
+  const showTip = (label: string) => (e: ReactMouseEvent<HTMLElement> | FocusEvent<HTMLElement>) => {
+    if (!rail) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    setTip({ label, top: r.top + r.height / 2, left: r.right + 10 });
+  };
+  const hideTip = () => setTip(null);
+
+  // «You are here» (B10): the current entry is scrolled into the list's view,
+  // clear of the bottom fade, on every navigation and when the rail opens.
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const current = nav?.querySelector<HTMLElement>('a[aria-current="page"]');
+    if (!nav || !current) return;
+    const top = current.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop;
+    const bottom = top + current.offsetHeight;
+    if (top < nav.scrollTop + 8) nav.scrollTop = Math.max(0, top - 32);
+    else if (bottom > nav.scrollTop + nav.clientHeight - 44) nav.scrollTop = bottom - nav.clientHeight + 56;
+  }, [pathname, rail, open, folded]);
 
   return (
     <aside
@@ -153,22 +185,26 @@ export default function Sidebar({ role, open = false, onNavigate }: SidebarProps
       onTouchEnd={onTouchEnd}
       aria-label="Navegación del portal"
       data-collapsed={rail || undefined}
-      className={`fixed inset-y-0 left-0 z-drawer flex h-[100dvh] w-[264px] flex-shrink-0 flex-col gap-3 overflow-hidden border-r border-line bg-white px-4 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] transition-[transform,width] duration-300 ease-out [padding-left:max(1rem,env(safe-area-inset-left))] print:hidden lg:static lg:h-auto lg:translate-x-0 ${
-        open ? 'translate-x-0' : '-translate-x-full'
-      } ${rail ? 'lg:w-[76px] lg:px-2.5' : ''}`}
+      className={`fixed inset-y-0 left-0 z-drawer flex h-[100dvh] flex-shrink-0 flex-col gap-3 overflow-hidden border-r border-line bg-white pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] transition-[transform,width] duration-300 ease-out print:hidden lg:static lg:h-auto lg:translate-x-0 ${
+        open || tabletRail ? 'translate-x-0' : '-translate-x-full'
+      } ${rail ? 'w-[76px] px-2.5 [padding-left:max(0.625rem,env(safe-area-inset-left))]' : 'w-[264px] px-4 [padding-left:max(1rem,env(safe-area-inset-left))]'} ${
+        tabletRail && open ? 'shadow-raised' : ''
+      }`}
     >
       {/* Logo + collapse toggle */}
-      <div className={`flex items-center ${rail ? 'lg:flex-col lg:gap-2' : 'justify-between'}`}>
+      <div className={`flex items-center ${rail ? 'flex-col gap-2' : 'justify-between'}`}>
         {/* The horizontal lockup: the stacked one took ~150 px of height from the menu on a phone. */}
         <Link to="/" className="flex justify-center px-1" aria-label="Colegio Interlaken, ir al inicio">
           <Logo variant={rail ? 'icon' : 'horizontal'} size={rail ? 40 : 38} theme="light" eager />
         </Link>
+        {/* Laptop: fold to the rail and back. Tablet: open the full menu over the rail. */}
         <button
           type="button"
-          onClick={toggleCollapsed}
-          aria-label={rail ? 'Expandir menú' : 'Contraer menú'}
-          aria-pressed={rail}
-          className="hidden h-11 w-11 items-center justify-center rounded-sm text-subtle hover:bg-cream hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 lg:flex"
+          onClick={tabletRail ? toggleDrawer : toggleCollapsed}
+          aria-label={tabletRail ? (open ? 'Cerrar el menú completo' : 'Abrir el menú completo') : rail ? 'Expandir menú' : 'Contraer menú'}
+          aria-pressed={tabletRail ? undefined : rail}
+          aria-expanded={tabletRail ? open : undefined}
+          className={`h-11 w-11 items-center justify-center rounded-sm text-subtle hover:bg-cream hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 lg:flex ${tabletRail ? 'flex' : 'hidden'}`}
         >
           {rail ? <PanelLeftOpen size={20} aria-hidden="true" /> : <PanelLeftClose size={20} aria-hidden="true" />}
         </button>
@@ -234,11 +270,14 @@ export default function Sidebar({ role, open = false, onNavigate }: SidebarProps
                     to={to}
                     end={end}
                     onClick={onNavigate}
-                    title={rail ? label : undefined}
+                    onMouseEnter={showTip(label)}
+                    onMouseLeave={hideTip}
+                    onFocus={showTip(label)}
+                    onBlur={hideTip}
                     aria-label={name}
                     className={({ isActive }) =>
                       `relative flex min-h-[44px] items-center gap-3 rounded-sm px-3.5 py-2 text-[14px] font-medium no-underline transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 ${
-                        rail ? 'lg:justify-center lg:px-0' : ''
+                        rail ? 'justify-center px-0' : ''
                       } ${
                         isActive
                           ? 'bg-purple text-white'
@@ -249,7 +288,7 @@ export default function Sidebar({ role, open = false, onNavigate }: SidebarProps
                     {({ isActive }) => (
                       <>
                         <Icon size={20} className="flex-shrink-0" aria-hidden="true" />
-                        <span className={`flex-1 ${rail ? 'lg:hidden' : ''}`}>
+                        <span className={`flex-1 ${rail ? 'hidden' : ''}`}>
                           {label}
                           {sub > 0 && subBadge && !subLink && (
                             <span aria-hidden="true" className={`block text-[11px] font-semibold leading-tight ${isActive ? 'text-white/85' : 'text-amber'}`}>
@@ -258,7 +297,7 @@ export default function Sidebar({ role, open = false, onNavigate }: SidebarProps
                           )}
                         </span>
                         {count > 0 && (
-                          <span className={`flex h-[19px] min-w-[20px] items-center justify-center rounded-full bg-coral px-1.5 text-[11px] font-bold text-white ${rail ? 'lg:absolute lg:-right-0.5 lg:-top-0.5 lg:h-4 lg:min-w-[16px] lg:px-1 lg:text-[10px]' : ''}`}>
+                          <span className={`flex h-[19px] min-w-[20px] items-center justify-center rounded-full bg-coral px-1.5 text-[11px] font-bold text-white ${rail ? 'absolute right-0.5 top-0.5 h-4 min-w-[16px] px-1 text-[10px]' : ''}`}>
                             {count > 99 ? '99+' : count}
                           </span>
                         )}
@@ -276,7 +315,7 @@ export default function Sidebar({ role, open = false, onNavigate }: SidebarProps
                       onClick={onNavigate}
                       aria-current={`${pathname}${search}` === subLink.to ? 'page' : undefined}
                       aria-label={`${subLink.label}: ${sub}. Ver la lista`}
-                      className={`ml-10 inline-flex min-h-[32px] items-center gap-1 self-start rounded-sm px-1.5 text-[12px] font-semibold leading-tight text-amber no-underline hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 ${rail ? 'lg:hidden' : ''}`}
+                      className={`ml-10 inline-flex min-h-[32px] items-center gap-1 self-start rounded-sm px-1.5 text-[12px] font-semibold leading-tight text-amber no-underline hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 ${rail ? 'hidden' : ''}`}
                     >
                       {subLink.label}: {sub > 99 ? '99+' : sub}
                       <ChevronRight size={14} aria-hidden="true" />
@@ -315,16 +354,26 @@ export default function Sidebar({ role, open = false, onNavigate }: SidebarProps
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           aria-label="Opciones de la cuenta"
-          className={`flex min-h-[56px] w-full items-center gap-2.5 rounded-md bg-cream-2 px-3 py-2 text-left transition-colors hover:bg-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 ${rail ? 'lg:justify-center lg:px-0' : ''}`}
+          className={`flex min-h-[56px] w-full items-center gap-2.5 rounded-md bg-cream-2 px-3 py-2 text-left transition-colors hover:bg-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/40 ${rail ? 'justify-center px-0' : ''}`}
         >
           <Avatar user={user} size={36} />
-          <div className={`min-w-0 flex-1 ${rail ? 'lg:hidden' : ''}`}>
+          <div className={`min-w-0 flex-1 ${rail ? 'hidden' : ''}`}>
             <div className="truncate text-[13px] font-semibold text-ink">{user?.first_name} {user?.last_name}</div>
             <div className="truncate text-[12px] text-subtle">{user?.email}</div>
           </div>
-          <ChevronUp size={16} aria-hidden="true" className={`text-subtle transition-transform ${menuOpen ? 'rotate-180' : ''} ${rail ? 'lg:hidden' : ''}`} />
+          <ChevronUp size={16} aria-hidden="true" className={`text-subtle transition-transform ${menuOpen ? 'rotate-180' : ''} ${rail ? 'hidden' : ''}`} />
         </button>
       </div>
+      {tip && rail && createPortal(
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed z-toast -translate-y-1/2 whitespace-nowrap rounded-sm bg-ink px-2.5 py-1.5 text-[13px] font-semibold text-white shadow-raised"
+          style={{ top: tip.top, left: tip.left }}
+        >
+          {tip.label}
+        </div>,
+        document.body,
+      )}
     </aside>
   );
 }
