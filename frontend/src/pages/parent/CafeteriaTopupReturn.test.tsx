@@ -382,4 +382,12 @@ describe('CafeteriaTopupReturn after a payment that did not go through (2026-12-
     await screen.findByText('La recarga no se completó: cancelado');
     expect(openCheckouts().map((o) => o.paymentId)).toEqual([8]);
   });
+
+  it('a payment this account does not have (404) clears its notice too', async () => {
+    rememberOpenCheckout(9, [{ student: 10, amount: 200 }]);
+    getStatus.mockRejectedValue({ isAxiosError: true, response: { status: 404, data: {} } });
+    renderAt('?payment_id=9');
+    await screen.findByText('No encontramos este pago');
+    expect(openCheckouts()).toEqual([]);
+  });
 });

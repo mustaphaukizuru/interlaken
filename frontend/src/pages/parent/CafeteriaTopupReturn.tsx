@@ -162,6 +162,8 @@ export default function CafeteriaTopupReturn() {
         // once instead of «se está procesando» (QA 2026-11-24).
         if (apiErrorStatus(err) === 404) {
           setPolledOutcome('notfound');
+          // Not this account's payment: no «sin confirmar» notice for it either.
+          forgetOpenCheckout(Number(paymentId));
           return;
         }
       }
@@ -196,8 +198,10 @@ export default function CafeteriaTopupReturn() {
         toast('Todavía sin confirmación del banco. Vuelva a consultar en unos minutos.', { id: 'sin-confirmacion' });
       }
     } catch (err) {
-      if (apiErrorStatus(err) === 404) setPolledOutcome('notfound');
-      else toast.error('No se pudo consultar el pago. Revise su conexión e intente de nuevo.');
+      if (apiErrorStatus(err) === 404) {
+        setPolledOutcome('notfound');
+        forgetOpenCheckout(Number(paymentId));
+      } else toast.error('No se pudo consultar el pago. Revise su conexión e intente de nuevo.');
     } finally {
       setChecking(false);
     }
