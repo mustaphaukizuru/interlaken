@@ -2099,10 +2099,13 @@ def _notify_topup_result_one(payment, topup, *, success: bool) -> int:
         intro = (f'Se registró el pago para el saldo de cafetería de {_end_sentence(short)} Ya '
                  f'puede verlo en el portal; el colegio cargará el monto en el POS para que pueda '
                  f'usarlo al comprar.')
-    elif payment.is_soft_failed():
+    elif payment.failure_stage() == 'bank_timeout':
         # The bank did not confirm (Payworks T, "sin respuesta del banco"): the
         # card may have been charged, and staff look it up in MultiCobros. "No
         # charge, try again" invited a second payment for the same recarga.
+        # Only this soft failure: a 3-D Secure stop (auth_3ds, card_invalid,
+        # billing_incomplete) never reached Payworks, so it reads «no se
+        # realizó ningún cargo» below.
         title = 'Pago de recarga sin confirmar'
         message = (
             f'El banco no confirmó el pago de {format_amount(paid)} para la cafetería '

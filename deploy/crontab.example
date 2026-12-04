@@ -48,7 +48,9 @@ CRON_TZ=America/Mexico_City
 */15 * * * * cd $COMPOSE && flock -n /tmp/interlaken-payments-expire.lock docker compose exec -T app python manage.py expire_stale_payments >> /var/log/interlaken/payments.log 2>&1
 # Hourly at :20 (after the :15 expiry): email the admins the card operations
 # to look up in MultiCobros. It only emails when one is new since the last
-# email, plus a daily reminder while any stays open.
+# email, plus a daily reminder while any stays open. The same run checks the
+# card success rate: in school hours, 3+ attempts in 2 h and none approved
+# (not all bank declines) emails the admins, at most once a day per cause.
 20 * * * * cd $COMPOSE && flock -n /tmp/interlaken-payments-report.lock docker compose exec -T app python manage.py banorte_pending_report >> /var/log/interlaken/payments.log 2>&1
 # School days 07:05, then hourly at :40 until 14:40: tell the admins (in the
 # portal and by email) which paid card top-ups to type into the POS at the
@@ -58,6 +60,8 @@ CRON_TZ=America/Mexico_City
 40 8-14 * * 1-5 cd $COMPOSE && flock -w 120 /tmp/interlaken-topup-report.lock docker compose exec -T app python manage.py topup_apply_report >> /var/log/interlaken/payments.log 2>&1
 
 # ── Daily tasks, 06:15 local ────────────────────────────────────────────────
+# check_banorte --notify also runs a dry run of the request Banorte receives
+# for a one-child and a several-children payment (no database, no network).
 # ';' not '&&' on purpose: these are independent, and one failure must not
 # cancel the reminders that follow it.
 15 6 * * * cd $COMPOSE && flock -n /tmp/interlaken-daily.lock bash -c 'docker compose exec -T app python manage.py low_balance_alerts; docker compose exec -T app python manage.py sync_calendar; docker compose exec -T app python manage.py send_booking_reminders; docker compose exec -T app python manage.py check_banorte --notify' >> /var/log/interlaken/daily.log 2>&1

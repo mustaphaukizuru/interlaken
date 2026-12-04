@@ -29,6 +29,12 @@ FAILURE_LABELS = {
     # Closed by staff («No aparece en MultiCobros») or by an uploaded report
     # that covers the attempt's date plus 2 bank days without it (D4).
     'not_found': 'No cobrado (no aparece en MultiCobros)',
+    # Banorte's window stopped at 3-D Secure (``status3D`` other than 200, no
+    # Payworks result): the charge never went to Payworks (manual v1.8,
+    # Anexo D, pp. 38-39; ``gateways.banorte.STATUS_3D_OUTCOMES``).
+    'auth_3ds': 'Autenticación 3-D Secure no completada',
+    'card_invalid': 'Tarjeta no válida o vencida',
+    'billing_incomplete': 'Faltan datos del titular de la tarjeta',
 }
 _STAGE_REASONS = {
     'cancel': 'cancelled',
@@ -39,7 +45,42 @@ _STAGE_REASONS = {
     'not_found': 'not_found',
     # An uploaded MultiCobros report shows the attempt declined (D4).
     'mc_declined': 'declined',
+    # 3-D Secure stopped the attempt before Payworks (the stage is the reason).
+    'auth_3ds': 'auth_3ds',
+    'card_invalid': 'card_invalid',
+    'billing_incomplete': 'billing_incomplete',
 }
+
+# What the family can do after a failed payment (``Payment.retry_hint``, the
+# return page's «Intentar de nuevo»). A hint, never a rule: a new attempt is
+# always a new payment the family starts.
+#
+# - ``try_again``: nothing was charged; the same card may be used again.
+# - ``another_card``: the bank or 3-D Secure refused this card.
+# - ``visa_or_mastercard``: the school takes Visa and Mastercard only.
+# - ``check_billing``: correct the cardholder data, then try again.
+# - ``check_statement``: Banorte never answered, so the card may have been
+#   charged; the school checks MultiCobros. Do not pay again before that.
+# - ``try_later``: a problem on the school's side; card payments may be down.
+# - ``one_payment_for_siblings``: declined right after an approved payment of
+#   the same amount by the same person (Banorte's duplicate rule, owner points
+#   2026-12-01 D3): pay for several children in one payment.
+RETRY_HINTS = {
+    'cancelled': 'try_again',
+    'expired': 'check_statement',
+    'superseded': 'check_statement',
+    'declined': 'another_card',
+    'card_not_accepted': 'visa_or_mastercard',
+    'bank_timeout': 'check_statement',
+    'config_error': 'try_later',
+    'not_found': 'try_again',
+    'auth_3ds': 'another_card',
+    'card_invalid': 'another_card',
+    'billing_incomplete': 'check_billing',
+}
+# «Same amount, minutes apart»: how far back an approval makes a decline look
+# like Banorte's duplicate rule.
+SIBLING_DUPLICATE_WINDOW_MINUTES = 30
 
 
 def is_amex(brand) -> bool:
@@ -102,6 +143,12 @@ class Payment(models.Model):
     gateway_ref   = models.CharField(max_length=255, blank=True)
     gateway_raw   = models.JSONField(default=dict, blank=True)  # Full gateway response
 
+    # ``Idempotency-Key`` header of the request that started this payment,
+    # scoped to the caller (``<user id>:<uuid>``). Unique: a replayed start
+    # (double tap, network retry) can never create a second payment, and its
+    # control number is never handed out twice (``payments.idempotency``).
+    idempotency_key = models.CharField(max_length=64, null=True, blank=True, unique=True)
+
     # Timestamps
     created_at    = models.DateTimeField(default=timezone.now)
     updated_at    = models.DateTimeField(auto_now=True)
@@ -138,9 +185,11 @@ class Payment(models.Model):
     # closed for staff, but a genuine late approval is still credited.
     # Distinct from a bank DECLINED result received from the browser, which is
     # final.
+    # 3-D Secure stops (auth_3ds, card_invalid, billing_incomplete) charged
+    # nothing either; soft like a cancel, so a genuine approval is credited.
     SOFT_FAIL_STAGES = frozenset({
         'expire', 'supersede', 'create_checkout', 'cancel', 'bank_timeout', 'not_found',
-        'mc_declined'})
+        'mc_declined', 'auth_3ds', 'card_invalid', 'billing_incomplete'})
 
     FAILURE_LABELS = FAILURE_LABELS
 
@@ -190,6 +239,28 @@ class Payment(models.Model):
 
     def failure_label(self) -> str:
         return self.FAILURE_LABELS.get(self.failure_reason(), '')
+
+    def retry_hint(self, *, look_for_siblings: bool = False) -> str:
+        """What the family can do next (``RETRY_HINTS``), ``''`` unless FAILED.
+
+        ``look_for_siblings`` (one extra query, for a single payment only, never
+        a list): a decline right after an approved payment of the same amount
+        by the same person reads ``one_payment_for_siblings``.
+        """
+        reason = self.failure_reason()
+        hint = RETRY_HINTS.get(reason, '')
+        if reason == 'declined' and look_for_siblings and self.user_id:
+            from datetime import timedelta
+
+            since = self.created_at - timedelta(minutes=SIBLING_DUPLICATE_WINDOW_MINUTES)
+            twin = (Payment.objects.filter(
+                        user_id=self.user_id, amount=self.amount,
+                        status__in=[self.Status.SUCCESS, self.Status.REFUNDED],
+                        created_at__gte=since, created_at__lte=self.created_at)
+                    .exclude(pk=self.pk).exists())
+            if twin:
+                return 'one_payment_for_siblings'
+        return hint
 
     def banorte_checkout(self):
         """The ``BanorteCheckout`` of this payment, or ``None``."""
