@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '@/store/authStore';
@@ -24,7 +24,11 @@ export function useOpenCheckouts(): OpenCheckout[] {
  * the family was in Banorte's window) is announced with a link to its outcome.
  */
 export function useBanorteOutboxFlush() {
+  // `useNavigate` changes with every pathname: kept in a ref so the flush runs
+  // on load and sign-in, not on each portal navigation.
   const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+  useEffect(() => { navigateRef.current = navigate; }, [navigate]);
   const signedIn = useAuthStore((s) => s.isAuthenticated);
   useEffect(() => {
     if (!signedIn) return undefined;
@@ -42,7 +46,7 @@ export function useBanorteOutboxFlush() {
               <button
                 type="button"
                 className="min-h-[44px] font-semibold text-purple underline-offset-2 hover:underline"
-                onClick={() => { toast.dismiss(t.id); navigate(`${RETURN_PATH}?payment_id=${id}`); }}
+                onClick={() => { toast.dismiss(t.id); navigateRef.current(`${RETURN_PATH}?payment_id=${id}`); }}
               >
                 Ver resultado
               </button>
@@ -61,5 +65,5 @@ export function useBanorteOutboxFlush() {
       window.removeEventListener('online', run);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [signedIn, navigate]);
+  }, [signedIn]);
 }
