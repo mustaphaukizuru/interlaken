@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db import models
+from django.db import IntegrityError, models
 from django.db.models.functions import TruncDate
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -867,7 +867,18 @@ class TopUpRequestCreateView(generics.CreateAPIView):
                 status=400,
             )
         if method == TopUpRequest.Method.ONLINE:
+            from apps.payments import idempotency
             from apps.payments.gateways.banorte import online_payments_status
+
+            # ``Idempotency-Key``: a replay of this same press of «Pagar»
+            # never creates a second payment (``payments.idempotency``).
+            try:
+                idem_key = idempotency.scoped_key(request)
+            except idempotency.InvalidKey:
+                return idempotency.invalid_key_response()
+            original = idempotency.find(idem_key)
+            if original is not None:
+                return idempotency.replay_response(original)
 
             if not online_payments_status(user)['online']:
                 return Response(
@@ -901,28 +912,37 @@ class TopUpRequestCreateView(generics.CreateAPIView):
                 if truthy(request.data.get('remember_billing', True)):
                     BillingProfile.remember(user, billing)
 
-            with transaction.atomic():
-                existing = reuse_or_clear_cafeteria_checkout(
-                    student, amount=amount, gateway_name=gateway.name,
-                    allow_reuse=gateway.reusable_checkout)
-                if existing is not None:
-                    payment = existing
-                    topup = payment.related_topup
-                else:
-                    topup = serializer.save()
-                    if user.role == User.Role.ADMIN:
-                        payer = student.parents.first() or user
+            try:
+                with transaction.atomic():
+                    existing = reuse_or_clear_cafeteria_checkout(
+                        student, amount=amount, gateway_name=gateway.name,
+                        allow_reuse=gateway.reusable_checkout)
+                    if existing is not None:
+                        payment = existing
+                        topup = payment.related_topup
                     else:
-                        payer = user
-                    payment = Payment.objects.create(
-                        user=payer,
-                        payment_type=Payment.Type.CAFETERIA,
-                        amount=topup.amount,
-                        description=f'Recarga cafetería · {student.user.full_name}',
-                        gateway=gateway.name,
-                        related_topup=topup,
-                        status=Payment.Status.PENDING,
-                    )
+                        topup = serializer.save()
+                        if user.role == User.Role.ADMIN:
+                            payer = student.parents.first() or user
+                        else:
+                            payer = user
+                        payment = Payment.objects.create(
+                            user=payer,
+                            payment_type=Payment.Type.CAFETERIA,
+                            amount=topup.amount,
+                            description=f'Recarga cafetería · {student.user.full_name}',
+                            gateway=gateway.name,
+                            related_topup=topup,
+                            status=Payment.Status.PENDING,
+                            idempotency_key=idem_key,
+                        )
+            except IntegrityError:
+                # The same key committed by a concurrent request a moment
+                # earlier: everything above rolled back, answer as a replay.
+                original = idempotency.find(idem_key)
+                if original is None:
+                    raise
+                return idempotency.replay_response(original)
 
             data = dict(self.get_serializer(topup).data)
             from apps.cafeteria.services import fail_online_topup
@@ -991,6 +1011,7 @@ class TopUpMultiCreateView(APIView):
         from django.db import transaction
 
         from apps.accounts.models import StudentProfile
+        from apps.payments import idempotency
         from apps.payments.gateways import (
             GATEWAY_CHOICES,
             CheckoutInputError,
@@ -1002,6 +1023,16 @@ class TopUpMultiCreateView(APIView):
         from apps.payments.services import reuse_or_clear_cafeteria_checkout
 
         user = request.user
+        # ``Idempotency-Key``: a replay of this same press of «Pagar» never
+        # creates a second payment (``payments.idempotency``).
+        try:
+            idem_key = idempotency.scoped_key(request)
+        except idempotency.InvalidKey:
+            return idempotency.invalid_key_response()
+        original = idempotency.find(idem_key)
+        if original is not None:
+            return idempotency.replay_response(original)
+
         rows = request.data.get('children')
         if not isinstance(rows, list) or len(rows) < 2:
             return Response(error_body('Elija al menos dos alumnos, cada uno con su monto.',
@@ -1073,28 +1104,38 @@ class TopUpMultiCreateView(APIView):
 
         total = sum((amount for _, amount in parts), Decimal('0'))
         names = ', '.join(student.user.full_name for student, _ in parts)
-        with transaction.atomic():
-            # Banorte checkouts are single-use: any open one of these children
-            # (alone, or with siblings) is superseded by this new attempt.
-            for student, amount in parts:
-                reuse_or_clear_cafeteria_checkout(student, amount=amount, gateway_name=gateway.name,
-                                                  allow_reuse=False)
-            first = StudentProfile.objects.get(pk=parts[0][0].pk)
-            payer = (first.parents.first() or user) if user.role == User.Role.ADMIN else user
-            payment = Payment.objects.create(
-                user=payer,
-                payment_type=Payment.Type.CAFETERIA,
-                amount=total,
-                description=f'Recarga cafetería · {len(parts)} alumnos: {names}'[:255],
-                gateway=gateway.name,
-                related_topup=None,
-                status=Payment.Status.PENDING,
-            )
-            topups = [
-                TopUpRequest.objects.create(student=student, amount=amount,
-                                            method=TopUpRequest.Method.ONLINE, group_payment=payment)
-                for student, amount in parts
-            ]
+        try:
+            with transaction.atomic():
+                # Banorte checkouts are single-use: any open one of these children
+                # (alone, or with siblings) is superseded by this new attempt.
+                for student, amount in parts:
+                    reuse_or_clear_cafeteria_checkout(student, amount=amount,
+                                                      gateway_name=gateway.name, allow_reuse=False)
+                first = StudentProfile.objects.get(pk=parts[0][0].pk)
+                payer = (first.parents.first() or user) if user.role == User.Role.ADMIN else user
+                payment = Payment.objects.create(
+                    user=payer,
+                    payment_type=Payment.Type.CAFETERIA,
+                    amount=total,
+                    description=f'Recarga cafetería · {len(parts)} alumnos: {names}'[:255],
+                    gateway=gateway.name,
+                    related_topup=None,
+                    status=Payment.Status.PENDING,
+                    idempotency_key=idem_key,
+                )
+                topups = [
+                    TopUpRequest.objects.create(student=student, amount=amount,
+                                                method=TopUpRequest.Method.ONLINE,
+                                                group_payment=payment)
+                    for student, amount in parts
+                ]
+        except IntegrityError:
+            # The same key committed by a concurrent request a moment earlier:
+            # everything above rolled back (no superseded checkout, no top-up).
+            original = idempotency.find(idem_key)
+            if original is None:
+                raise
+            return idempotency.replay_response(original)
 
         from apps.cafeteria.services import fail_online_topup
         try:

@@ -132,7 +132,7 @@ def _cafeteria_checks() -> list[LockedQuery]:
         LockedQuery(
             "Aplicar / devolver recarga pagada (recarga + alumno + usuario)",
             "apps/cafeteria/services.py apply_paid_topup, refund_paid_topup; "
-            "apps/cafeteria/loyverse_push.py push_topup",
+            "apps/cafeteria/loyverse_push.py push_topup, record_crash",
             lambda: _get(
                 TopUpRequest.objects.select_for_update()
                 .select_related("student__user")

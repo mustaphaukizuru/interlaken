@@ -65,6 +65,9 @@ Code map:
 | Paid top-ups to load into the POS (07:05 + hourly notice) | `manage.py topup_apply_report` |
 | Config check and certificate expiry | `manage.py check_banorte` |
 | Operations to look up in MultiCobros (hourly email) | `manage.py banorte_pending_report` |
+| Card success-rate alert (runs inside the hourly report) | `check_card_success_rate` in `backend/apps/payments/ops_alerts.py` |
+| `Idempotency-Key` on the card start endpoints | `backend/apps/payments/idempotency.py` |
+| Daily dry run of the request Banorte receives | `dry_run_checkouts` in `backend/apps/payments/gateways/banorte.py`, run by `check_banorte` |
 
 ## 2. Security design
 
@@ -485,3 +488,152 @@ Current: `Llave VCE CIFRADO 2026.zip`, valid until 2027-02-09.
 - **American Express** needs a separate Amex affiliation; the notice says Visa
   and Mastercard only.
 - **Months without interest (Q6)** is not offered (single sales only).
+
+## 9. Reliability, retries and the frontend contract (2026-12-04)
+
+Written after the 2026-12-03 incident (hyphens in `controlNumber`: Banorte
+refused all 32 attempts, none was charged; fixed by #340).
+
+### 9.1 Retry policy
+
+1. **A charge is never retried automatically.** A Banorte sale is single-use
+   per `controlNumber`. A new attempt is always a new `Payment` the family
+   starts, and it supersedes the open one (`reuse_or_clear_cafeteria_checkout`).
+2. **Only idempotent work is retried:** the result report (the frontend
+   retries `POST /payments/banorte/result/`), reads, the server-side Loyverse
+   load (`loyverse_push`) and emails.
+
+### 9.2 The result endpoint is safe to replay
+
+`POST /payments/banorte/result/` settles through `settlement.apply_event`
+(row lock, unique `topup-payment-<id>[-<topup>]` ledger key). On top of that:
+
+- On a **final** payment (approved, refunded, or declined/rejected by the
+  bank) a replay writes nothing at all and answers `detail: already_processed`
+  with the same `status` and `failure_reason`.
+- On a **soft-failed** payment (cancelled, expired, superseded, 3-D Secure
+  stop, setup error) only a genuine approval changes anything; it is credited
+  once. Anything else is not written.
+- `test_payments_reliability.py` replays every production callback shape
+  (117 card payments up to 2026-12-04):
+
+| Event | status3D | onError id | resultadoPayw | Outcome | `failure_reason` |
+|---|---|---|---|---|---|
+| success | 200 | 2 | A | approved, credited once | |
+| success | 200 | 2 | D | failed (final) | `declined` |
+| success | 200 | 2 | R | failed (final), admins alerted | `config_error` |
+| error | | 3 | | failed (soft), admins alerted | `config_error` |
+| cancel | | 1 | | failed (soft) | `cancelled` |
+| success, no `data` | 423 | 2 | | failed (soft) | `auth_3ds` |
+| success, no `data` | 438, 102 | 2 | | failed (soft) | `card_invalid` |
+| success, no `data` | 451 | 2 | | failed (soft), admins alerted | `billing_incomplete` |
+| no event | | | | expires after 45 min (soft) | `expired` |
+
+**Late answers.** From opening Banorte to the answer: median 99 s, p90 264 s,
+max 954 s, longer than the 15-minute access token. The frontend must refresh
+the token and repeat the same POST; the endpoint accepts it (same family) and
+settles it once. If the family cannot sign in again, the payment expires after
+45 minutes and the hourly report lists it for a MultiCobros check.
+
+### 9.3 3-D Secure stops
+
+A callback without the encrypted `data` has no Payworks result. Manual v1.8,
+Anexo D (pp. 38-39): only status3D 200 «se puede enviar a Payworks». These
+codes close the payment at once as a soft failure (a genuine approval would
+still be credited) instead of leaving it pending for 45 minutes
+(`STATUS_3D_OUTCOMES` in `gateways/banorte.py`):
+
+| status3D | Manual | `failure_reason` | Label |
+|---|---|---|---|
+| 422, 423, 424, 425 | p. 38: authentication with the issuer failed, «no se debe enviar a Payworks» | `auth_3ds` | Autenticación 3-D Secure no completada |
+| 499 | p. 39: the cardholder ran out of time in 3-D Secure | `auth_3ds` | same |
+| 102, 202, 438 | p. 38: invalid card, expired card or wrong expiry date | `card_invalid` | Tarjeta no válida o vencida |
+| 451 | p. 39: a mandatory cardholder field is missing | `billing_incomplete` | Faltan datos del titular de la tarjeta |
+
+Any other code without `data` stays pending, as before, and is listed for a
+MultiCobros check. 3-D Secure stops are never listed in the hourly report
+(nothing was charged), and the family's notice says no charge was made.
+
+`customerRef2` and `customerRef3` are «Alfa-numérico» like `controlNumber`
+(manual p. 10): the matrícula is sent with letters and digits only (a staff
+code taken from an email, «jose.jaime», used to keep its dot), and
+`check_params` refuses anything else.
+
+### 9.4 Starting a payment: `Idempotency-Key`
+
+Both start endpoints accept an optional `Idempotency-Key` header (a UUID,
+`crypto.randomUUID()`). One key per press of «Pagar»; the same key only when
+the client repeats that same request (network retry, lost answer).
+
+- The key is stored, scoped to the caller, on the `Payment` under a unique
+  index. A replay, even one running at the same moment as the original,
+  never creates a second payment or top-up and never supersedes the original.
+- A replay answers **409** with `code: "idempotent_replay"`, `payment_id`,
+  `status`, `failure_reason` and `retry_hint`. It never returns the checkout:
+  that control number may already have reached Banorte.
+- A malformed key answers **400** `idempotency_key_invalid`; nothing is created.
+- Without the header nothing changes. Why it is still needed: the supersede
+  logic covers starts that come one after the other, but two starts at the
+  same moment both found nothing to supersede and both created a payment.
+
+### 9.5 API contract for the frontend
+
+**`POST /api/v1/cafeteria/topup/`** (one child) and
+**`POST /api/v1/cafeteria/topup/multi/`** (several children: `children:
+[{student, amount}]`, 2 to 10, $1,000 per child, $2,000 per payment).
+Header `Idempotency-Key: <uuid>` (optional, recommended).
+
+| Status | Body |
+|---|---|
+| 201 | `payment_id`, `checkout` (lightbox parameters), `amount`/`children` |
+| 400 | `code`: `children_required`, `children_invalid`, `group_total_over_max`, `online_unavailable`, `billing_invalid`, `idempotency_key_invalid`, ... |
+| 409 | `code: idempotent_replay`, `payment_id`, `status`, `failure_reason`, `retry_hint` |
+| 502 | card payments unavailable (the admins are emailed) |
+
+On 409: if the client still holds the checkout from the first answer, keep
+using it; otherwise read `GET /payments/<payment_id>/`, and if it is still
+`pending` start over with a **new** key (the new attempt supersedes it).
+
+**`POST /api/v1/payments/banorte/result/`** `{payment_id, event, response}`.
+Safe to repeat. Answers `payment_id`, `status`, `failure_reason`,
+`retry_hint`, `detail` (`ok` or `already_processed`).
+
+**`GET /api/v1/payments/<id>/`** (own family only) has everything «Intentar
+de nuevo» needs: `student_id` and `amount` (one child) or `children[]` with
+`student_id`, `student_name` and `amount` (several), plus `status`,
+`failure_reason`, `failure_label` and `retry_hint`.
+
+`retry_hint` (`models.RETRY_HINTS`), `''` unless the payment failed:
+
+| `retry_hint` | `failure_reason` | Meaning |
+|---|---|---|
+| `try_again` | `cancelled`, `not_found` | Nothing was charged; the same card may be used. |
+| `another_card` | `declined`, `auth_3ds`, `card_invalid` | The bank or 3-D Secure refused this card. |
+| `visa_or_mastercard` | `card_not_accepted` | Visa and Mastercard only. |
+| `check_billing` | `billing_incomplete` | Correct the cardholder data. |
+| `check_statement` | `expired`, `superseded`, `bank_timeout` | Banorte did not answer; it may have been charged. Do not pay again before the school checks. |
+| `try_later` | `config_error` | The school's side; card payments may be down. |
+| `one_payment_for_siblings` | `declined` | Declined right after an approved payment of the same amount by the same person (Banorte's duplicate rule): pay for the siblings in one payment. Detail and result endpoints only; list rows say `another_card`. |
+
+New `failure_reason` keys for the frontend's labels: `auth_3ds`,
+`card_invalid`, `billing_incomplete` (`failure_label` carries the Spanish text).
+
+### 9.6 Alerts and checks
+
+- **Card success rate** (inside the hourly `banorte_pending_report`): during
+  school hours (06:30 to 20:00, Mexico City), when the last 2 hours had at
+  least 3 attempts that reached Banorte (superseded and cancelled ones left
+  out, one still in the window counts only once Banorte answered), none
+  approved, and not all of them bank declines, the admins get one email, at
+  most once a day per set of reasons.
+- **`check_banorte` dry run** (daily with `--notify`): the request for a
+  synthetic one-child and several-children payment goes through
+  `check_params` and the envelope encryption, with no database access and no
+  network. A failure is in the email as «Prueba en seco».
+- **Loyverse load back-off** (`loyverse_push`): a waiting card top-up is
+  retried on every 5-minute pass for the first 6 tries, then every 10 minutes,
+  then every 15, and handed to the staff («Cargar a mano») on the 13th try,
+  still about two hours after the first. A crash counts as a try (it used to
+  be retried forever without anyone hearing of it) and emails the admins once
+  a day per kind of error. The write is still the full customer record with
+  the absolute balance. Front-desk top-ups keep 24 tries every 5 minutes.

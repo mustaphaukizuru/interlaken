@@ -9,8 +9,14 @@ lightbox answers AUT-10, so the command fails ahead of time:
     python manage.py check_banorte            # exit 1 on a blocking problem
     python manage.py check_banorte --warn-days 45
 
+With a complete configuration it also runs a dry run
+(``gateways.banorte.dry_run_checkouts``): the parameters of a synthetic
+one-child and several-children payment go through ``check_params`` and the
+envelope encryption, with no database write and no network.
+
 Exit status 1 when: PAYMENTS_LIVE=true with incomplete configuration, the
-certificate is unreadable or expired, or it expires within ``--warn-days``.
+certificate is unreadable or expired, it expires within ``--warn-days``, or
+the dry run finds parameters Banorte would refuse.
 
 ``--notify`` (used by the daily cron) also emails the active admins, because
 the VPS cannot mail cron output: once when a problem appears or changes, then
@@ -24,7 +30,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from apps.core.plurals import count
 from apps.payments import ops_alerts
-from apps.payments.gateways.banorte import BanorteConfig
+from apps.payments.gateways.banorte import BanorteConfig, dry_run_checkouts
 from apps.payments.gateways.base import LiveCheckoutNotConfigured
 
 ALERT_KEY = "banorte_check"
@@ -95,6 +101,16 @@ class Command(BaseCommand):
                         "solicite el nuevo a Banorte (se renueva en marzo)."
                     )
 
+        if not missing:
+            # The request Banorte would receive for a synthetic one-child and
+            # several-children payment, through Banorte's field rules and the
+            # encryption: no database write, no network (2026-12-03: a change
+            # to the control number made Banorte refuse every payment).
+            dry = dry_run_checkouts(config)
+            problems.extend(dry)
+            if not dry:
+                self.stdout.write("Prueba en seco (un alumno y varios alumnos): OK")
+
         if problems:
             if notify:
                 self._notify(problems)
@@ -112,7 +128,9 @@ class Command(BaseCommand):
         body = (
             "Los pagos con tarjeta (Banorte) necesitan atención:\n\n"
             + "\n".join(f"- {p}" for p in problems)
-            + "\n\nEl certificado de Banorte se renueva cada año en los primeros tres meses: "
+            + "\n\nSi el problema es la «Prueba en seco», la plataforma enviaría a Banorte "
+            "datos que Banorte rechaza: avise a soporte técnico con este correo."
+            "\n\nEl certificado de Banorte se renueva cada año en los primeros tres meses: "
             "solicítelo a su ejecutivo de banca Banorte y actualice BANORTE_CERT en el "
             "servidor (docs/BANORTE-INTEGRATION.md, sección 7). Mientras el certificado esté "
             "vencido, las familias no pueden pagar con tarjeta."

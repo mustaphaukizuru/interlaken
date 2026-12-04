@@ -5,6 +5,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import environ
+from corsheaders.defaults import default_headers
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 env = environ.Env(DEBUG=(bool, False))
@@ -288,6 +289,8 @@ FIELD_ENCRYPTION_KEY = env('FIELD_ENCRYPTION_KEY', default='')
 # ── CORS ──────────────────────────────────────────────────
 CORS_ALLOWED_ORIGINS = env.list('CORS_ALLOWED_ORIGINS', default=['http://localhost:5173'])
 CORS_ALLOW_CREDENTIALS = True
+# The card top-up start endpoints honour ``Idempotency-Key`` (payments.idempotency).
+CORS_ALLOW_HEADERS = (*default_headers, 'idempotency-key')
 
 # HTTPS origins Django trusts for unsafe (POST) requests — needed by the Django
 # admin form on the deployed domain (the same-origin SPA + JWT API don't need

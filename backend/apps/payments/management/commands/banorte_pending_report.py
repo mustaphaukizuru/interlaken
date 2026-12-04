@@ -18,6 +18,11 @@ in Cafetería → Depósitos settles the approved attempts and closes the ones i
 proves were not charged (owner points 2026-12-01, D4), so they leave this list
 by themselves.
 
+It also checks the card success rate (``ops_alerts.check_card_success_rate``):
+during school hours, 3 or more attempts in the last 2 hours and none approved,
+not all of them bank declines, emails the admins (once a day per set of
+reasons).
+
 It runs hourly (deploy/crontab.example) but stays quiet unless something is
 new: each operation is emailed once, plus at most one reminder after 24 h
 while it is still open; a resolved one never appears again. Nothing pending,
@@ -103,6 +108,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, hours, include_tests, no_email, **options):
         now = timezone.now()
+        self._success_rate(now, include_tests=include_tests, send=not no_email)
         since = now - timedelta(hours=hours)
         checkouts = BanorteCheckout.objects.filter(created_at__gte=since).select_related(
             "payment__related_topup__student__user"
@@ -176,6 +182,19 @@ class Command(BaseCommand):
                 kept[key] = {**kept[key], "reminded": True}
             OpsStatus.set(STATE_KEY, {"items": kept, "alerted_at": now.isoformat()})
         self.stdout.write(f'report email {"sent" if sent else "NOT sent"} to {sent} admin(s)')
+
+    def _success_rate(self, now, *, include_tests, send):
+        """Card payments broken for everyone? (``ops_alerts.check_card_success_rate``).
+        Never stops the MultiCobros list below."""
+        try:
+            rate = ops_alerts.check_card_success_rate(now, include_tests=include_tests, send=send)
+        except Exception as exc:  # noqa: BLE001 (the list must still go out)
+            self.stderr.write(f"card success-rate check failed: {type(exc).__name__}: {exc}")
+            return
+        self.stdout.write(
+            f"Card attempts in the last 2 h: {rate['attempts']}, approved {rate['approved']}"
+            + (f"; ALERT (email to {rate['sent']} admin(s))" if rate["triggered"] else "")
+        )
 
     @staticmethod
     def _body(listed, reminder_keys, pending) -> str:

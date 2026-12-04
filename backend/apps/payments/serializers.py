@@ -19,6 +19,9 @@ class PaymentSerializer(serializers.ModelSerializer):
     gateway_label = serializers.CharField(source='get_gateway_display', read_only=True)
     failure_reason = serializers.CharField(read_only=True)
     failure_label = serializers.CharField(read_only=True)
+    # What the family can do after a failure (``models.RETRY_HINTS``), ``''``
+    # otherwise. ``one_payment_for_siblings`` only on the detail view.
+    retry_hint = serializers.SerializerMethodField()
     bank_reference = serializers.SerializerMethodField()
     auth_code = serializers.SerializerMethodField()
     # The cafetería top-up this payment pays for: ``status`` ``paid`` means
@@ -33,7 +36,7 @@ class PaymentSerializer(serializers.ModelSerializer):
         model = Payment
         fields = [
             'id', 'payment_type', 'amount', 'currency', 'description',
-            'status', 'failure_reason', 'failure_label',
+            'status', 'failure_reason', 'failure_label', 'retry_hint',
             'gateway', 'gateway_label', 'gateway_tx_id', 'gateway_ref',
             'bank_reference', 'auth_code',
             'student_id', 'student_name', 'topup', 'children', 'created_at', 'updated_at',
@@ -100,6 +103,9 @@ class PaymentSerializer(serializers.ModelSerializer):
         if not (topup.student.loyverse_id or '').strip():
             return False
         return loyverse_push.ineligible_reason(payment, topup) == ''
+
+    def get_retry_hint(self, obj):
+        return obj.retry_hint(look_for_siblings=bool(self.context.get('look_for_siblings')))
 
     def get_bank_reference(self, obj):
         checkout = obj.banorte_checkout()
