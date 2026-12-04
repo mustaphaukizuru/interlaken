@@ -165,6 +165,15 @@ class BanorteResultView(APIView):
             if checkout is None:
                 return Response(error_body('Pago no encontrado.', code='payment_not_found'),
                                 status=404)
+            payment.refresh_from_db(fields=['status', 'gateway_raw'])
+            if _is_final(payment):
+                # A replay (the frontend retries this POST, e.g. after
+                # refreshing an expired access token): the answer was already
+                # settled and its key wiped. Nothing is written, so the
+                # original evidence stays as Banorte first reported it.
+                logger.info('banorte result replay on final payment=%s event=%s user=%s',
+                            payment.pk, event_name, request.user.pk)
+                return Response(_result_body(payment, 'already_processed'))
             outcome = interpret_result(checkout, event_name, response)
             for name, value in outcome.fields.items():
                 if name in _STICKY_CHECKOUT_FIELDS and (getattr(checkout, name) or not value):
@@ -199,15 +208,27 @@ class BanorteResultView(APIView):
         http_status, body = settle(outcome.event, actor_label='system:banorte')
 
         payment.refresh_from_db()
-        if payment.status in (Payment.Status.SUCCESS, Payment.Status.REFUNDED) or (
-                payment.status == Payment.Status.FAILED and not payment.is_soft_failed()):
+        if _is_final(payment):
             # Final: the AES key is no longer needed. Soft failures keep it so a
             # late approval for the same control number can still be decrypted.
             BanorteCheckout.objects.filter(pk=checkout.pk).update(key_material='')
 
-        return Response({'payment_id': payment.pk, 'status': payment.status,
-                         'failure_reason': payment.failure_reason(),
-                         'detail': body.get('detail', '')}, status=http_status)
+        return Response(_result_body(payment, body.get('detail', '')), status=http_status)
+
+
+def _is_final(payment) -> bool:
+    """Approved, refunded or failed for good (a bank decline): no Banorte
+    answer can change it any more. Soft failures stay open for a late approval."""
+    return payment.status in (Payment.Status.SUCCESS, Payment.Status.REFUNDED) or (
+        payment.status == Payment.Status.FAILED and not payment.is_soft_failed())
+
+
+def _result_body(payment, detail) -> dict:
+    """The result endpoint's answer: the same shape for a first report and a replay."""
+    return {'payment_id': payment.pk, 'status': payment.status,
+            'failure_reason': payment.failure_reason(),
+            'retry_hint': payment.retry_hint(look_for_siblings=True),
+            'detail': detail}
 
 
 class AdminBanorteVerifyView(APIView):
@@ -396,9 +417,17 @@ class SandboxCompleteView(APIView):
 
 
 class PaymentDetailView(generics.RetrieveAPIView):
-    """GET /api/v1/payments/<pk>/ — family-scoped (return-page polling)."""
+    """GET /api/v1/payments/<pk>/ — family-scoped (return-page polling).
+
+    Everything «Intentar de nuevo» needs: ``student_id`` + ``amount`` (one
+    child) or ``children[].student_id`` + ``children[].amount`` (several),
+    ``failure_reason`` and ``retry_hint`` (here it may also read
+    ``one_payment_for_siblings``, never on list rows)."""
     serializer_class = PaymentSerializer
     permission_classes = [permissions.IsAuthenticated]
+
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), 'look_for_siblings': True}
 
     def get_queryset(self):
         from .services import payments_visible_to

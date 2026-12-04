@@ -260,6 +260,65 @@ def check_params(params: dict) -> None:
         )
 
 
+# A made-up cardholder for the dry run: every field the wizard requires.
+_DRY_RUN_BILLING = {
+    "first_name": "Prueba", "last_name": "Interlaken", "street": "Av Hidalgo",
+    "street_number": "1", "street_number_2": "", "colonia": "Centro",
+    "municipio": "Benito Juarez", "city": "Ciudad de Mexico", "state": "DF",
+    "postal_code": "03020", "phone": "5512345678", "email": "prueba@example.mx",
+}
+
+
+def dry_run_checkouts(config: BanorteConfig | None = None) -> list[str]:
+    """Build the request Banorte would receive for a synthetic one-child and a
+    synthetic several-children payment, and run it through ``check_params``
+    and the envelope encryption. Nothing is saved, nothing is sent: unsaved
+    model instances, no database read or write and no network.
+
+    Returns one problem per failing case (``[]`` when both pass). Never
+    includes the password or any other credential. Used daily by
+    ``check_banorte`` so a change that would make Banorte refuse every payment
+    (2026-12-03: hyphens in ``controlNumber``) is caught before a family hits it.
+    """
+    from decimal import Decimal
+
+    from apps.accounts.models import StudentProfile
+    from apps.cafeteria.models import TopUpRequest
+
+    from ..models import Payment
+
+    config = config or BanorteConfig.from_settings()
+    mode = config.effective_mode()
+    certificate = None
+    if config.cert_raw or config.cert_path:
+        try:
+            certificate = config.certificate()
+        except LiveCheckoutNotConfigured:
+            certificate = None  # reported by check_banorte's own certificate check
+    one = Payment(pk=999999, amount=Decimal("1000.00"))
+    one.related_topup = TopUpRequest(
+        pk=999998, amount=Decimal("1000.00"),
+        student=StudentProfile(student_id="ci-09628 Ñ"),  # a matrícula with every trap
+    )
+    several = Payment(pk=999997, amount=Decimal("2000.00"))
+    problems = []
+    for label, payment, group in (("un alumno", one, False), ("varios alumnos", several, True)):
+        try:
+            control = new_control_number(payment)
+            params = BanorteGateway.build_params(
+                payment, config, mode=mode, control_number=control,
+                billing=_DRY_RUN_BILLING, ip="203.0.113.10", group=group,
+            )
+            check_params(params)
+            if certificate is not None:
+                build_envelope(params, certificate, credential_offset=config.credential_offset)
+        except Exception as exc:  # noqa: BLE001 (every failure is a finding)
+            detail = str(exc) if isinstance(exc, LiveCheckoutNotConfigured) else (
+                f"{type(exc).__name__}: {str(exc)[:150]}")
+            problems.append(f"Prueba en seco ({label}): {detail}")
+    return problems
+
+
 class BanorteGateway(BaseGateway):
     name = "banorte"
     # A controlNumber may be sent to Payworks once; every attempt is a new Payment.
@@ -328,17 +387,21 @@ class BanorteGateway(BaseGateway):
 
     @staticmethod
     def build_params(payment, config: BanorteConfig, *, mode: str, control_number: str,
-                     billing: dict | None = None, ip: str = "") -> dict:
+                     billing: dict | None = None, ip: str = "", group: bool | None = None) -> dict:
         """The Payworks variables (manual v1.8 p. 8), plus the cardholder's
         ``billTo*`` data Cybersource requires when the family gave it. Empty
         values are dropped by the serialiser; free text is folded to Banorte's
-        allowed characters."""
+        allowed characters.
+
+        ``group``: whether the payment is for several children; ``None`` asks
+        the database (``check_banorte``'s dry run passes it, so it never reads)."""
         from ..billing import billto_params
         topup = getattr(payment, "related_topup", None)
         matricula = ""
         if topup is not None:
             matricula = getattr(topup.student, "student_id", "") or ""
-        elif payment.pk is not None and payment.group_topups.exists():
+        elif group if group is not None else (
+                payment.pk is not None and payment.group_topups.exists()):
             # One card payment for several children (D3).
             matricula = "VARIOS"
         return {
@@ -408,7 +471,45 @@ _RESULT_FIELDS = {
 # PAYW-3008 "terminal no existe"; E: Banorte internal error). Nothing reached
 # the card issuer; the admins are emailed (``ops_alerts.alert_config_error``).
 _CONFIG_ERROR_CODES = frozenset({"R", "E"})
-# 3D Secure status Banorte reports when the cardholder cancels the 3DS challenge.
+
+# ``status3D`` codes that end an attempt at 3-D Secure, before Payworks: manual
+# v1.8, Anexo D «Códigos de Estatus 3D Secure», pp. 38-39. Only 200 «se puede
+# enviar a Payworks»; these come without the encrypted ``data`` (no Payworks
+# result), so the card was never charged. Production 2026-12 saw 423, 451, 438
+# and 102 arrive as ``onSuccess`` without ``data``; they sat pending for the
+# 45-minute expiry. Each closes at once as a soft failure whose stage is the
+# reason (``models.FAILURE_LABELS``). Any other code stays pending for a
+# MultiCobros check, as before (the manual is less clear about those).
+STATUS_3D_OUTCOMES = {
+    # p. 38: «hubo un problema al momento de realizar la Autenticación con el
+    # banco emisor … utilizar otra tarjeta de pago».
+    "422": "auth_3ds",
+    # p. 38: «la Autenticación no fue exitosa, no se debe enviar la transacción
+    # a Payworks ya que el comprador no se pudo autenticar con éxito».
+    "423": "auth_3ds",
+    # p. 38: «Autenticación 3D Secure no fue completada. NO se debe enviar a
+    # procesar la transacción al motor de pagos Payworks».
+    "424": "auth_3ds",
+    # p. 38: «Autenticación Inválida … definitivamente NO se debe enviar a
+    # procesar la transacción a Payworks».
+    "425": "auth_3ds",
+    # p. 39: «Usuario excedió el tiempo de respuesta … en capturar la
+    # información de 3D Secure».
+    "499": "auth_3ds",
+    # p. 38: «Tarjeta inválida. / Invalid card.»
+    "102": "card_invalid",
+    # p. 38: «La tarjeta está caducada o la fecha de vencimiento … no coincide».
+    "202": "card_invalid",
+    # p. 38: «Fecha de Expiración incorrecto, indica que el plástico esta vencido».
+    "438": "card_invalid",
+    # p. 39: «El valor de la variable NAME\\NOMBRE [… APELLIDO, PAIS, CIUDAD,
+    # ESTADO, CALLE, CORREO, NUMERO_CELULAR, CODIGO_POSTAL, TIPO_TARJETA] es un
+    # campo obligatorio». The wizard requires all of them, so the admins are
+    # told too (``lightbox_error``): it may be our request.
+    "451": "billing_incomplete",
+}
+# Kept for callers that name the code: the cardholder failed or abandoned the
+# 3-D Secure challenge.
 STATUS_3D_CANCELLED = "423"
 
 
@@ -453,10 +554,9 @@ def interpret_result(checkout, browser_event: str, response: dict) -> ResultOutc
     data = response.get("data")
     if not data:
         status_3d = fields["status_3d"]
-        cancelled_3d = status_3d == STATUS_3D_CANCELLED and browser_event != "success"
-        if browser_event == "cancel" or cancelled_3d:
-            # Cancelled in the window, or in the 3D Secure challenge (status3D
-            # 423): nothing was charged. Soft, so a late approval still credits.
+        if browser_event == "cancel":
+            # Cancelled in the window: nothing was charged. Soft, so a late
+            # approval still credits.
             return ResultOutcome(
                 PaymentEvent(payment_id, "failed", None, {"banorte": outer}, stage="cancel"), fields
             )
@@ -494,6 +594,25 @@ def interpret_result(checkout, browser_event: str, response: dict) -> ResultOutc
                 fields["last_error"],
                 config_error=f"Banorte rechazó los datos del pago (operationError): {detail}",
             )
+        stage_3d = STATUS_3D_OUTCOMES.get(status_3d)
+        if stage_3d:
+            # 3-D Secure stopped it before Payworks (see STATUS_3D_OUTCOMES):
+            # closed at once instead of waiting 45 minutes, soft so a genuine
+            # approval for this control number would still be credited.
+            from ..models import FAILURE_LABELS
+
+            fields["last_error"] = _short(
+                f"{FAILURE_LABELS[stage_3d]} (status3D {status_3d}); no se envió a Payworks.", 255
+            )
+            return ResultOutcome(
+                PaymentEvent(payment_id, "failed", None, {"banorte": outer}, stage=stage_3d),
+                fields,
+                lightbox_error=(
+                    f"status3D {status_3d}: Banorte pidió datos del titular que no recibió"
+                    if stage_3d == "billing_incomplete"
+                    else ""
+                ),
+            )
         if browser_event == "error":
             fields["last_error"] = message or "Error en la ventana de pago."
             # An error we cannot classify: the payment stays open (an answer may
@@ -507,8 +626,9 @@ def interpret_result(checkout, browser_event: str, response: dict) -> ResultOutc
                 ),
             )
         if browser_event == "success":
-            # "Success" without the encrypted result (seen with status3D 451):
-            # nothing to trust, so it stays pending for a MultiCobros check.
+            # "Success" without the encrypted result and with a 3-D Secure
+            # status STATUS_3D_OUTCOMES does not name: nothing to trust, so it
+            # stays pending for a MultiCobros check.
             shown = status_3d or "vacío"
             return pending(
                 f"Banorte reportó éxito sin resultado cifrado (status3D {shown}); "

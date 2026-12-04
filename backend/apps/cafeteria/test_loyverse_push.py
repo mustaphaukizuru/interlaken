@@ -499,6 +499,7 @@ class TestCron:
             "failed": 0,
             "skipped": 0,
             "resolved": 0,
+            "deferred": 0,
         }
         assert loyverse.writes == []
 

@@ -30,6 +30,7 @@ class Command(BaseCommand):
                 self.stdout.write(
                     f'Card top-ups written into Loyverse: {pushed["pushed"]}, waiting '
                     f'{pushed["waiting"]}, failed {pushed["failed"]}, '
+                    f'backing off {pushed.get("deferred", 0)}, '
                     f'checks resolved {pushed["resolved"]}.')
         # Front-desk top-ups («Caja») still waiting for Loyverse, same rule.
         from apps.cafeteria.caja import push_due_desk_topups

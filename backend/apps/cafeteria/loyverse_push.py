@@ -27,8 +27,9 @@ The rules (each one pinned in ``test_loyverse_push.py``):
    Payworks simulation, never a refunded one.
 2. Write only when Loyverse and the wallet agree to the cent. The API has no
    atomic increment, so "they agree" is the proof that no sale or POS load is
-   in flight. Any difference is ``waiting``, retried by the cron, and handed
-   to the staff (``failed``) after ``MAX_ATTEMPTS``.
+   in flight. Any difference is ``waiting``, retried by the cron with a
+   back-off (``retry_delay``), and handed to the staff (``failed``) after
+   ``CARD_MAX_ATTEMPTS`` (about two hours). A crash counts as a try too.
 3. Locks first (the top-up row, then the wallet: the order every money path
    uses), then the Loyverse read as late as possible, the write, a re-read.
    The receipts webhook and the POS mirror wait on those locks, so neither
@@ -64,9 +65,19 @@ logger = logging.getLogger(__name__)
 
 MODES = ("off", "verified", "instant")
 CENT = Decimal("0.01")
-# A ``waiting`` top-up is retried by the 5-minute cron this many times (~2 h)
-# before it is handed to the staff as ``failed``.
+# A ``waiting`` front-desk top-up (``cafeteria.caja``) is retried by the
+# 5-minute cron this many times (~2 h) before it is handed to the staff as
+# ``failed``.
 MAX_ATTEMPTS = 24
+# A paid CARD top-up backs off instead (``retry_delay``): every 5-minute pass
+# for the first 6 tries, then every 10 minutes for 3, then every 15. Handed to
+# the staff («Cargar a mano») on the 13th try, still about two hours after the
+# first: 5 x 5 + 3 x 10 + 4 x 15 = 115 minutes. An error that is not Loyverse
+# saying «not now» (a crash) counts as a try too (``record_crash``).
+CARD_MAX_ATTEMPTS = 13
+# A pass runs every 5 minutes, a little after the minute: without this slack a
+# 10-minute delay measured from the last try would wait for a third pass.
+_PASS_SLACK = timedelta(seconds=60)
 # From taking the locks to sending the write. Past it the read is too old to
 # trust (a slow Loyverse), so nothing is written and the cron tries again.
 WRITE_DEADLINE_SECONDS = 6
@@ -206,6 +217,24 @@ def _wait_reason(student, cb) -> str:
     return ""
 
 
+def retry_delay(attempts: int) -> timedelta:
+    """How long after its last try a ``waiting`` card top-up is tried again."""
+    if attempts < 6:
+        return timedelta(0)  # the next 5-minute pass
+    if attempts < 9:
+        return timedelta(minutes=10)
+    return timedelta(minutes=15)
+
+
+def is_due(topup, now=None) -> bool:
+    """A ``waiting`` card top-up whose back-off is over (never tried: due)."""
+    if topup.loyverse_push_at is None:
+        return True
+    now = now or timezone.now()
+    wait = retry_delay(topup.loyverse_push_attempts or 0)
+    return not wait or now - topup.loyverse_push_at >= wait - _PASS_SLACK
+
+
 def _save_push(topup, state, note, now, *, attempted=True):
     topup.loyverse_push_state = state
     topup.loyverse_push_note = str(note or "")[:255]
@@ -284,7 +313,8 @@ def push_topup(payment, *, topup=None, actor=None, at_payment: bool = False) -> 
                 student, cb, _cents(services.topup_amount(payment, topup)), started=started
             )
             if written["status"] == "wait":
-                outcome = _record_wait(topup, payment, written["note"], now, after_commit)
+                outcome = _record_wait(topup, payment, written["note"], now, after_commit,
+                                       max_attempts=CARD_MAX_ATTEMPTS)
             elif written["status"] == "failed":
                 _save_push(topup, S.FAILED, written["note"], now)
                 if written["reason"] == "not_confirmed":
@@ -309,11 +339,11 @@ def push_topup(payment, *, topup=None, actor=None, at_payment: bool = False) -> 
     return outcome
 
 
-def _record_wait(topup, payment, note, now, after_commit) -> dict:
+def _record_wait(topup, payment, note, now, after_commit, *, max_attempts=MAX_ATTEMPTS) -> dict:
     from apps.cafeteria.models import TopUpRequest
 
     S = TopUpRequest.PushState
-    if (topup.loyverse_push_attempts or 0) + 1 >= MAX_ATTEMPTS:
+    if (topup.loyverse_push_attempts or 0) + 1 >= max_attempts:
         _save_push(topup, S.FAILED, f"Sin cargar tras varios intentos. {note}", now)
         after_commit.append(("failed", topup, payment))
         return _result("failed", reason="gave_up")
@@ -530,12 +560,49 @@ def resolve_checks() -> int:
     return resolved
 
 
+def record_crash(topup_id, error: Exception) -> dict:
+    """A push of this top-up raised (a bug or an unexpected Loyverse answer,
+    not a «not now»). Everything it did was rolled back, so nothing was
+    credited; count it as a try, so a top-up that always crashes is handed to
+    the staff like any other (``CARD_MAX_ATTEMPTS``) instead of being retried
+    every 5 minutes forever without anyone hearing of it. The admins get one
+    email a day per kind of error (``ops_alerts.alert_push_crash``)."""
+    from apps.cafeteria.models import TopUpRequest
+
+    after_commit = []
+    outcome = _result("skipped", reason="gone")
+    with transaction.atomic():
+        topup = (
+            TopUpRequest.objects.select_for_update()
+            .select_related("student__user")
+            .filter(pk=topup_id)
+            .first()
+        )
+        if topup is not None and topup.loyverse_push_state not in _final_states() \
+                and topup.status == TopUpRequest.Status.PAID:
+            note = f"Error inesperado al cargarla en Loyverse ({type(error).__name__})."
+            outcome = _record_wait(
+                topup, services._paid_payment(topup), note, timezone.now(), after_commit,
+                max_attempts=CARD_MAX_ATTEMPTS,
+            )
+    for kind, *args in after_commit:
+        transaction.on_commit(lambda k=kind, a=args: notify_staff(k, *a), robust=True)
+    try:
+        from apps.payments.ops_alerts import alert_push_crash
+
+        alert_push_crash(topup_id, error)
+    except Exception:  # noqa: BLE001 (an alert never stops the pass)
+        logger.exception("Push-crash alert for top-up #%s failed", topup_id)
+    return outcome
+
+
 def push_due_topups(*, limit: int = 200, budget_seconds: int = 90) -> dict:
     """The cron's pass: write every eligible paid top-up not written yet.
 
     Runs before the POS mirror in the 5-minute tick. Picks PAID card top-ups
-    never tried or ``waiting``, oldest first, within ``limit`` and a time
-    budget, and closes ``check`` ones that agree again.
+    never tried or ``waiting`` whose back-off is over (``is_due``; the others
+    count as ``deferred``), oldest first, within ``limit`` and a time budget,
+    and closes ``check`` ones that agree again.
     """
     from apps.cafeteria.models import TopUpRequest
 
@@ -546,6 +613,7 @@ def push_due_topups(*, limit: int = 200, budget_seconds: int = 90) -> dict:
         "failed": 0,
         "skipped": 0,
         "resolved": 0,
+        "deferred": 0,
     }
     if not counts["enabled"]:
         return counts
@@ -557,17 +625,25 @@ def push_due_topups(*, limit: int = 200, budget_seconds: int = 90) -> dict:
         .filter(loyverse_push_state__in=[S.NONE, S.WAITING])
         .order_by("processed_at", "pk")[:limit]
     )
+    now = timezone.now()
     for topup in due:
         if time.monotonic() - started > budget_seconds:
             break
+        if not is_due(topup, now):
+            counts["deferred"] += 1
+            continue
         payment = services._paid_payment(topup)
         try:
             outcome = (
                 push_topup(payment, topup=topup) if payment is not None else _result("skipped")
             )
-        except Exception:  # noqa: BLE001 (one bad row never stops the pass)
+        except Exception as exc:  # noqa: BLE001 (one bad row never stops the pass)
             logger.exception("Loyverse push of top-up #%s crashed", topup.pk)
-            outcome = _result("failed")
+            try:
+                outcome = record_crash(topup.pk, exc)
+            except Exception:  # noqa: BLE001
+                logger.exception("Recording the crash of top-up #%s failed", topup.pk)
+                outcome = _result("failed")
         counts[outcome["state"]] = counts.get(outcome["state"], 0) + 1
     logger.info("push_due_topups: %s", counts)
     return counts
