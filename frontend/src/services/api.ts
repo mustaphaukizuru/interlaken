@@ -954,9 +954,16 @@ export function downloadBlob(data: Blob, filename: string) {
   window.URL.revokeObjectURL(url);
 }
 
-/** The `Idempotency-Key` header of a card-payment submission, when it has one. */
+/**
+ * A card-payment submission: its `Idempotency-Key` header, and a time limit,
+ * so a stalled connection frees «Ir a pagar» instead of spinning for minutes
+ * (the next tap resends the same key, see CafeteriaPage).
+ */
 function idempotencyHeaders(opts: { idempotencyKey?: string }) {
-  return opts.idempotencyKey ? { headers: { 'Idempotency-Key': opts.idempotencyKey } } : undefined;
+  return {
+    timeout: 30_000,
+    ...(opts.idempotencyKey ? { headers: { 'Idempotency-Key': opts.idempotencyKey } } : {}),
+  };
 }
 
 // ── PAYMENTS ─────────────────────────────────────────────

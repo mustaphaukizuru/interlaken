@@ -194,6 +194,14 @@ describe('Idempotency-Key: one per «Ir a pagar» submission', () => {
     expect(within(alert).getByRole('link', { name: 'Ver el estado del pago' }))
       .toHaveAttribute('href', '/portal/cafeteria/recarga/retorno?payment_id=77');
     expect(openBanorteLightbox).not.toHaveBeenCalled();
+
+    // Pressed again: the same submission (same key), so the server can answer
+    // with that payment; its window opens once it does.
+    vi.mocked(cafeteriaApi.requestTopUp).mockResolvedValueOnce({ data: { id: 1, payment_id: 77, checkout: lightbox } } as never);
+    await u.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    await waitFor(() => expect(openBanorteLightbox).toHaveBeenCalledTimes(1));
+    const calls = vi.mocked(cafeteriaApi.requestTopUp).mock.calls;
+    expect(keyOf(calls[1])).toBe(keyOf(calls[0]));
   });
 
   it('a 409 without payment_id is an ordinary error', async () => {

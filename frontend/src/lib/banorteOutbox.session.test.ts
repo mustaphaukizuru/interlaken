@@ -94,6 +94,9 @@ describe('Idempotency-Key on the card-payment requests', () => {
 
     const [one, multi] = apiMock.history.post;
     expect(one.headers?.['Idempotency-Key']).toBe('key-one');
+    // A stalled connection frees «Ir a pagar» (the next tap resends the same key).
+    expect(one.timeout).toBe(30_000);
+    expect(multi.timeout).toBe(30_000);
     expect(JSON.parse(one.data)).toEqual({ student: 10, amount: 200, method: 'online', remember_billing: true });
     expect(multi.headers?.['Idempotency-Key']).toBe('key-two');
     expect(JSON.parse(multi.data)).toEqual({ children: [{ student: 10, amount: 100 }, { student: 12, amount: 150 }] });

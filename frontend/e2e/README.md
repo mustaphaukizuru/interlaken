@@ -10,7 +10,8 @@ and admin/portal data are stubbed with `page.route` so runs are deterministic.
 | --- | --- |
 | `smoke.spec.ts` | Every public + portal route renders a non-empty `<main>` |
 | `auth.spec.ts` | Admin/parent login, bad credentials, reload survival (refresh-cookie bootstrap), logout, forgot-password |
-| `cafeteria.spec.ts` | Top-up from CafeteriaPage and from the dashboard quick chip (`?recarga=200`), gateway choice in the POST payload, stubbed hosted-page redirect, return page success/failed/processing states |
+| `cafeteria.spec.ts` | Top-up from CafeteriaPage and from the dashboard quick chip (`?recarga=200`), gateway choice in the POST payload, stubbed hosted-page redirect, return page success/failed/processing states (the processing one runs the page clock through the 2 min 40 s of polling, then «Consultar de nuevo») |
+| `cafeteria-payments.spec.ts` | Card payment through a mock Banorte lightbox (same-origin fake `checkoutV2.js`; the test fires `onSuccess`/`onError`/`onCancel`) for one child and for two children in one payment: an approval whose first result POST fails and is resent by the outbox, a decline or cancel on the return page, «Intentar de nuevo» re-opening the same top-up, and the `Idempotency-Key` header (one per submission) |
 | `admin.spec.ts` | Comunicado publish from the admin console; the parent portal no longer shows comunicados (bitácora punto 10) |
 | `console-frame.spec.ts` | The console never slides up: wheel, End, focus() and scrollIntoView() near the bottom of /admin/pagos leave the document and the frame unscrolled (1919×937 and 390×844) |
 | `layout-shift.spec.ts` | /admisiones/costos: with the CMS check held open the footer stays below the fold, and the page loads with layout shift < 0.1 |

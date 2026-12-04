@@ -536,11 +536,12 @@ export default function CafeteriaPage() {
       toast.error('No se pudo abrir el pago con tarjeta. Intente de nuevo.');
     },
     onError: (err) => {
-      // A definite answer closes this submission (the next tap is a new
-      // attempt). No answer at all (the connection dropped): the next tap
-      // sends the same key, so a Payment the server did create is not created twice.
-      if (apiErrorStatus(err) !== undefined) submitKey.current = null;
       const running = paymentInProgress(err);
+      // A definite answer closes this submission (the next tap is a new
+      // attempt). No answer at all (the connection dropped), or «still
+      // running» (409): the next tap sends the same key, so the server answers
+      // with that Payment instead of creating a second one.
+      if (apiErrorStatus(err) !== undefined && !running) submitKey.current = null;
       if (running) {
         setInProgress(running);
         return;
