@@ -110,6 +110,19 @@ Other measures:
 - Free text sent to Banorte is folded to its allowed characters (no accents,
   none of the characters the manual forbids); empty values are dropped as the
   manual requires.
+- **`controlNumber` is letters and digits only, at most 30**
+  (`IK{pago}{MATRÍCULA o MULTI}{6 al azar}`, e.g. `IK118CI09628Q7K2ZD`). Any
+  other character, a hyphen included, and Banorte refuses the whole request
+  inside its window after the family typed the card: `onError` id 3,
+  `operationError : Revise parámetros de envío El campo controlNumber debe
+  contener datos alfanumérico`. That happened to every card payment from
+  2026-12-02 to 2026-12-04 (32 attempts, 7 families, no charge). Since then
+  `check_params` refuses such a request before it leaves the server (the family
+  is offered the cafetería desk, the admins get «los pagos con tarjeta no están
+  disponibles»), an `operationError` closes the payment as «Error de
+  configuración» (soft, nothing charged) and emails the admins, any other error
+  in Banorte's window emails them too («error en la ventana de pago»), and the
+  family's page never stays «Abriendo pago seguro…» after an error.
 - Only the payer's family or an admin may report a result for a payment;
   the endpoint is rate limited.
 - CSP allows `https://multicobros.banorte.com` for scripts, styles, XHR, the

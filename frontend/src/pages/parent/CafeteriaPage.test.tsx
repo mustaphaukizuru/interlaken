@@ -395,6 +395,33 @@ describe('CafeteriaPage online top-up through the Banorte lightbox', () => {
     expect(closeBanorteLightbox).toHaveBeenCalled();
   });
 
+  // 2026-12-04: Banorte refused the request («Revise parámetros de envío»,
+  // onError id 3) and the page kept «Abriendo pago seguro…» until a reload.
+  it('a request Banorte refuses goes to the return page, never a spinner', async () => {
+    vi.mocked(paymentsApi.reportBanorteResult).mockResolvedValue(
+      { data: { status: 'failed', failure_reason: 'config_error' } } as never);
+    await payOnline();
+    emit('error', { id: 3, message: 'operationError : Revise parámetros de envío' });
+    await waitFor(() => expect(screen.getByTestId('path'))
+      .toHaveTextContent('/portal/cafeteria/recarga/retorno?payment_id=55'));
+    expect(closeBanorteLightbox).toHaveBeenCalled();
+  });
+
+  it('an error that leaves the payment open frees the page at once', async () => {
+    vi.mocked(paymentsApi.reportBanorteResult).mockResolvedValue({ data: { status: 'pending' } } as never);
+    await payOnline();
+    emit('error', { id: 9, message: 'Error desconocido' });
+    await waitFor(() => expect(paymentsApi.reportBanorteResult)
+      .toHaveBeenCalledWith(55, 'error', { id: 9, message: 'Error desconocido' }));
+    await waitFor(() => expect(screen.queryByText(/Abriendo pago seguro/)).toBeNull());
+    expect(screen.getByTestId('path').textContent).toBe('/portal/cafeteria');
+    // A later answer from Banorte still settles it.
+    vi.mocked(paymentsApi.reportBanorteResult).mockResolvedValue({ data: { status: 'success' } } as never);
+    emit('success', { data: 'cipher', status3D: '200' });
+    await waitFor(() => expect(screen.getByTestId('path'))
+      .toHaveTextContent('/portal/cafeteria/recarga/retorno?payment_id=55'));
+  });
+
   it('«Ir a pagar» starts one payment for a double click and cannot be closed or undone while it runs', async () => {
     let resolve: (v: unknown) => void = () => {};
     vi.mocked(cafeteriaApi.requestTopUp).mockImplementationOnce(() => new Promise((r) => { resolve = r; }) as never);

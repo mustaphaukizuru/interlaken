@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import secrets
 import string
 from dataclasses import dataclass
@@ -184,6 +185,16 @@ def online_payments_status(user) -> dict:
 
 
 CONTROL_NUMBER_MAX = 30
+# Payworks ``controlNumber``: letters and digits ONLY, at most 30. Anything else
+# (a hyphen included) and Banorte refuses the whole request with
+# ``operationError : Revise parámetros de envío El campo controlNumber debe
+# contener datos alfanumérico`` (lightbox ``onError`` id 3) after the family
+# typed the card: every card payment failed that way from 2026-12-02 (the
+# ``IK{pago}-{MATRICULA}-{random}`` format) until 2026-12-04.
+CONTROL_NUMBER_RE = re.compile(r"^[A-Z0-9]{1,30}\Z")
+_ALNUM = string.ascii_uppercase + string.digits
+# ``amount``: pesos with two decimals, as Payworks expects it.
+_AMOUNT_RE = re.compile(r"^\d{1,9}\.\d{2}\Z")
 
 
 def _control_tag(payment) -> str:
@@ -198,18 +209,55 @@ def _control_tag(payment) -> str:
 
 
 def new_control_number(payment) -> str:
-    """Single-use Payworks ``controlNumber``, as Banorte advised (matrícula
-    first, never reused): ``IK{payment}-{MATRICULA or MULTI}-{random}``. At most
-    30 characters, only letters, digits and hyphens (none of Banorte's forbidden
-    characters); unique in the database (``BanorteCheckout.control_number``)."""
-    alphabet = string.ascii_uppercase + string.digits
-    head = f"IK{payment.pk}-"
+    """Single-use Payworks ``controlNumber``, never reused:
+    ``IK{payment}{MATRICULA or MULTI}{random}``, e.g. ``IK118CI09628Q7K2ZD``.
+
+    Letters and digits only, no separators (see ``CONTROL_NUMBER_RE``), at most
+    30 characters, unique in the database (``BanorteCheckout.control_number``).
+    The payment id always survives the 30-character cut; the matrícula is
+    shortened first, then the random tail."""
+    head = f"IK{payment.pk}"
     tag = _control_tag(payment)
     random_len = 6
-    room = CONTROL_NUMBER_MAX - len(head) - 1 - random_len
+    room = CONTROL_NUMBER_MAX - len(head) - random_len
     tag = tag[: max(room, 0)]
-    tail = "".join(secrets.choice(alphabet) for _ in range(random_len))
-    return (f"{head}{tag}-{tail}" if tag else f"{head}{tail}")[:CONTROL_NUMBER_MAX]
+    tail = "".join(secrets.choice(_ALNUM) for _ in range(random_len))
+    return f"{head}{tag}{tail}"[:CONTROL_NUMBER_MAX]
+
+
+def check_params(params: dict) -> None:
+    """Refuse, before anything reaches Banorte, parameters Payworks rejects.
+
+    A malformed request does not fail at our door but inside Banorte's window,
+    after the family typed the card (``operationError``), so every family hits
+    it and nobody on our side hears of it. Raising here turns that into a
+    «pago en línea no disponible» answer, a log error and an admin alert on the
+    first attempt instead. Only the fields our code generates are checked: the
+    free-text ones go through ``clean_text``."""
+    problems = []
+    control = str(params.get("controlNumber", ""))
+    if not CONTROL_NUMBER_RE.match(control):
+        problems.append(
+            f"controlNumber «{control}» debe tener solo letras y dígitos (máximo "
+            f"{CONTROL_NUMBER_MAX})"
+        )
+    amount = str(params.get("amount", ""))
+    if not _AMOUNT_RE.match(amount) or float(amount) <= 0:
+        problems.append(f"amount «{amount}» debe ser un importe positivo con dos decimales")
+    ref1 = str(params.get("customerRef1", ""))
+    if ref1 and not re.fullmatch(r"[A-Z0-9]{1,30}", ref1):
+        problems.append(f"customerRef1 «{ref1}» debe tener solo letras y dígitos")
+    # The merchant settings (deploy/.env): a typo here fails every payment.
+    for name in ("merchantId", "terminalId"):
+        if not re.fullmatch(r"\d{1,10}", str(params.get(name, ""))):
+            problems.append(f"{name} debe tener solo dígitos (revise BANORTE_* en el .env)")
+    for name, limit in (("merchantName", 25), ("merchantCity", 40)):
+        if not 0 < len(str(params.get(name, ""))) <= limit:
+            problems.append(f"{name} debe tener de 1 a {limit} caracteres")
+    if problems:
+        raise LiveCheckoutNotConfigured(
+            "Parámetros no válidos para Banorte: " + "; ".join(problems) + "."
+        )
 
 
 class BanorteGateway(BaseGateway):
@@ -251,6 +299,7 @@ class BanorteGateway(BaseGateway):
         ip = (request.META.get("REMOTE_ADDR", "") if request is not None else "") or ""
         params = self.build_params(payment, config, mode=mode, control_number=control_number,
                                    billing=billing, ip=ip)
+        check_params(params)
         envelope, material = build_envelope(
             params, certificate, credential_offset=config.credential_offset
         )
@@ -369,6 +418,9 @@ class ResultOutcome:
     fields: dict  # BanorteCheckout updates
     anomaly: str = ""  # why a result was NOT trusted (logged + stored)
     config_error: str = ""  # merchant set-up problem the admins must hear about
+    # An error Banorte's window showed the family that we cannot classify:
+    # the payment stays open, but the admins hear about it (once per message).
+    lightbox_error: str = ""
 
 
 def _short(value, limit) -> str:
@@ -421,9 +473,38 @@ def interpret_result(checkout, browser_event: str, response: dict) -> ResultOutc
                 config_error="AUT-10: Banorte rechazó la autenticación del comercio "
                 "(credenciales, certificado o terminal).",
             )
+        message = _short(response.get("message") or "", 200)
+        if browser_event == "error" and (
+            str(response.get("id")) == "3" or message.lower().startswith("operationerror")
+        ):
+            # checkoutV2.js "operationError": Banorte refused the request we
+            # built («Revise parámetros de envío…») before charging the card.
+            # Our set-up, never the family's card (32 attempts, 0 charges, on
+            # 2026-12-03/04): closed at once as «Error de configuración» so the
+            # family is told no charge was made, and the admins are alerted on
+            # the first attempt. Soft, so an approval for this control number
+            # would still be credited.
+            detail = message or "Revise parámetros de envío."
+            fields["last_error"] = _short(f"Banorte rechazó los datos del pago: {detail}", 255)
+            return ResultOutcome(
+                PaymentEvent(
+                    payment_id, "failed", None, {"banorte": outer}, stage="create_checkout"
+                ),
+                fields,
+                fields["last_error"],
+                config_error=f"Banorte rechazó los datos del pago (operationError): {detail}",
+            )
         if browser_event == "error":
-            fields["last_error"] = _short(
-                response.get("message") or "Error en la ventana de pago.", 255
+            fields["last_error"] = message or "Error en la ventana de pago."
+            # An error we cannot classify: the payment stays open (an answer may
+            # still come), but the admins hear about it on the first attempt.
+            return ResultOutcome(
+                PaymentEvent(payment_id, "pending", None, {"banorte": outer}),
+                fields,
+                lightbox_error=(
+                    f"id {_short(response.get('id', ''), 10) or '?'}: "
+                    f"{message or 'sin mensaje'}"
+                ),
             )
         if browser_event == "success":
             # "Success" without the encrypted result (seen with status3D 451):

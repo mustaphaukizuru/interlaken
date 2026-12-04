@@ -33,7 +33,8 @@ from django.urls import reverse
 from apps.accounts.factories import AdminFactory, ParentFactory, StudentProfileFactory
 from apps.cafeteria.models import CafeteriaBalance, TopUpRequest
 from apps.payments.gateways import banorte_crypto as bc
-from apps.payments.gateways.banorte import _parse_certificate
+from apps.payments.gateways.banorte import CONTROL_NUMBER_RE, _parse_certificate, check_params
+from apps.payments.gateways.base import LiveCheckoutNotConfigured
 from apps.payments.models import BanorteCheckout, Payment
 from apps.portal.models import Notification
 
@@ -356,6 +357,71 @@ class TestCheckout:
         assert resp.status_code == 502
         assert not BanorteCheckout.objects.exists()
 
+    def test_sent_parameters_follow_banorte_rules(self, api_client, banorte, cert_bundle):
+        """The request Banorte receives passes its own field rules, whatever
+        the matrícula looks like (2026-12-04: a hyphen in controlNumber made
+        Banorte refuse every card payment for two days)."""
+        parent, student = _family()
+        student.student_id = "ci-09 628"
+        student.save(update_fields=["student_id"])
+        resp = _start(api_client, parent, student)
+        assert resp.status_code == 201, resp.data
+        key, _, _ = cert_bundle
+        _, plaintext = _decrypt_envelope(key, resp.data["checkout"]["params"])
+        params = json.loads(plaintext)
+        assert CONTROL_NUMBER_RE.match(params["controlNumber"]), params["controlNumber"]
+        assert params["controlNumber"].startswith(f'IK{resp.data["payment_id"]}CI09628')
+        check_params(params)
+
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            {"controlNumber": "IK1-CI09628-AB12CD"},
+            {"controlNumber": "IK1 CI09628"},
+            {"controlNumber": "X" * 31},
+            {"controlNumber": "IK1CI09628AB12CD\n"},
+            {"amount": "200"},
+            {"amount": "0.00"},
+            {"customerRef1": "PAGO-1"},
+            {"terminalId": "7069-217"},
+            {"merchantId": ""},
+            {"merchantName": "X" * 26},
+            {"merchantCity": ""},
+        ],
+        ids=["hyphen", "space", "too-long", "newline", "no-decimals", "zero", "ref1-hyphen",
+             "terminal-typo", "no-merchant", "long-name", "no-city"],
+    )
+    def test_parameters_banorte_would_refuse_are_caught_first(self, bad):
+        good = {
+            "controlNumber": "IK1CI09628AB12CD", "amount": "200.00", "customerRef1": "PAGO1",
+            "merchantId": "7069217", "terminalId": "70692171",
+            "merchantName": "COLEGIO INTERLAKEN", "merchantCity": "TLALNEPANTLA DE BAZ",
+        }
+        check_params(good)
+        with pytest.raises(LiveCheckoutNotConfigured):
+            check_params({**good, **bad})
+
+    def test_a_request_banorte_would_refuse_never_opens_and_alerts_admins(
+        self, api_client, banorte, monkeypatch, mailoutbox
+    ):
+        AdminFactory(email="direccion@example.mx")
+        monkeypatch.setattr(
+            "apps.payments.gateways.banorte.new_control_number", lambda payment: "IK1-BAD-1"
+        )
+        parent, student = _family()
+        resp = _start(api_client, parent, student)
+        assert resp.status_code == 502
+        assert not BanorteCheckout.objects.exists()
+        payment = Payment.objects.get(related_topup__student=student)
+        assert payment.status == Payment.Status.FAILED
+        assert payment.failure_reason() == "config_error"
+        alerts = [m for m in mailoutbox if "no están disponibles" in m.subject]
+        assert len(alerts) == 1 and "controlNumber" in alerts[0].body
+        assert "Ab12$#cd!?" not in alerts[0].body  # never the password
+
+        _start(api_client, parent, student)  # the same problem again: no second email
+        assert len([m for m in mailoutbox if "no están disponibles" in m.subject]) == 1
+
     def test_retired_gateway_is_rejected(self, api_client, banorte):
         parent, student = _family()
         api_client.force_authenticate(user=parent)
@@ -504,6 +570,53 @@ class TestResult:
         checkout.refresh_from_db()
         assert "AUT-10" in checkout.last_error
         assert not Notification.objects.filter(user=parent).exists()
+
+    def test_operation_error_closes_as_a_setup_error_and_alerts_once(
+        self, api_client, opened, mailoutbox
+    ):
+        """Banorte's «Revise parámetros de envío» (onError id 3) is our request,
+        never the family's card, and nothing was charged: closed at once so the
+        page stops waiting and the family reads «no se hizo ningún cargo»; the
+        admins hear about it on the first attempt (2026-12-04)."""
+        AdminFactory(email="direccion@example.mx")
+        parent, _, checkout = opened
+        answer = {
+            "id": 3,
+            "message": "operationError : Revise parámetros de envío El campo controlNumber "
+            "debe contener datos  alfanumérico",
+            "numeroControl": checkout.control_number,
+        }
+        resp = _report(api_client, checkout.payment_id, "error", answer)
+        assert resp.data["status"] == "failed"
+        assert resp.data["failure_reason"] == "config_error"
+        payment = Payment.objects.get(pk=checkout.payment_id)
+        assert payment.is_soft_failed()  # a late approval would still be credited
+        assert payment.related_topup.status == TopUpRequest.Status.FAILED
+        checkout.refresh_from_db()
+        assert "Revise parámetros de envío" in checkout.last_error
+        assert checkout.key_material
+        assert not Notification.objects.filter(user=parent).exists()
+        alerts = [m for m in mailoutbox if "configuración" in m.subject]
+        assert len(alerts) == 1 and "operationError" in alerts[0].body
+
+        _report(api_client, checkout.payment_id, "error", answer)  # repeated: one email
+        assert len([m for m in mailoutbox if "configuración" in m.subject]) == 1
+
+    def test_an_unknown_window_error_stays_open_but_alerts(self, api_client, opened, mailoutbox):
+        AdminFactory(email="direccion@example.mx")
+        _, _, checkout = opened
+        resp = _report(
+            api_client,
+            checkout.payment_id,
+            "error",
+            {"id": 9, "message": "Error desconocido de prueba"},
+        )
+        assert resp.data["status"] == "pending"
+        checkout.refresh_from_db()
+        assert checkout.last_error == "Error desconocido de prueba"
+        assert checkout.key_material
+        alerts = [m for m in mailoutbox if "ventana de pago" in m.subject]
+        assert len(alerts) == 1 and "Error desconocido de prueba" in alerts[0].body
 
     @pytest.mark.parametrize(
         "mutate",

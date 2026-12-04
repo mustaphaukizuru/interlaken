@@ -39,7 +39,13 @@ from apps.cafeteria.services import (
     refund_paid_topup,
     refund_transaction,
 )
-from apps.payments.gateways.banorte import BanorteConfig, BanorteGateway, new_control_number
+from apps.payments.gateways.banorte import (
+    CONTROL_NUMBER_RE,
+    BanorteConfig,
+    BanorteGateway,
+    check_params,
+    new_control_number,
+)
 from apps.payments.gateways.base import PaymentEvent
 from apps.payments.models import BanorteCheckout, Payment
 from apps.payments.multicobros import (
@@ -365,11 +371,16 @@ class TestBanorteFields:
         group = group_payment(parent, [ana, luis], ["100", "100"])
         one = new_control_number(single)
         many = new_control_number(group)
-        assert one.startswith(f"IK{single.pk}-CI09938-") and many.startswith(f"IK{group.pk}-MULTI-")
+        assert one.startswith(f"IK{single.pk}CI09938") and many.startswith(f"IK{group.pk}MULTI")
         numbers = {new_control_number(group) for _ in range(50)}
         assert len(numbers) == 50  # never reused
+        # Letters and digits ONLY: a hyphen made Banorte refuse every card
+        # payment (operationError «controlNumber debe contener datos
+        # alfanumérico», 2026-12-02 to 12-04). This test used to strip the
+        # hyphens before checking, which is how that shipped.
         for number in (one, many, *numbers):
-            assert len(number) <= 30 and number.replace("-", "").isalnum()
+            assert CONTROL_NUMBER_RE.match(number), number
+            assert "-" not in number and len(number) <= 30
 
     def test_a_long_matricula_is_cut_to_fit_30_characters(self):
         parent, (ana,) = family(1)
@@ -386,16 +397,23 @@ class TestBanorteFields:
             related_topup=topup,
         )
         number = new_control_number(payment)
-        assert len(number) <= 30 and number.startswith("IK987654-NOMBREMUYLAR")
+        # IK987654 (8) + the matrícula's first 12 + 6 random = 26.
+        assert len(number) == 26 and number.startswith("IK987654NOMBREMUYLAR")
+        assert CONTROL_NUMBER_RE.match(number), number
 
-    def test_customer_ref2_is_varios_for_several_children(self):
+    def test_customer_ref2_is_varios_for_several_children(self, settings):
+        settings.BANORTE_MERCHANT_ID = "7000002"
+        settings.BANORTE_TERMINAL_ID = "12348"
+        settings.BANORTE_MERCHANT_NAME = "Colegio Interlaken"
+        settings.BANORTE_MERCHANT_CITY = "Ciudad de Mexico"
         parent, kids = family()
         group = group_payment(parent, kids, ["100", "120"])
         config = BanorteConfig.from_settings()
         params = BanorteGateway.build_params(
-            group, config, mode="AUT", control_number="IK1-MULTI-X"
+            group, config, mode="AUT", control_number=new_control_number(group)
         )
         assert params["customerRef2"] == "VARIOS" and params["amount"] == "220.00"
+        check_params(params)  # what Banorte accepts, for several children too
 
 
 # ── the bank's answer ────────────────────────────────────────────────────────
