@@ -225,8 +225,6 @@ type Attempt =
   /** Signed out: wait for the next sign-in. */
   | { kind: 'park' };
 
-const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
-
 function guard<T>(promise: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('banorte-result: no answer')), ATTEMPT_GUARD_MS);
@@ -280,54 +278,90 @@ function settle(paymentId: number, answer: BanorteAnswer) {
   if (answer.status && FINAL_STATUSES.has(answer.status)) forgetOpenCheckout(paymentId);
 }
 
-interface Delivery {
-  /** The server's answer to the first try; null when it failed (the loop goes on). */
-  first: Promise<BanorteAnswer | null>;
-  done: Promise<void>;
+interface Deferred {
+  promise: Promise<BanorteAnswer | null>;
+  resolve: (answer: BanorteAnswer | null) => void;
 }
 
-// One delivery per entry in this tab; `reset` (tests) stops every loop.
+function deferred(): Deferred {
+  let resolve: (answer: BanorteAnswer | null) => void = () => {};
+  const promise = new Promise<BanorteAnswer | null>((r) => { resolve = r; });
+  return { promise, resolve };
+}
+
+interface Delivery {
+  /** Stopped (delivered, refused, signed out, or past its window): a new one may start. */
+  ended: boolean;
+  /** The server's answer to the try running now; a pause is cut short. Null when that try failed. */
+  now: () => Promise<BanorteAnswer | null>;
+}
+
+// One delivery loop per entry in this tab; `reset` (tests) stops every loop.
 const inflight = new Map<string, Delivery>();
 let generation = 0;
 
-function deliver(entry: OutboxEntry): Delivery {
+/** The delivery of `entry`: the one running (`fresh` false) or a new one. */
+function deliver(entry: OutboxEntry): { delivery: Delivery; fresh: boolean } {
   const running = inflight.get(entry.id);
-  if (running) return running;
+  if (running && !running.ended) return { delivery: running, fresh: false };
   const gen = generation;
-  let resolveFirst: (answer: BanorteAnswer | null) => void = () => {};
-  const first = new Promise<BanorteAnswer | null>((resolve) => { resolveFirst = resolve; });
-  const done = (async () => {
+  let current = deferred();
+  let wake: (() => void) | null = null;
+  const delivery: Delivery = {
+    ended: false,
+    now: () => {
+      wake?.();
+      return current.promise;
+    },
+  };
+  const end = () => {
+    delivery.ended = true;
+    if (inflight.get(entry.id) === delivery) inflight.delete(entry.id);
+  };
+  void (async () => {
     const started = Date.now();
     for (let n = 0; ; n += 1) {
       const result = await attempt(entry);
       if (gen !== generation) return;
-      if (n === 0) resolveFirst(result.kind === 'done' ? result.answer : null);
+      const tried = current;
+      current = deferred();
+      const answer = result.kind === 'done' ? result.answer : null;
       if (result.kind === 'done') {
         removeEntry(entry.id);
         settle(entry.paymentId, result.answer);
-        return;
-      }
-      if (result.kind === 'refused') {
+        end();
+      } else if (result.kind === 'refused') {
         // An approval is kept for a day whatever the server says now (it may be
         // another account's session, or a fix on its way); the rest is dropped.
         if (entry.event !== 'success') removeEntry(entry.id);
-        return;
+        end();
+      } else if (result.kind === 'park' || Date.now() - started >= RETRY_WINDOW_MS) {
+        // Signed out, or past the window: it waits for the next sign-in or page load.
+        end();
       }
-      if (result.kind === 'park') return;
-      // Past the window it waits for the next page load or sign-in.
-      if (Date.now() - started >= RETRY_WINDOW_MS) return;
-      await sleep(retryDelayMs(n, result.err));
+      tried.resolve(answer);
+      if (delivery.ended) return;
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, retryDelayMs(n, result.kind === 'retry' ? result.err : undefined));
+        wake = () => { clearTimeout(timer); resolve(); };
+      });
+      wake = null;
       if (gen !== generation) return;
       // Delivered meanwhile by another tab, or expired.
-      if (!isStored(entry.id)) return;
+      if (!isStored(entry.id)) {
+        end();
+        current.resolve(null);
+        return;
+      }
     }
-  })().finally(() => {
-    resolveFirst(null);
-    if (inflight.get(entry.id)?.done === done) inflight.delete(entry.id);
-  });
-  const delivery = { first, done };
+  })();
   inflight.set(entry.id, delivery);
-  return delivery;
+  return { delivery, fresh: true };
+}
+
+/** Try `entry` now: a new delivery, or the running one woken from its pause. */
+function tryNow(entry: OutboxEntry): Promise<BanorteAnswer | null> {
+  return deliver(entry).delivery.now();
 }
 
 /**
@@ -337,7 +371,7 @@ function deliver(entry: OutboxEntry): Delivery {
  * Never rejects.
  */
 export function sendBanorteResult(paymentId: number, event: BanorteEvent, response: unknown): Promise<BanorteAnswer | null> {
-  return deliver(enqueue(paymentId, event, response)).first;
+  return tryNow(enqueue(paymentId, event, response));
 }
 
 export interface Delivered {
@@ -348,22 +382,19 @@ export interface Delivered {
 }
 
 /**
- * Send every stored callback of the signed-in account. Resolves once each
- * has had its first try (a delivery already running is joined, not
- * repeated), with the ones this call delivered; the others keep trying in
- * the background. Never rejects.
+ * Send every stored callback of the signed-in account now (a delivery already
+ * running is woken from its pause, never doubled). Resolves once each has had
+ * that try, with the ones delivered; the others keep trying in the
+ * background. Never rejects.
  */
 export async function flushBanorteOutbox(): Promise<Delivered[]> {
   if (!signedIn()) return [];
   const me = currentUserId();
-  const due = readBanorteOutbox()
-    .filter((e) => e.userId == null || me == null || e.userId === me)
-    .map((entry) => ({ entry, fresh: !inflight.has(entry.id) }))
-    .map((x) => ({ ...x, delivery: deliver(x.entry) }));
-  const answers = await Promise.all(due.map((x) => x.delivery.first));
-  return due.flatMap(({ entry, fresh }, i) => {
+  const due = readBanorteOutbox().filter((e) => e.userId == null || me == null || e.userId === me);
+  const answers = await Promise.all(due.map(tryNow));
+  return due.flatMap((entry, i) => {
     const answer = answers[i];
-    return answer && fresh ? [{ entry, answer, leftover: !createdHere.has(entry.id) }] : [];
+    return answer ? [{ entry, answer, leftover: !createdHere.has(entry.id) }] : [];
   });
 }
 
