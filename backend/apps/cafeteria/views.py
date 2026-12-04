@@ -75,6 +75,20 @@ from .services import (
 logger = logging.getLogger(__name__)
 
 
+def _alert_checkout_down(error, payment) -> None:
+    """Card payments cannot open Banorte's window: the admins hear about it on
+    the first family that tries, not days later (2026-12-04). Never raises."""
+    try:
+        from apps.payments.gateways import LiveCheckoutNotConfigured
+        from apps.payments.ops_alerts import alert_checkout_unavailable
+
+        problem = str(error) if isinstance(error, LiveCheckoutNotConfigured) \
+            else f'{type(error).__name__}: {str(error)[:150]}'
+        alert_checkout_unavailable(problem, payment_id=payment.id)
+    except Exception:  # an alert must never fail the family's request
+        logger.exception('checkout-down alert failed payment=%s', payment.id)
+
+
 def _can_manage_student_cafeteria(user, student: StudentProfile) -> bool:
     """True if ``user`` may top up / manage cafeteria for ``student``.
 
@@ -927,6 +941,7 @@ class TopUpRequestCreateView(generics.CreateAPIView):
                     logger.exception(
                         'start_checkout failed for cafeteria top-up payment=%s gateway=%s '
                         'student=%s', payment.id, gateway.name, student.id)
+                _alert_checkout_down(e, payment)
                 payment.mark_failed(e, stage='create_checkout')
                 fail_online_topup(payment)
                 return Response(error_body(
@@ -1094,6 +1109,7 @@ class TopUpMultiCreateView(APIView):
             else:
                 logger.exception('start_checkout failed for several-children top-up payment=%s '
                                  'gateway=%s', payment.id, gateway.name)
+            _alert_checkout_down(e, payment)
             payment.mark_failed(e, stage='create_checkout')
             fail_online_topup(payment)
             return Response(error_body(

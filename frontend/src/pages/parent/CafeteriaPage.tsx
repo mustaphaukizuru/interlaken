@@ -367,24 +367,26 @@ export default function CafeteriaPage() {
     };
     const onEvent = async (event: BanorteEvent, response: unknown) => {
       let status = '';
-      let failureReason = '';
       try {
-        ({ data: { status, failure_reason: failureReason = '' } } =
-          await paymentsApi.reportBanorteResult(paymentId, event, response));
+        ({ data: { status } } = await paymentsApi.reportBanorteResult(paymentId, event, response));
       } catch {
         /* the return page polls the payment either way */
       }
       if (done) return;
       if (event === 'success' || event === 'cancel') return finish();
       if (event === 'error') {
-        // Cancelled in the 3D Secure step (status3D 423): the return page says so.
-        if (status === 'failed' && failureReason === 'cancelled') return finish();
-        if (status === 'failed') {
-          done = true;
-          setPaying(false);
-          toast.error('El pago en línea no está disponible en este momento. Intente más tarde o recargue en efectivo en la caja de cafetería.');
-        }
-        return; // Banorte keeps its window open on other errors
+        // Banorte's error window only offers «Salir», and «Salir» may close it
+        // without any callback: the page must never stay «Abriendo pago
+        // seguro…» behind it (2026-12-04, families saw it spin until they
+        // reloaded). Free the button whatever the answer.
+        setPaying(false);
+        // A closed attempt (cancelled in 3D Secure, or Banorte refused our
+        // request before charging): the return page says why and that no
+        // charge was made, so the family is not left reading Banorte's
+        // «Revise parámetros de envío».
+        if (status === 'failed') return finish();
+        // Still open: a later callback (success, cancel, closed) can settle it.
+        return;
       }
       // Window closed without a result.
       done = true;

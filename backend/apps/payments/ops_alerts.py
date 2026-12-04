@@ -85,10 +85,69 @@ def alert_config_error(checkout, problem: str) -> int:
         "Qué revisar (docs/BANORTE-INTEGRATION.md, secciones 3 y 4): AUT-10 suele ser "
         "el certificado vencido o el usuario/contraseña del motor; PAYW-3008 significa "
         "que BANORTE_TERMINAL_ID no es una terminal de la afiliación (la terminal de "
-        "Payworks no siempre es igual a la afiliación). Ejecute "
+        "Payworks no siempre es igual a la afiliación); operationError («Revise "
+        "parámetros de envío») significa que la plataforma envió un dato que Banorte "
+        "no acepta: avise a soporte técnico con este correo. Ejecute "
         "`python manage.py check_banorte` en el servidor después de corregir."
     )
     sent = email_admins("Interlaken: error de configuración en pagos Banorte", body)
     if sent:
         mark_alerted(CONFIG_ERROR_KEY, fingerprint)
+    return sent
+
+
+LIGHTBOX_ERROR_KEY = "banorte_lightbox_error"
+
+
+def alert_lightbox_error(checkout, problem: str) -> int:
+    """Email the admins that Banorte's payment window showed a family an error
+    we cannot classify (2026-12-04: families saw «Revise parámetros de envío»
+    for two days before anyone on our side knew). Once per distinct message,
+    then weekly while it repeats. Never includes credentials or card data.
+
+    Returns how many admins were addressed (0 = not sent or already told).
+    """
+    fingerprint = problem[:200]
+    if not should_alert(LIGHTBOX_ERROR_KEY, fingerprint):
+        return 0
+    body = (
+        "La ventana de pago de Banorte mostró un error a una familia y el pago no se "
+        "completó. Si se repite, los pagos con tarjeta pueden estar fallando para "
+        "todos.\n\n"
+        f"- Mensaje de Banorte: {problem}\n"
+        f"- Número de control: {checkout.control_number} (pago #{checkout.payment_id}, "
+        f"modo {checkout.mode})\n\n"
+        "El pago queda pendiente: si la familia no terminó, vence solo. Revise en "
+        "MultiCobros si hubo cargo y, si el mensaje se repite, avise a soporte técnico "
+        "con este correo."
+    )
+    sent = email_admins("Interlaken: error en la ventana de pago de Banorte", body)
+    if sent:
+        mark_alerted(LIGHTBOX_ERROR_KEY, fingerprint)
+    return sent
+
+
+CHECKOUT_DOWN_KEY = "banorte_checkout_down"
+
+
+def alert_checkout_unavailable(problem: str, payment_id=None) -> int:
+    """Email the admins that a card payment could not even open Banorte's window
+    (missing or expired configuration, or parameters Banorte would refuse): until
+    it is fixed, every family gets «El pago en línea no está disponible». Once per
+    distinct problem, then weekly. Never includes credentials."""
+    fingerprint = problem[:200]
+    if not should_alert(CHECKOUT_DOWN_KEY, fingerprint):
+        return 0
+    body = (
+        "Un pago con tarjeta no pudo abrir la ventana de Banorte. Mientras no se "
+        "corrija, ninguna familia puede pagar con tarjeta (se les ofrece recargar en "
+        "la caja de cafetería). No se hizo ningún cargo.\n\n"
+        f"- Problema: {problem}\n"
+        + (f"- Pago #{payment_id}\n" if payment_id else "")
+        + "\nEjecute `python manage.py check_banorte` en el servidor y avise a soporte "
+        "técnico con este correo."
+    )
+    sent = email_admins("Interlaken: los pagos con tarjeta no están disponibles", body)
+    if sent:
+        mark_alerted(CHECKOUT_DOWN_KEY, fingerprint)
     return sent

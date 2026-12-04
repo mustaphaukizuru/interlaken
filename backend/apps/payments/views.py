@@ -186,6 +186,15 @@ class BanorteResultView(APIView):
                 alert_config_error(checkout, outcome.config_error)
             except Exception:  # an alert must never fail the family's request
                 logger.exception('banorte config-error alert failed payment=%s', payment.pk)
+        if outcome.lightbox_error:
+            logger.error('banorte window error payment=%s control=%s: %s',
+                         payment.pk, checkout.control_number, outcome.lightbox_error)
+            try:
+                from .ops_alerts import alert_lightbox_error
+
+                alert_lightbox_error(checkout, outcome.lightbox_error)
+            except Exception:  # an alert must never fail the family's request
+                logger.exception('banorte window-error alert failed payment=%s', payment.pk)
 
         http_status, body = settle(outcome.event, actor_label='system:banorte')
 
