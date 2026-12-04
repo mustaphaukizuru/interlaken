@@ -418,18 +418,24 @@ class TestCardRefund:
 
 class TestBrowserAnswers:
     def test_success_without_data_stays_pending_with_a_reason(self, api_client, opened):
+        # A 3-D Secure status the manual does not clearly close (201: «error
+        # general en el sistema de Visa o Master Card»). 451 and the other
+        # codes of ``STATUS_3D_OUTCOMES`` close at once (test_payments_reliability).
         _, _, checkout = opened
-        resp = _report(api_client, checkout.payment_id, "success", {"status3D": "451"})
+        resp = _report(api_client, checkout.payment_id, "success", {"status3D": "201"})
         assert resp.data["status"] == "pending"
         checkout.refresh_from_db()
-        assert "451" in checkout.last_error and checkout.status_3d == "451"
+        assert "201" in checkout.last_error and checkout.status_3d == "201"
 
-    def test_3ds_cancel_is_a_soft_cancel(self, api_client, opened):
+    def test_3ds_failure_is_a_soft_failure(self, api_client, opened):
+        # status3D 423: «la Autenticación no fue exitosa, no se debe enviar la
+        # transacción a Payworks» (manual v1.8 p. 38). It used to read
+        # «Cancelado por el usuario»; nothing was charged either way.
         _, _, checkout = opened
         resp = _report(api_client, checkout.payment_id, "error", {"status3D": "423"})
-        assert resp.data["status"] == "failed" and resp.data["failure_reason"] == "cancelled"
+        assert resp.data["status"] == "failed" and resp.data["failure_reason"] == "auth_3ds"
         payment = Payment.objects.get(pk=checkout.payment_id)
-        assert payment.failure_reason() == "cancelled" and payment.is_soft_failed()
+        assert payment.failure_reason() == "auth_3ds" and payment.is_soft_failed()
 
     def test_later_callbacks_keep_the_first_meaningful_values(self, api_client, opened):
         _, _, checkout = opened
