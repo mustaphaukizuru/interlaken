@@ -70,7 +70,7 @@ describe('a Banorte result when the session expired in Banorte’s window', () =
     const delivered = await flushBanorteOutbox();
 
     expect(delivered).toEqual([expect.objectContaining({ answer: expect.objectContaining({ status: 'success' }) })]);
-    expect(apiMock.history.post.at(-1)?.headers?.Authorization).toBe('Bearer new-session');
+    expect(apiMock.history.post[apiMock.history.post.length - 1]?.headers?.Authorization).toBe('Bearer new-session');
     expect(stored()).toEqual([]);
   });
 });

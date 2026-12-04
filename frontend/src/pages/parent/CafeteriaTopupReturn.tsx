@@ -205,12 +205,13 @@ export default function CafeteriaTopupReturn() {
 
   // «Intentar de nuevo» opens the same top-up, saying why the last one did not go through.
   const cafeteriaHome = ownWallet ? myCafeteria : '/portal/cafeteria';
+  // The server's advice for the next attempt (ignored when absent or unknown).
+  const knownHint = retryHint && RETRY_HINT_COPY[retryHint] ? retryHint : '';
   const retryTo = `${cafeteriaHome}${retrySearch(retryChildren, {
     reason: outcome === 'pending' ? UNCONFIRMED : failureReason,
-    hint: retryHint,
+    hint: knownHint,
   })}`;
-  // The server's advice for the next attempt (ignored when absent or unknown).
-  const hintCopy = (outcome === 'failed' || outcome === 'pending') && retryHint ? RETRY_HINT_COPY[retryHint] ?? null : null;
+  const hintCopy = (outcome === 'failed' || outcome === 'pending') && knownHint ? RETRY_HINT_COPY[knownHint] : null;
 
   const downloadReceipt = async () => {
     if (!paid) return;
