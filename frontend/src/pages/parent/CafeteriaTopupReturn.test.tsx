@@ -383,6 +383,45 @@ describe('CafeteriaTopupReturn after a payment that did not go through (2026-12-
     expect(openCheckouts().map((o) => o.paymentId)).toEqual([8]);
   });
 
+  it('no one-tap retry when the card may have been charged: the advice instead', async () => {
+    for (const reason of ['expired', 'superseded', 'bank_timeout']) {
+      getStatus.mockResolvedValue({ data: {
+        id: 9, status: 'failed', failure_reason: reason, retry_hint: 'check_statement', student_id: 10, amount: '200.00',
+      } } as never);
+      const { unmount } = renderAt('?payment_id=9');
+      await screen.findByText(/La recarga no se completó/);
+      expect(screen.getByText(
+        'Es posible que el cargo sí se haya hecho: no pague de nuevo todavía. Revise su estado de cuenta o espere a que el colegio lo confirme con el banco.',
+      )).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Intentar de nuevo/ }), reason).toBeNull();
+      expect(screen.getByRole('link', { name: /Ver saldo de cafetería/ })).toHaveAttribute('href', '/portal/cafeteria');
+      expect(screen.getByRole('link', { name: 'Ver historial de pagos' })).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('the same without a hint (an older payment): the reason decides', async () => {
+    getStatus.mockResolvedValue({ data: { id: 9, status: 'failed', failure_reason: 'expired', student_id: 10, amount: '200.00' } } as never);
+    renderAt('?payment_id=9');
+    await screen.findByText('La recarga no se completó: expirado');
+    expect(screen.queryByRole('link', { name: /Intentar de nuevo/ })).toBeNull();
+    expect(screen.getByText(/no pague de nuevo todavía/)).toBeInTheDocument();
+  });
+
+  it('a 3-D Secure stop (status3D 423, `auth_3ds`): its own title and help, and «Intentar de nuevo»', async () => {
+    getStatus.mockResolvedValue({ data: {
+      id: 9, status: 'failed', failure_reason: 'auth_3ds', retry_hint: 'another_card', student_id: 10, amount: '200.00',
+    } } as never);
+    renderAt('?payment_id=9');
+    expect(await screen.findByText('La recarga no se completó: autenticación 3-D Secure no completada')).toBeInTheDocument();
+    expect(screen.getByText(/No se completó la verificación de su banco \(3-D Secure\); no se hizo ningún cargo/)).toBeInTheDocument();
+    // The hint is the reason's usual one: the help already says it.
+    expect(screen.queryByText('Le sugerimos intentar con otra tarjeta Visa o Mastercard.')).toBeNull();
+    expect(Object.fromEntries(retryLink().searchParams)).toEqual({
+      recarga: '200', hijo: '10', motivo: 'auth_3ds', consejo: 'another_card',
+    });
+  });
+
   it('a payment this account does not have (404) clears its notice too', async () => {
     rememberOpenCheckout(9, [{ student: 10, amount: 200 }]);
     getStatus.mockRejectedValue({ isAxiosError: true, response: { status: 404, data: {} } });

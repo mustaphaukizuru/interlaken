@@ -10,7 +10,9 @@ import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { downloadBlob, paymentsApi } from '@/services/api';
 import { useAuthStore } from '@/store/authStore';
 import { useMyCafeteriaPath } from '@/lib/cafeteriaScope';
-import { PAYMENT_FAILURE, RETRY_HINT_COPY } from '@/lib/status/payment';
+import {
+  familyReasonInline, PAYMENT_FAILURE, quickRetryAllowed, REASON_RETRY_HINT, RETRY_HINT_COPY, retryHintFor,
+} from '@/lib/status/payment';
 import { apiErrorStatus } from '@/lib/apiErrors';
 import { flushBanorteOutbox, forgetOpenCheckout } from '@/lib/banorteOutbox';
 import { retryChildrenFromPayment, retrySearch, UNCONFIRMED, type RetryChild } from '@/lib/topupRetry';
@@ -215,7 +217,16 @@ export default function CafeteriaTopupReturn() {
     reason: outcome === 'pending' ? UNCONFIRMED : failureReason,
     hint: knownHint,
   })}`;
-  const hintCopy = (outcome === 'failed' || outcome === 'pending') && knownHint ? RETRY_HINT_COPY[knownHint] : null;
+  // Banorte never answered (expired, superseded, no answer from the bank): the
+  // card may have been charged, so no one-tap «Intentar de nuevo», only the advice.
+  const failedHint = outcome === 'failed' ? retryHintFor(failureReason, knownHint) : '';
+  const offerRetry = outcome === 'pending' || (outcome === 'failed' && quickRetryAllowed(failureReason, knownHint));
+  // Said when it adds to the reason's own help: «no pague de nuevo todavía»,
+  // or a hint the server chose for this payment (one payment for siblings).
+  const hintCopy = failedHint === 'check_statement'
+    ? RETRY_HINT_COPY.check_statement
+    : outcome === 'failed' && knownHint && knownHint !== REASON_RETRY_HINT[failureReason]
+      ? RETRY_HINT_COPY[knownHint] : null;
 
   const downloadReceipt = async () => {
     if (!paid) return;
@@ -263,7 +274,7 @@ export default function CafeteriaTopupReturn() {
       accent: 'bg-coral-50',
       ring: 'ring-coral/30',
       title: PAYMENT_FAILURE[failureReason]?.family
-        ? `La recarga no se completó: ${PAYMENT_FAILURE[failureReason].family.toLowerCase()}`
+        ? `La recarga no se completó: ${familyReasonInline(PAYMENT_FAILURE[failureReason].family)}`
         : 'La recarga no se completó',
       text: PAYMENT_FAILURE[failureReason]?.help
         ?? 'Puede intentarlo nuevamente desde la página de cafetería. Si ve un cargo en su estado de cuenta, avise al colegio.',
@@ -382,7 +393,7 @@ export default function CafeteriaTopupReturn() {
                 {checking ? 'Consultando…' : 'Consultar de nuevo'}
               </button>
             )}
-            {outcome === 'failed' || outcome === 'pending' ? (
+            {offerRetry ? (
               // The same child and amount (or children and amounts) in the
               // top-up dialog; the family presses «Ir a pagar» again.
               <Link

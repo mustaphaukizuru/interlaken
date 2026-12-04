@@ -44,7 +44,7 @@ import { apiErrorMessage, apiErrorStatus, fieldErrorsOrNull } from '@/lib/apiErr
 import { forgetOpenCheckout, rememberOpenCheckout, sendBanorteResult } from '@/lib/banorteOutbox';
 import { RETURN_PATH, useBanorteOutboxFlush, useOpenCheckouts } from '@/hooks/useBanorteOutbox';
 import { parseRetryChildren, RETRY_MULTI, retrySearch, UNCONFIRMED, type RetryChild } from '@/lib/topupRetry';
-import { PAYMENT_FAILURE, retryAdvice } from '@/lib/status/payment';
+import { familyReasonInline, PAYMENT_FAILURE, retryAdvice, retryHintFor } from '@/lib/status/payment';
 import { uuid4 } from '@/lib/requestId';
 import { budgetProblem, thresholdProblem } from '@/lib/validators';
 import {
@@ -81,13 +81,15 @@ function topupErrorMessage(err: unknown): string {
 }
 
 /**
- * The same «Ir a pagar» submission is still running on the server (409 with
- * its `payment_id`, from the `Idempotency-Key`): that payment, not a new one.
+ * A replay of this «Ir a pagar» (the same `Idempotency-Key`, its first answer
+ * lost): `409 {code: "idempotent_replay", payment_id, status, ...}`, never
+ * the checkout again. The payment it names, and its status then.
  */
-function paymentInProgress(err: unknown): number | null {
+function replayedPayment(err: unknown): { id: number; status: string } | null {
   if (apiErrorStatus(err) !== 409) return null;
-  const id = Number((err as { response?: { data?: { payment_id?: unknown } } }).response?.data?.payment_id);
-  return Number.isInteger(id) && id > 0 ? id : null;
+  const data = (err as { response?: { data?: { payment_id?: unknown; status?: unknown } } }).response?.data;
+  const id = Number(data?.payment_id);
+  return Number.isInteger(id) && id > 0 ? { id, status: typeof data?.status === 'string' ? data.status : '' } : null;
 }
 
 /** «Intentar de nuevo» opened the dialog: what happened to the attempt before. */
@@ -96,8 +98,9 @@ function retryNote(why: { reason: string; hint: string }): string | null {
     return 'El pago anterior quedó sin confirmación del banco. Si lo completó, no pague de nuevo: aparecerá en unos minutos.';
   }
   const failure = PAYMENT_FAILURE[why.reason];
-  const advice = retryAdvice(why.reason, why.hint);
-  if (failure) return `El intento anterior no se completó: ${failure.family.toLowerCase()}.${advice ? ` ${advice}` : ''}`;
+  // «Puede intentarlo de nuevo» goes without saying here.
+  const advice = retryHintFor(why.reason, why.hint) === 'try_again' ? null : retryAdvice(why.reason, why.hint);
+  if (failure) return `El intento anterior no se completó: ${familyReasonInline(failure.family)}.${advice ? ` ${advice}` : ''}`;
   return advice;
 }
 
@@ -498,6 +501,33 @@ export default function CafeteriaPage() {
     }
   };
 
+  // The server already started this submission (409 replay) and never hands
+  // its checkout out twice. A window this page holds stays as it is;
+  // otherwise the payment's status decides what the family reads.
+  const showReplayed = async ({ id, status: fromReplay }: { id: number; status: string }) => {
+    if (openedPayments.current.has(id)) {
+      setInProgress(id);
+      return;
+    }
+    let status = fromReplay;
+    try {
+      status = ((await paymentsApi.getPaymentStatus(id)) as { data: Payment }).data?.status ?? fromReplay;
+    } catch {
+      /* the replay's own status will do */
+    }
+    if (status === 'success' || status === 'refunded') {
+      resetTopup();
+      navigate(`${RETURN_PATH}?payment_id=${id}`);
+      return;
+    }
+    if (status === 'failed') {
+      toast.error('Ese intento de pago ya terminó sin cobro. Presione «Ir a pagar» para empezar uno nuevo.');
+      return;
+    }
+    // Still pending: «ya hay un pago en curso», with its result; a new press starts over (new key).
+    setInProgress(id);
+  };
+
   // «Ir a pagar» starts a card payment: one request at a time, even for a
   // double click before the button shows it is busy. Each submission carries
   // an `Idempotency-Key`: the same submission sent twice is one Payment.
@@ -535,15 +565,15 @@ export default function CafeteriaPage() {
       }
       toast.error('No se pudo abrir el pago con tarjeta. Intente de nuevo.');
     },
-    onError: (err) => {
-      const running = paymentInProgress(err);
-      // A definite answer closes this submission (the next tap is a new
-      // attempt). No answer at all (the connection dropped), or «still
-      // running» (409): the next tap sends the same key, so the server answers
-      // with that Payment instead of creating a second one.
-      if (apiErrorStatus(err) !== undefined && !running) submitKey.current = null;
-      if (running) {
-        setInProgress(running);
+    onError: async (err) => {
+      // Any answer closes this submission: the next tap is a new attempt
+      // with a new key. No answer at all (the connection dropped): the next
+      // tap is the same request again, same key, so the server never creates
+      // a second Payment for it.
+      if (apiErrorStatus(err) !== undefined) submitKey.current = null;
+      const replay = replayedPayment(err);
+      if (replay) {
+        await showReplayed(replay);
         return;
       }
       toast.error(topupErrorMessage(err));
@@ -1222,6 +1252,9 @@ export default function CafeteriaPage() {
         {inProgress != null && (
           <div role="alert" className="rounded-md border border-amber/40 bg-amber/[0.07] px-3 py-2.5 text-sm leading-relaxed text-ink">
             <p>Ya hay un pago en curso para esta recarga (folio {inProgress}).</p>
+            <p className="mt-1 text-xs text-muted">
+              Si no llegó a pagarlo en la ventana de Banorte, presione «Ir a pagar» para empezar de nuevo.
+            </p>
             <Link to={`${RETURN_PATH}?payment_id=${inProgress}`}
               className="mt-1 inline-flex min-h-[44px] items-center font-semibold text-purple underline-offset-2 hover:underline">
               Ver el estado del pago

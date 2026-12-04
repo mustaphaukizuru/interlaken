@@ -389,9 +389,10 @@ describe('CafeteriaPage online top-up through the Banorte lightbox', () => {
     expect(closeBanorteLightbox).toHaveBeenCalled();
   });
 
-  it('a 3D Secure cancel goes to the return page, not an "unavailable" error', async () => {
+  it('a 3D Secure stop goes to the return page, not an "unavailable" error', async () => {
+    // status3D 423 is `auth_3ds` since the backend's 2026-12-04 round (was `cancelled`).
     vi.mocked(paymentsApi.reportBanorteResult).mockResolvedValue(
-      { data: { status: 'failed', failure_reason: 'cancelled' } } as never);
+      { data: { status: 'failed', failure_reason: 'auth_3ds', retry_hint: 'another_card' } } as never);
     await payOnline();
     emit('error', { status3D: '423' });
     await waitFor(() => expect(screen.getByTestId('path'))

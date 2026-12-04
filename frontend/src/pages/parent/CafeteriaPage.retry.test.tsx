@@ -19,6 +19,7 @@ vi.mock('@/services/api', () => ({
   },
   paymentsApi: {
     reportBanorteResult: vi.fn(),
+    getPaymentStatus: vi.fn(),
     getAvailability: vi.fn().mockResolvedValue({ data: { online: true, test_mode: false, min_amount: '20', max_amount: '1000' } }),
     getMyPayments: vi.fn().mockResolvedValue({ data: { results: [] } }),
     getBillingProfile: vi.fn().mockResolvedValue({ data: { data: {
@@ -139,6 +140,19 @@ describe('«Intentar de nuevo» re-opens the same top-up, never paying by itself
     expect(await screen.findByText('El intento anterior no se completó: cancelado.')).toBeInTheDocument();
   });
 
+  it('a 3-D Secure stop and incomplete cardholder data say what to do', async () => {
+    const { unmount } = renderWithProviders(<CafeteriaPage />,
+      { route: '/portal/cafeteria?recarga=200&hijo=10&motivo=auth_3ds&consejo=another_card' });
+    expect(await screen.findByText(
+      'El intento anterior no se completó: autenticación 3-D Secure no completada. Le sugerimos intentar con otra tarjeta Visa o Mastercard.',
+    )).toBeInTheDocument();
+    unmount();
+    await render('/portal/cafeteria?recarga=200&hijo=10&motivo=billing_incomplete');
+    expect(await screen.findByText(
+      'El intento anterior no se completó: faltan datos del titular de la tarjeta. Revise los datos del titular de la tarjeta (nombre, domicilio y código postal) e intente de nuevo.',
+    )).toBeInTheDocument();
+  });
+
   it('a child who can no longer take a top-up is left out', async () => {
     const unlinked = { ...leo, student: { ...leo.student, loyverse_id: '' } };
     vi.mocked(cafeteriaApi.getMyBalance).mockResolvedValue({ data: [emma, unlinked] } as never);
@@ -180,28 +194,69 @@ describe('Idempotency-Key: one per «Ir a pagar» submission', () => {
     await waitFor(() => expect(openBanorteLightbox).toHaveBeenCalledTimes(1));
   });
 
-  it('a 409 with payment_id says a payment is already running, with a link to it', async () => {
-    vi.mocked(cafeteriaApi.requestTopUp).mockRejectedValueOnce({
-      isAxiosError: true, response: { status: 409, data: { detail: 'Pago en curso.', code: 'payment_in_progress', payment_id: 77 } },
-    });
+  const replay = (status: string) => ({
+    isAxiosError: true,
+    response: { status: 409, data: {
+      detail: 'Este pago ya se inició. Revise su estado antes de intentar de nuevo.', code: 'idempotent_replay',
+      payment_id: 77, status, failure_reason: '', retry_hint: '',
+    } },
+  });
+
+  it('a replay (409) of a payment still pending: «ya hay un pago en curso», a link to it, and a new key next time', async () => {
+    vi.mocked(cafeteriaApi.requestTopUp)
+      .mockRejectedValueOnce({ isAxiosError: true, code: 'ERR_NETWORK', message: 'Network Error' })
+      .mockRejectedValueOnce(replay('pending'));
+    vi.mocked(paymentsApi.getPaymentStatus).mockResolvedValue({ data: { id: 77, status: 'pending' } } as never);
+    const u = await render('/portal/cafeteria?recarga=200&hijo=10');
+    await screen.findByRole('dialog', { name: 'Recargar cafetería' });
+    await toReview(u);
+    const pay = screen.getByRole('button', { name: 'Ir a pagar' });
+    await u.click(pay);
+    await waitFor(() => expect(pay).toBeEnabled());
+    // The answer was lost; the same request again, same key: the server says it already started it.
+    await u.click(pay);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Ya hay un pago en curso para esta recarga (folio 77).');
+    expect(alert).toHaveTextContent('Si no llegó a pagarlo en la ventana de Banorte, presione «Ir a pagar» para empezar de nuevo.');
+    expect(within(alert).getByRole('link', { name: 'Ver el estado del pago' }))
+      .toHaveAttribute('href', '/portal/cafeteria/recarga/retorno?payment_id=77');
+    expect(paymentsApi.getPaymentStatus).toHaveBeenCalledWith(77);
+    expect(openBanorteLightbox).not.toHaveBeenCalled();
+    const calls = vi.mocked(cafeteriaApi.requestTopUp).mock.calls;
+    expect(keyOf(calls[1])).toBe(keyOf(calls[0]));
+
+    // A new press starts over: a new key, a new payment, its window.
+    vi.mocked(cafeteriaApi.requestTopUp).mockResolvedValueOnce({ data: { id: 2, payment_id: 78, checkout: lightbox } } as never);
+    await u.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    await waitFor(() => expect(openBanorteLightbox).toHaveBeenCalledTimes(1));
+    expect(keyOf(calls[2])).not.toBe(keyOf(calls[1]));
+  });
+
+  it('a replay of a payment that already went through goes to its result', async () => {
+    vi.mocked(cafeteriaApi.requestTopUp).mockRejectedValueOnce(replay('pending'));
+    vi.mocked(paymentsApi.getPaymentStatus).mockResolvedValue({ data: { id: 77, status: 'success' } } as never);
     const u = await render('/portal/cafeteria?recarga=200&hijo=10');
     await screen.findByRole('dialog', { name: 'Recargar cafetería' });
     await toReview(u);
     await u.click(screen.getByRole('button', { name: 'Ir a pagar' }));
-
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Ya hay un pago en curso para esta recarga (folio 77).');
-    expect(within(alert).getByRole('link', { name: 'Ver el estado del pago' }))
-      .toHaveAttribute('href', '/portal/cafeteria/recarga/retorno?payment_id=77');
+    await waitFor(() => expect(screen.getByTestId('path'))
+      .toHaveTextContent('/portal/cafeteria/recarga/retorno?payment_id=77'));
     expect(openBanorteLightbox).not.toHaveBeenCalled();
+  });
 
-    // Pressed again: the same submission (same key), so the server can answer
-    // with that payment; its window opens once it does.
-    vi.mocked(cafeteriaApi.requestTopUp).mockResolvedValueOnce({ data: { id: 1, payment_id: 77, checkout: lightbox } } as never);
+  it('a replay of a payment that already failed asks for a new press, no notice', async () => {
+    vi.mocked(cafeteriaApi.requestTopUp).mockRejectedValueOnce(replay('failed'));
+    // The status check fails: the replay's own status decides.
+    vi.mocked(paymentsApi.getPaymentStatus).mockRejectedValue({ isAxiosError: true, code: 'ERR_NETWORK' });
+    const u = await render('/portal/cafeteria?recarga=200&hijo=10');
+    await screen.findByRole('dialog', { name: 'Recargar cafetería' });
+    await toReview(u);
     await u.click(screen.getByRole('button', { name: 'Ir a pagar' }));
-    await waitFor(() => expect(openBanorteLightbox).toHaveBeenCalledTimes(1));
-    const calls = vi.mocked(cafeteriaApi.requestTopUp).mock.calls;
-    expect(keyOf(calls[1])).toBe(keyOf(calls[0]));
+    await waitFor(() => expect(paymentsApi.getPaymentStatus).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ir a pagar' })).toBeEnabled());
+    expect(screen.queryByText(/Ya hay un pago en curso/)).toBeNull();
+    expect(openBanorteLightbox).not.toHaveBeenCalled();
   });
 
   it('a 409 without payment_id is an ordinary error', async () => {
