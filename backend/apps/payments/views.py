@@ -175,13 +175,18 @@ class BanorteResultView(APIView):
                             payment.pk, event_name, request.user.pk)
                 return Response(_result_body(payment, 'already_processed'))
             outcome = interpret_result(checkout, event_name, response)
-            for name, value in outcome.fields.items():
-                if name in _STICKY_CHECKOUT_FIELDS and (getattr(checkout, name) or not value):
-                    continue
-                setattr(checkout, name, value)
-            if outcome.event.status != 'pending':
-                checkout.result_at = timezone.now()
-            checkout.save()
+            # A soft-failed payment only moves on a genuine approval; anything
+            # else (the same cancel or error again, a late echo) is left
+            # unwritten, so a replay changes nothing.
+            if not (payment.status == Payment.Status.FAILED
+                    and outcome.event.status != 'success'):
+                for name, value in outcome.fields.items():
+                    if name in _STICKY_CHECKOUT_FIELDS and (getattr(checkout, name) or not value):
+                        continue
+                    setattr(checkout, name, value)
+                if outcome.event.status != 'pending':
+                    checkout.result_at = timezone.now()
+                checkout.save()
 
         if outcome.anomaly:
             logger.warning('banorte result not trusted payment=%s control=%s user=%s: %s',

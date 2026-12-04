@@ -247,6 +247,11 @@ def check_params(params: dict) -> None:
     ref1 = str(params.get("customerRef1", ""))
     if ref1 and not re.fullmatch(r"[A-Z0-9]{1,30}", ref1):
         problems.append(f"customerRef1 «{ref1}» debe tener solo letras y dígitos")
+    # customerRef2 (16) and customerRef3 (30) are «Alfa-numérico» too (p. 10).
+    for name, limit in (("customerRef2", 16), ("customerRef3", 30)):
+        ref = str(params.get(name, ""))
+        if ref and not re.fullmatch(rf"[A-Za-z0-9]{{1,{limit}}}", ref):
+            problems.append(f"{name} «{ref}» debe tener solo letras y dígitos (máximo {limit})")
     # The merchant settings (deploy/.env): a typo here fails every payment.
     for name in ("merchantId", "terminalId"):
         if not re.fullmatch(r"\d{1,10}", str(params.get(name, ""))):
@@ -417,7 +422,10 @@ class BanorteGateway(BaseGateway):
             "lang": "ES",
             # Searchable in MultiCobros as Referencia 1/2/3.
             "customerRef1": f"PAGO{payment.pk}",
-            "customerRef2": clean_text(matricula, 16).replace(" ", ""),
+            # Alfanumérico like controlNumber (manual v1.8 p. 10): a staff
+            # code taken from an email («jose.jaime») or a matrícula with a
+            # hyphen would make Banorte refuse the whole request.
+            "customerRef2": re.sub(r"[^A-Za-z0-9]", "", clean_text(matricula, 64))[:16],
             "customerRef3": "CAFETERIA",
             **(billto_params(billing, ip=ip) if billing else {}),
         }

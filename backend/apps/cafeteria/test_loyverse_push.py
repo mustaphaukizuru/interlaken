@@ -788,3 +788,92 @@ class TestLeftoverLabel:
         still_paid.refresh_from_db()
         assert done.loyverse_push_state == S.NONE
         assert still_paid.loyverse_push_state == S.WAITING  # still the app's to load
+
+
+# ── back-off between card retries, crashes, the staff hand-off ───────────────
+class TestBackOff:
+    def test_the_schedule_keeps_the_hand_off_at_about_two_hours(self):
+        assert loyverse_push.retry_delay(0) == loyverse_push.retry_delay(5) == timedelta(0)
+        assert loyverse_push.retry_delay(6) == timedelta(minutes=10)
+        assert loyverse_push.retry_delay(9) == timedelta(minutes=15)
+        # A pass every 5 minutes: from the first try to the last one.
+        minutes = sum(
+            max(loyverse_push.retry_delay(n), timedelta(minutes=5)).total_seconds() / 60
+            for n in range(1, loyverse_push.CARD_MAX_ATTEMPTS)
+        )
+        assert 100 <= minutes <= 130
+        assert loyverse_push.MAX_ATTEMPTS == 24  # front-desk top-ups: unchanged
+
+    def test_the_first_tries_run_on_every_pass(self, push, loyverse):
+        _, topup, _ = ready(balance=100)
+        loyverse.set(130)  # Loyverse and the wallet differ: not now
+        for _ in range(3):
+            assert loyverse_push.push_due_topups()["waiting"] == 1
+        topup.refresh_from_db()
+        assert topup.loyverse_push_attempts == 3 and loyverse.writes == []
+
+    def test_a_waiting_top_up_waits_out_its_back_off(self, push, loyverse):
+        student, topup, _ = ready(balance=100)
+        loyverse.set(130)
+        TopUpRequest.objects.filter(pk=topup.pk).update(
+            loyverse_push_state=S.WAITING, loyverse_push_attempts=7,
+            loyverse_push_at=timezone.now() - timedelta(minutes=4),
+        )
+        counts = loyverse_push.push_due_topups()
+        assert counts["deferred"] == 1 and counts["waiting"] == 0
+        topup.refresh_from_db()
+        assert topup.loyverse_push_attempts == 7  # not a try
+        # Two passes later (10 minutes, a pass of slack): tried, and it loads.
+        TopUpRequest.objects.filter(pk=topup.pk).update(
+            loyverse_push_at=timezone.now() - timedelta(minutes=9, seconds=30))
+        loyverse.set(100)
+        assert loyverse_push.push_due_topups()["pushed"] == 1
+        assert wallet(student) == Decimal("300") and loyverse.points == Decimal("300")
+        # The absolute-set rule: the full record went back, code and note kept.
+        assert loyverse.writes[-1]["customer_code"] == "09999"
+        assert loyverse.writes[-1]["note"] == "nota del colegio"
+
+    def test_a_card_top_up_goes_to_the_staff_on_its_last_try(
+        self, push, loyverse, django_capture_on_commit_callbacks
+    ):
+        admin = AdminFactory()
+        _, topup, payment = ready()
+        TopUpRequest.objects.filter(pk=topup.pk).update(
+            loyverse_push_attempts=loyverse_push.CARD_MAX_ATTEMPTS - 2)
+        loyverse.set(150)
+        assert loyverse_push.push_topup(payment)["state"] == "waiting"
+        with django_capture_on_commit_callbacks(execute=True):
+            assert loyverse_push.push_topup(payment)["state"] == "failed"
+        topup.refresh_from_db()
+        assert topup.loyverse_push_state == S.FAILED and topup.status == TopUpRequest.Status.PAID
+        assert Notification.objects.filter(user=admin, title__startswith="Cargar a mano").exists()
+
+    def test_a_crash_counts_as_a_try_alerts_once_and_reaches_the_staff(
+        self, push, loyverse, django_capture_on_commit_callbacks
+    ):
+        from apps.core.models import OpsStatus
+        from apps.payments import ops_alerts
+
+        admin = AdminFactory(email="direccion@example.mx")
+        student, topup, _ = ready()
+        crash = patch.object(loyverse_push, "push_topup", side_effect=KeyError("total_points"))
+        with crash:
+            assert loyverse_push.push_due_topups()["waiting"] == 1
+        topup.refresh_from_db()
+        assert topup.loyverse_push_state == S.WAITING and topup.loyverse_push_attempts == 1
+        assert "Error inesperado" in topup.loyverse_push_note and "KeyError" in topup.loyverse_push_note
+        assert topup.status == TopUpRequest.Status.PAID and wallet(student) == Decimal("100")
+        assert OpsStatus.get(ops_alerts.PUSH_CRASH_KEY)["fingerprint"] == "KeyError"
+        with patch.object(ops_alerts, "email_admins", return_value=1) as email:
+            with crash:
+                loyverse_push.push_due_topups()  # the same crash, the same day
+            assert email.call_count == 0
+
+        TopUpRequest.objects.filter(pk=topup.pk).update(
+            loyverse_push_attempts=loyverse_push.CARD_MAX_ATTEMPTS - 1, loyverse_push_at=None)
+        with crash, django_capture_on_commit_callbacks(execute=True):
+            assert loyverse_push.push_due_topups()["failed"] == 1
+        topup.refresh_from_db()
+        assert topup.loyverse_push_state == S.FAILED and topup.status == TopUpRequest.Status.PAID
+        assert Notification.objects.filter(user=admin, title__startswith="Cargar a mano").exists()
+        assert loyverse.writes == []
