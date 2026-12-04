@@ -4,6 +4,7 @@ import { useAppBadge } from '@/hooks/useAppBadge';
 import { useBadges } from '@/hooks/useBadges';
 import { OfflineBanner } from '@/components/portal/OfflineBanner';
 import { useIdleLogout } from '@/hooks/useIdleLogout';
+import { useBanorteOutboxFlush } from '@/hooks/useBanorteOutbox';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BackToTop } from './BackToTop';
 import { releaseScrollRoot, setScrollRoot } from '@/lib/scrollRoot';
@@ -90,6 +91,9 @@ export function PortalLayout({ role }: Props) {
 
 function PortalShell({ role }: Props) {
   useIdleLogout(role === 'admin' || role === 'staff');
+  // Banorte results this browser still holds (a reload, a session lost in
+  // Banorte's window) reach the server on every portal and console load.
+  useBanorteOutboxFlush();
   const badges = useBadges();
   useAppBadge(badges.notificaciones);
   const [open, setOpen] = useState(false);

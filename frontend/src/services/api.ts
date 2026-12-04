@@ -823,18 +823,25 @@ export const cafeteriaApi = {
   ) =>
     api.patch(`/cafeteria/balance/${studentId}/budget/`, limits),
 
-  /** Online answers carry `checkout` (Banorte lightbox, or the dev mock redirect). */
+  /**
+   * Online answers carry `checkout` (Banorte lightbox, or the dev mock redirect).
+   * `idempotencyKey`: one per «Ir a pagar» submission, sent as the
+   * `Idempotency-Key` header, so the same submission sent twice creates one
+   * Payment (a 409 carrying `payment_id` means that one is still running).
+   */
   requestTopUp: (studentId: number, amount: number, method: string,
-    extra: { billing?: Record<string, string>; remember_billing?: boolean } = {}) =>
+    extra: { billing?: Record<string, string>; remember_billing?: boolean } = {},
+    opts: { idempotencyKey?: string } = {}) =>
     api.post<{ id: number; payment_id?: number; checkout?: CheckoutStart; redirect_url?: string }>(
-      '/cafeteria/topup/', { student: studentId, amount, method, ...extra }),
+      '/cafeteria/topup/', { student: studentId, amount, method, ...extra }, idempotencyHeaders(opts)),
 
   /** «Recargar a varios hijos en un solo pago» (D3): one card payment, one top-up per child. */
   requestTopUpMulti: (children: { student: number; amount: number }[],
-    extra: { billing?: Record<string, string>; remember_billing?: boolean } = {}) =>
+    extra: { billing?: Record<string, string>; remember_billing?: boolean } = {},
+    opts: { idempotencyKey?: string } = {}) =>
     api.post<{ payment_id: number; amount: string; checkout?: CheckoutStart; redirect_url?: string;
       children: { topup_id: number; student: number; amount: string }[] }>(
-      '/cafeteria/topup/multi/', { children, ...extra }),
+      '/cafeteria/topup/multi/', { children, ...extra }, idempotencyHeaders(opts)),
 
   /** On-demand Loyverse purchase poll (parents/staff). Rate-limited server-side. */
   refreshFromLoyverse: () =>
@@ -947,6 +954,11 @@ export function downloadBlob(data: Blob, filename: string) {
   window.URL.revokeObjectURL(url);
 }
 
+/** The `Idempotency-Key` header of a card-payment submission, when it has one. */
+function idempotencyHeaders(opts: { idempotencyKey?: string }) {
+  return opts.idempotencyKey ? { headers: { 'Idempotency-Key': opts.idempotencyKey } } : undefined;
+}
+
 // ── PAYMENTS ─────────────────────────────────────────────
 // Bare POST /payments/initiate/ is fail-closed (no unlinked charge path).
 // Real money starts from the cafeteria top-up.
@@ -967,10 +979,16 @@ export const paymentsApi = {
       topup_policy?: import('@/types').TopUpPolicy;
     }>('/payments/availability/'),
 
-  /** Forward a Banorte lightbox callback; the server decrypts and decides. */
-  reportBanorteResult: (paymentId: number, event: 'success' | 'error' | 'cancel' | 'closed', response: unknown) =>
-    api.post<{ payment_id: number; status: string; failure_reason?: string; detail: string }>(
-      '/payments/banorte/result/', { payment_id: paymentId, event, response }),
+  /**
+   * Forward a Banorte lightbox callback; the server decrypts and decides. Goes
+   * through `api`, so an expired access token is refreshed and the call sent
+   * again. Idempotent server-side: a replay answers `detail: already_processed`.
+   * Callers go through lib/banorteOutbox (stored first, retried with backoff).
+   */
+  reportBanorteResult: (paymentId: number, event: 'success' | 'error' | 'cancel' | 'closed', response: unknown,
+    config: { timeout?: number } = {}) =>
+    api.post<{ payment_id: number; status: string; failure_reason?: string; retry_hint?: string; detail: string }>(
+      '/payments/banorte/result/', { payment_id: paymentId, event, response }, config),
 
   /** Staff confirm the approved operation appears in MultiCobros (before the POS load):
    *  the referencia and amount they read there must match the payment. */

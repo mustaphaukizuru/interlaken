@@ -412,6 +412,8 @@ export interface Payment {
   /** Why a failed payment failed; '' unless `status` is 'failed'. */
   failure_reason?: PaymentFailureReason | '';
   failure_label?: string;
+  /** What the family can do next (`another_card`, `one_payment_for_siblings`...), when the server says. */
+  retry_hint?: string;
   gateway?: string;
   gateway_label?: string;
   /** Our número de control (not what the bank statement shows). */

@@ -41,6 +41,9 @@ import { cafeteriaApi, downloadBlob, paymentsApi } from '@/services/api';
 import { closeBanorteLightbox, openBanorteLightbox, type BanorteEvent } from '@/lib/banorteCheckout';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { useSelectedChildStore } from '@/store/selectedChildStore';
+import { resetBanorteOutboxForTests } from '@/lib/banorteOutbox';
+
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const mockedBalance = vi.mocked(cafeteriaApi.getMyBalance);
 const mockedTx = vi.mocked(cafeteriaApi.getTransactions);
@@ -344,6 +347,7 @@ describe('CafeteriaPage online top-up through the Banorte lightbox', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    resetBanorteOutboxForTests();
     useSelectedChildStore.setState({ childId: null });
     mockedBalance.mockResolvedValue({ data: [account] } as never);
     mockedTx.mockResolvedValue({ data: { results: [], count: 0 } } as never);
@@ -371,7 +375,7 @@ describe('CafeteriaPage online top-up through the Banorte lightbox', () => {
     expect(cafeteriaApi.requestTopUp).toHaveBeenCalledWith(10, 200, 'online', {
       billing: expect.objectContaining({ state: 'EM', postal_code: '54000', colonia: 'Centro' }),
       remember_billing: true,
-    });
+    }, { idempotencyKey: expect.stringMatching(UUID_V4) });
   }
 
   it('forwards an approval to the backend, then shows the return page', async () => {
@@ -379,7 +383,7 @@ describe('CafeteriaPage online top-up through the Banorte lightbox', () => {
     await payOnline();
     emit('success', { data: 'cipher', status3D: '200' });
     await waitFor(() => expect(paymentsApi.reportBanorteResult)
-      .toHaveBeenCalledWith(55, 'success', { data: 'cipher', status3D: '200' }));
+      .toHaveBeenCalledWith(55, 'success', { data: 'cipher', status3D: '200' }, { timeout: 15_000 }));
     await waitFor(() => expect(screen.getByTestId('path'))
       .toHaveTextContent('/portal/cafeteria/recarga/retorno?payment_id=55'));
     expect(closeBanorteLightbox).toHaveBeenCalled();
@@ -412,7 +416,7 @@ describe('CafeteriaPage online top-up through the Banorte lightbox', () => {
     await payOnline();
     emit('error', { id: 9, message: 'Error desconocido' });
     await waitFor(() => expect(paymentsApi.reportBanorteResult)
-      .toHaveBeenCalledWith(55, 'error', { id: 9, message: 'Error desconocido' }));
+      .toHaveBeenCalledWith(55, 'error', { id: 9, message: 'Error desconocido' }, expect.anything()));
     await waitFor(() => expect(screen.queryByText(/Abriendo pago seguro/)).toBeNull());
     expect(screen.getByTestId('path').textContent).toBe('/portal/cafeteria');
     // A later answer from Banorte still settles it.
@@ -450,7 +454,7 @@ describe('CafeteriaPage online top-up through the Banorte lightbox', () => {
     vi.mocked(paymentsApi.reportBanorteResult).mockResolvedValue({ data: { status: 'pending' } } as never);
     await payOnline();
     emit('closed', { id: 0, message: 'frameClosedbyUser' });
-    await waitFor(() => expect(paymentsApi.reportBanorteResult).toHaveBeenCalledWith(55, 'closed', expect.anything()));
+    await waitFor(() => expect(paymentsApi.reportBanorteResult).toHaveBeenCalledWith(55, 'closed', expect.anything(), expect.anything()));
     expect(screen.getByTestId('path').textContent).toBe('/portal/cafeteria');
     expect(closeBanorteLightbox).not.toHaveBeenCalled();
   });

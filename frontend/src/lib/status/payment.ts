@@ -57,6 +57,33 @@ export const PAYMENT_FAILURE: Record<string, { label: string; variant: BadgeVari
   },
 };
 
+/**
+ * What the family can do on the next attempt, by the server's `retry_hint`
+ * (sent with a failed payment when the backend knows better than the reason
+ * alone). An unknown or missing hint is ignored.
+ */
+export const RETRY_HINT_COPY: Record<string, string> = {
+  another_card: 'Le sugerimos intentar con otra tarjeta Visa o Mastercard.',
+  one_payment_for_siblings:
+    'Si recarga a varios hijos, hágalo en un solo pago: el banco puede retener un segundo pago parecido hecho minutos después.',
+  try_later: 'Le sugerimos intentarlo de nuevo en unos minutos.',
+  contact_school: 'Antes de intentarlo de nuevo, comuníquese con el colegio.',
+};
+
+// Without a hint from the server, the reason decides.
+const REASON_RETRY_HINT: Record<string, string> = {
+  declined: 'another_card',
+  card_not_accepted: 'another_card',
+  config_error: 'try_later',
+};
+
+/** The advice for the next attempt: the server's hint first, else the reason's. */
+export function retryAdvice(reason?: string | null, hint?: string | null): string | null {
+  if (hint && RETRY_HINT_COPY[hint]) return RETRY_HINT_COPY[hint];
+  const fallback = reason ? REASON_RETRY_HINT[reason] : undefined;
+  return fallback ? RETRY_HINT_COPY[fallback] : null;
+}
+
 /** Status label of a payment row: the failure cause when it failed. */
 export function paymentStatusMeta(p: { status: string; failure_reason?: string }, audience: 'staff' | 'family' = 'staff') {
   const failure = p.status === 'failed' && p.failure_reason ? PAYMENT_FAILURE[p.failure_reason] : undefined;

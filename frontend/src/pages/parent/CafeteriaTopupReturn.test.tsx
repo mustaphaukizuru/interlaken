@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('react-hot-toast', () => ({
-  default: { success: vi.fn(), error: vi.fn() },
+  default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
 }));
 
 vi.mock('@/services/api', () => ({
@@ -175,15 +175,10 @@ describe('CafeteriaTopupReturn polling', () => {
     getStatus.mockResolvedValue({ data: { status: 'pending' } } as never);
     renderAt('?payment_id=9');
 
-    // Flush the initial poll + each of the remaining MAX_POLLS-1 intervals.
-    for (let i = 0; i < 5; i += 1) {
-      await act(async () => {
-        await Promise.resolve();
-      });
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(2000);
-      });
-    }
+    // About 2 min 40 s of looks (2 s × 5, 5 s × 6, 10 s × 6, 15 s × 4), never less.
+    await act(async () => { await vi.advanceTimersByTimeAsync(150_000); });
+    expect(screen.queryByText('Aún sin confirmación del banco')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
 
     // It stops asking and says what to do (QA 2026-11-24: «se está procesando» forever).
     expect(screen.getByText('Aún sin confirmación del banco')).toBeInTheDocument();
@@ -191,8 +186,8 @@ describe('CafeteriaTopupReturn polling', () => {
     expect(screen.getByText(/contacte al colegio con el folio 9\./)).toBeInTheDocument();
     expect(screen.queryByText(/se está procesando/)).toBeNull();
     const calls = getStatus.mock.calls.length;
-    expect(calls).toBeGreaterThanOrEqual(5);
-    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(calls).toBe(22);
+    await act(async () => { await vi.advanceTimersByTimeAsync(300_000); });
     expect(getStatus.mock.calls.length).toBe(calls);
   });
 
