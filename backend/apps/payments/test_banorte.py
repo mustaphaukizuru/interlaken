@@ -379,6 +379,7 @@ class TestCheckout:
             {"controlNumber": "IK1-CI09628-AB12CD"},
             {"controlNumber": "IK1 CI09628"},
             {"controlNumber": "X" * 31},
+            {"controlNumber": "IK1CI09628AB12CD\n"},
             {"amount": "200"},
             {"amount": "0.00"},
             {"customerRef1": "PAGO-1"},
@@ -387,7 +388,7 @@ class TestCheckout:
             {"merchantName": "X" * 26},
             {"merchantCity": ""},
         ],
-        ids=["hyphen", "space", "too-long", "no-decimals", "zero", "ref1-hyphen",
+        ids=["hyphen", "space", "too-long", "newline", "no-decimals", "zero", "ref1-hyphen",
              "terminal-typo", "no-merchant", "long-name", "no-city"],
     )
     def test_parameters_banorte_would_refuse_are_caught_first(self, bad):

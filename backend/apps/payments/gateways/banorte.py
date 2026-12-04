@@ -191,10 +191,10 @@ CONTROL_NUMBER_MAX = 30
 # contener datos alfanumérico`` (lightbox ``onError`` id 3) after the family
 # typed the card: every card payment failed that way from 2026-12-02 (the
 # ``IK{pago}-{MATRICULA}-{random}`` format) until 2026-12-04.
-CONTROL_NUMBER_RE = re.compile(r"^[A-Z0-9]{1,30}$")
+CONTROL_NUMBER_RE = re.compile(r"^[A-Z0-9]{1,30}\Z")
 _ALNUM = string.ascii_uppercase + string.digits
 # ``amount``: pesos with two decimals, as Payworks expects it.
-_AMOUNT_RE = re.compile(r"^\d{1,9}\.\d{2}$")
+_AMOUNT_RE = re.compile(r"^\d{1,9}\.\d{2}\Z")
 
 
 def _control_tag(payment) -> str:
