@@ -40,7 +40,12 @@ import { useUrlFilters, useUrlPage } from '@/hooks/useUrlFilters';
 import { LIVE } from '@/lib/live';
 import { LiveBadge } from '@/components/ui/LiveBadge';
 import { useSingleFlight } from '@/hooks/useSingleFlight';
-import { apiErrorMessage, fieldErrorsOrNull } from '@/lib/apiErrors';
+import { apiErrorMessage, apiErrorStatus, fieldErrorsOrNull } from '@/lib/apiErrors';
+import { forgetOpenCheckout, rememberOpenCheckout, sendBanorteResult } from '@/lib/banorteOutbox';
+import { RETURN_PATH, useBanorteOutboxFlush, useOpenCheckouts } from '@/hooks/useBanorteOutbox';
+import { parseRetryChildren, RETRY_MULTI, retrySearch, UNCONFIRMED, type RetryChild } from '@/lib/topupRetry';
+import { familyReasonInline, PAYMENT_FAILURE, retryAdvice, retryHintFor } from '@/lib/status/payment';
+import { uuid4 } from '@/lib/requestId';
 import { budgetProblem, thresholdProblem } from '@/lib/validators';
 import {
   applyNotice, applyPhrase, canTopUp, DEFAULT_WHATSAPP, formatCents, isScheduled, loadsInstantly, pendingCoversLowBalance, projectBalance,
@@ -73,6 +78,30 @@ function topupErrorMessage(err: unknown): string {
   const fields = fieldErrorsOrNull(err);
   if (!fields) return 'No fue posible procesar la recarga. Intente nuevamente.';
   return fields.detail || fields.amount || 'No fue posible procesar la recarga. Revise el monto e intente nuevamente.';
+}
+
+/**
+ * A replay of this «Ir a pagar» (the same `Idempotency-Key`, its first answer
+ * lost): `409 {code: "idempotent_replay", payment_id, status, ...}`, never
+ * the checkout again. The payment it names, and its status then.
+ */
+function replayedPayment(err: unknown): { id: number; status: string } | null {
+  if (apiErrorStatus(err) !== 409) return null;
+  const data = (err as { response?: { data?: { payment_id?: unknown; status?: unknown } } }).response?.data;
+  const id = Number(data?.payment_id);
+  return Number.isInteger(id) && id > 0 ? { id, status: typeof data?.status === 'string' ? data.status : '' } : null;
+}
+
+/** «Intentar de nuevo» opened the dialog: what happened to the attempt before. */
+function retryNote(why: { reason: string; hint: string }): string | null {
+  if (why.reason === UNCONFIRMED) {
+    return 'El pago anterior quedó sin confirmación del banco. Si lo completó, no pague de nuevo: aparecerá en unos minutos.';
+  }
+  const failure = PAYMENT_FAILURE[why.reason];
+  // «Puede intentarlo de nuevo» goes without saying here.
+  const advice = retryHintFor(why.reason, why.hint) === 'try_again' ? null : retryAdvice(why.reason, why.hint);
+  if (failure) return `El intento anterior no se completó: ${familyReasonInline(failure.family)}.${advice ? ` ${advice}` : ''}`;
+  return advice;
 }
 
 export default function CafeteriaPage() {
@@ -115,6 +144,16 @@ export default function CafeteriaPage() {
   // sibling's same-amount payment made minutes after the first as a duplicate.
   const [multiMode, setMultiMode] = useState(false);
   const [multiAmounts, setMultiAmounts] = useState<Record<number, string>>({});
+  // «Intentar de nuevo» opened the dialog: why the last attempt failed (?motivo= ?consejo=).
+  const [retryWhy, setRetryWhy] = useState<{ reason: string; hint: string } | null>(null);
+  // The server says this submission's payment is already running (409 + payment_id).
+  const [inProgress, setInProgress] = useState<number | null>(null);
+  // Banorte's window could not open (its scripts did not load): nothing was charged.
+  const [openFailure, setOpenFailure] = useState<RetryChild[] | null>(null);
+  // `Idempotency-Key` of the current «Ir a pagar» submission (see topupMutation).
+  const submitKey = useRef<string | null>(null);
+  // Payments whose Banorte window this page already opened: never twice.
+  const openedPayments = useRef(new Set<number>());
   // Recarga wizard step (BACKLOG P1-D1): 1 alumno+monto, 2 método, 3 revisión.
   const [showTopup, setShowTopup] = useState(false);
   const [topupStep, setTopupStep] = useState<Step>(1);
@@ -262,39 +301,82 @@ export default function CafeteriaPage() {
   useEffect(() => {
     const raw = searchParams.get('recarga');
     if (raw == null || !balances) return;
+    // «Intentar de nuevo» (lib/topupRetry) adds the children of a payment for
+    // several (?recarga=varios&hijos=10:100,12:150) and why the last attempt
+    // did not go through (?motivo= ?consejo=). It only fills the dialog: the
+    // family presses «Ir a pagar» again.
+    const hijos = searchParams.get('hijos');
+    const motivo = searchParams.get('motivo') ?? '';
+    const consejo = searchParams.get('consejo') ?? '';
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
-      next.delete('recarga');
+      ['recarga', 'hijos', 'motivo', 'consejo'].forEach((k) => next.delete(k));
       return next;
     }, { replace: true });
-    // `?recarga=` with no amount (the portal's «Recargar» buttons, D3) opens
-    // the dialog empty; an amount (the dashboard chips) prefills it.
-    const amount = raw === '' ? null : Number(raw);
-    // The dashboard tile names its child (?hijo=); otherwise the child on
-    // screen, or the only one. Never a sibling instead: a family must not pay
-    // for the wrong child when the one asked for cannot take a top-up
-    // (QA 2026-11-24). The page opens on that child, whose card says why.
-    const hijo = searchParams.get('hijo');
-    const wanted = hijo != null ? Number(hijo) : childId;
-    const target = wanted != null
-      ? balances.find((b) => b.student.id === wanted)
-      : balances.length === 1 ? balances[0] : undefined;
-    if (!target) return;
-    if (amount != null && (!Number.isFinite(amount) || amount < TOPUP_MIN || amount > topupMax)) return;
-    if (!canTopUp(target)) {
-      toast(`Por ahora no es posible recargar en línea a ${target.student.user.full_name}. Contacte al colegio para activar el servicio.`,
-        { id: 'recarga-no-disponible' });
-      return;
+    const why = motivo || consejo ? { reason: motivo, hint: consejo } : null;
+    let plan: { student: number; amount: string; multi: Record<number, string> | null };
+    if (raw === RETRY_MULTI) {
+      const wanted = parseRetryChildren(hijos).filter((c) => c.amount >= TOPUP_MIN && c.amount <= topupMax);
+      const rows = wanted.flatMap((c) => {
+        const b = balances.find((x) => x.student.id === c.student);
+        return b && canTopUp(b) ? [{ id: b.student.id, amount: c.amount }] : [];
+      });
+      if (!rows.length) return;
+      if (rows.length < wanted.length) {
+        toast('Algunos alumnos del pago anterior no pueden recargarse en línea por ahora. Contacte al colegio.',
+          { id: 'recarga-no-disponible' });
+      }
+      // One child left is an ordinary single-child top-up.
+      plan = rows.length === 1
+        ? { student: rows[0].id, amount: String(rows[0].amount), multi: null }
+        : { student: rows[0].id, amount: '', multi: Object.fromEntries(rows.map((r) => [r.id, String(r.amount)])) };
+    } else {
+      // `?recarga=` with no amount (the portal's «Recargar» buttons, D3) opens
+      // the dialog empty; an amount (the dashboard chips) prefills it.
+      const amount = raw === '' ? null : Number(raw);
+      // The dashboard tile names its child (?hijo=); otherwise the child on
+      // screen, or the only one. Never a sibling instead: a family must not pay
+      // for the wrong child when the one asked for cannot take a top-up
+      // (QA 2026-11-24). The page opens on that child, whose card says why.
+      const hijo = searchParams.get('hijo');
+      const wanted = hijo != null ? Number(hijo) : childId;
+      const target = wanted != null
+        ? balances.find((b) => b.student.id === wanted)
+        : balances.length === 1 ? balances[0] : undefined;
+      if (!target) return;
+      if (amount != null && (!Number.isFinite(amount) || amount < TOPUP_MIN || amount > topupMax)) return;
+      if (!canTopUp(target)) {
+        toast(`Por ahora no es posible recargar en línea a ${target.student.user.full_name}. Contacte al colegio para activar el servicio.`,
+          { id: 'recarga-no-disponible' });
+        return;
+      }
+      plan = { student: target.student.id, amount: amount == null ? '' : String(amount), multi: null };
     }
     // Suppressed: one-shot URL command — the param is external navigation
     // state consumed (deleted) right above, so the modal state cannot be
     // derived from it and these one-time writes cannot cascade.
     /* eslint-disable react-hooks/set-state-in-effect */
-    setSelectedStudent(target.student.id);
-    setTopupAmount(amount == null ? '' : String(amount));
+    setRetryWhy(why);
+    setSelectedStudent(plan.student);
+    setTopupAmount(plan.amount);
+    if (plan.multi) {
+      setMultiAmounts(plan.multi);
+      setMultiMode(true);
+    }
     setShowTopup(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [searchParams, setSearchParams, balances, childId, topupMax]);
+
+  // «Intentar de nuevo» from a notice on this page: the same address the
+  // return page links to, so one effect (above) opens the dialog.
+  const startRetry = (children: RetryChild[], why: { reason?: string; hint?: string } = {}) => {
+    const add = new URLSearchParams(retrySearch(children, why));
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      add.forEach((v, k) => next.set(k, v));
+      return next;
+    }, { replace: true });
+  };
 
   const topupAmountNum = parseFloat(topupAmount);
   const topupAmountValid =
@@ -328,7 +410,13 @@ export default function CafeteriaPage() {
   const stepOneReady = multiMode ? multiValid : topupAmountValid && !!selectedStudent;
   const resetTopup = () => {
     setShowTopup(false); setTopupAmount(''); setTopupStep(1); setMultiMode(false); setMultiAmounts({});
+    setRetryWhy(null); setInProgress(null);
+    submitKey.current = null;
   };
+  // Who and how much this payment is for, to offer the same values again.
+  const payChildren: RetryChild[] = payMulti
+    ? multiPicked.map((r) => ({ student: r.b.student.id, amount: r.num }))
+    : payStudent != null && Number.isFinite(payAmount) ? [{ student: payStudent, amount: payAmount }] : [];
 
   // The bank holds a second same-amount payment made minutes later for a
   // sibling (D3): recent successful payments of this family, to suggest one payment.
@@ -356,6 +444,7 @@ export default function CafeteriaPage() {
   const payWithBanorte = async (
     paymentId: number,
     checkout: Extract<CheckoutStart, { kind: 'lightbox' }>,
+    children: RetryChild[],
   ) => {
     let done = false;
     const finish = () => {
@@ -363,15 +452,15 @@ export default function CafeteriaPage() {
       done = true;
       setPaying(false);
       closeBanorteLightbox();
-      navigate(`/portal/cafeteria/recarga/retorno?payment_id=${paymentId}`);
+      navigate(`${RETURN_PATH}?payment_id=${paymentId}`);
     };
     const onEvent = async (event: BanorteEvent, response: unknown) => {
-      let status = '';
-      try {
-        ({ data: { status } } = await paymentsApi.reportBanorteResult(paymentId, event, response));
-      } catch {
-        /* the return page polls the payment either way */
-      }
+      // Stored first, then sent with retries (lib/banorteOutbox): a dropped
+      // connection or a session that expired in Banorte's window no longer
+      // loses the result. Answers the first try, or null while it retries;
+      // the return page asks the server either way.
+      const answer = await sendBanorteResult(paymentId, event, response);
+      const status = answer?.status ?? '';
       if (done) return;
       if (event === 'success' || event === 'cancel') return finish();
       if (event === 'error') {
@@ -388,43 +477,86 @@ export default function CafeteriaPage() {
         // Still open: a later callback (success, cancel, closed) can settle it.
         return;
       }
-      // Window closed without a result.
+      // Window closed. With a final answer the return page says what happened.
+      if (status === 'failed' || status === 'success') return finish();
+      // Without one, the page stays and the «sin confirmar» notice above the
+      // wallets says what to do (it stays until the bank's answer is known).
       done = true;
       setPaying(false);
       void queryClient.invalidateQueries({ queryKey: ['cafeteria-balances'] });
-      toast(scheduled && !loadsInstantly(policy, payAmount)
-        ? 'Cerró la ventana de pago. Si completó el pago, aparecerá como «Recarga por aplicar» en unos minutos.'
-        : 'Cerró la ventana de pago. Si completó el pago, lo verá reflejado en unos minutos.');
     };
+    // Once per Payment: a new attempt is always a new «Ir a pagar» (a new Payment).
+    openedPayments.current.add(paymentId);
+    rememberOpenCheckout(paymentId, children);
+    setOpenFailure(null);
     setPaying(true);
     try {
       await openBanorteLightbox(checkout, (event, response) => { void onEvent(event, response); });
     } catch (err) {
       setPaying(false);
+      // The window never opened, so nothing was charged: offer the same values again.
+      forgetOpenCheckout(paymentId);
+      setOpenFailure(children);
       toast.error(err instanceof Error ? err.message : 'No se pudo abrir la ventana de pago de Banorte.');
     }
   };
 
+  // The server already started this submission (409 replay) and never hands
+  // its checkout out twice. A window this page holds stays as it is;
+  // otherwise the payment's status decides what the family reads.
+  const showReplayed = async ({ id, status: fromReplay }: { id: number; status: string }) => {
+    if (openedPayments.current.has(id)) {
+      setInProgress(id);
+      return;
+    }
+    let status = fromReplay;
+    try {
+      status = ((await paymentsApi.getPaymentStatus(id)) as { data: Payment }).data?.status ?? fromReplay;
+    } catch {
+      /* the replay's own status will do */
+    }
+    if (status === 'success' || status === 'refunded') {
+      resetTopup();
+      navigate(`${RETURN_PATH}?payment_id=${id}`);
+      return;
+    }
+    if (status === 'failed') {
+      toast.error('Ese intento de pago ya terminó sin cobro. Presione «Ir a pagar» para empezar uno nuevo.');
+      return;
+    }
+    // Still pending: «ya hay un pago en curso», with its result; a new press starts over (new key).
+    setInProgress(id);
+  };
+
   // «Ir a pagar» starts a card payment: one request at a time, even for a
-  // double click before the button shows it is busy.
+  // double click before the button shows it is busy. Each submission carries
+  // an `Idempotency-Key`: the same submission sent twice is one Payment.
   const once = useSingleFlight();
   const topupMutation = useMutation({
-    mutationFn: (): Promise<{ data: { payment_id?: number; checkout?: CheckoutStart } }> => {
+    mutationFn: ({ key }: { key: string; children: RetryChild[] }): Promise<{ data: { payment_id?: number; checkout?: CheckoutStart } }> => {
       const extra = { billing: { ...cardholder }, remember_billing: rememberCardholder };
       return payMulti
         ? cafeteriaApi.requestTopUpMulti(
-          multiPicked.map((r) => ({ student: r.b.student.id, amount: r.num })), extra)
-        : cafeteriaApi.requestTopUp(payStudent!, payAmount, topupMethod, extra);
+          multiPicked.map((r) => ({ student: r.b.student.id, amount: r.num })), extra, { idempotencyKey: key })
+        : cafeteriaApi.requestTopUp(payStudent!, payAmount, topupMethod, extra, { idempotencyKey: key });
     },
-    onSuccess: ({ data }) => {
+    onSuccess: ({ data }, { children }) => {
+      // Answered: the next «Ir a pagar» is a new attempt, with a new key.
+      submitKey.current = null;
       if (data?.checkout) {
         const checkout = data.checkout;
+        // The same submission answered again (its key replayed): that window
+        // was already opened here, and a Payment is never opened twice.
+        if (data.payment_id && openedPayments.current.has(data.payment_id)) {
+          setInProgress(data.payment_id);
+          return;
+        }
         // Back from the bank, the page opens on the child that was paid for
         // (its «Recarga por aplicar» visible), not the previously selected sibling.
         if ((balances?.length ?? 0) > 1 && payStudent != null) setChildId(payStudent);
         resetTopup();
         if (checkout.kind === 'lightbox' && data.payment_id) {
-          void payWithBanorte(data.payment_id, checkout);
+          void payWithBanorte(data.payment_id, checkout, children);
         } else if (checkout.kind === 'redirect') {
           // Local development without Banorte credentials: the mock page.
           window.location.assign(checkout.url);
@@ -433,12 +565,42 @@ export default function CafeteriaPage() {
       }
       toast.error('No se pudo abrir el pago con tarjeta. Intente de nuevo.');
     },
-    onError: (err) => {
+    onError: async (err) => {
+      // Any answer closes this submission: the next tap is a new attempt
+      // with a new key. No answer at all (the connection dropped): the next
+      // tap is the same request again, same key, so the server never creates
+      // a second Payment for it.
+      if (apiErrorStatus(err) !== undefined) submitKey.current = null;
+      const replay = replayedPayment(err);
+      if (replay) {
+        await showReplayed(replay);
+        return;
+      }
       toast.error(topupErrorMessage(err));
       // The server found a problem in the cardholder data: back to that step.
       if (fieldErrorsOrNull(err)?.billing) { setCardholderTouched(true); setTopupStep(3); }
     },
   });
+  const goPay = () => once(() => {
+    setInProgress(null);
+    const key = submitKey.current ?? uuid4();
+    submitKey.current = key;
+    return topupMutation.mutateAsync({ key, children: payChildren });
+  });
+
+  // Every Banorte result this browser still holds goes to the server on load
+  // (also from PortalLayout; one delivery per result either way).
+  useBanorteOutboxFlush();
+  // A Banorte window opened for one of these wallets (in this tab before a
+  // reload, or in another tab) whose result is not known: «sin confirmar».
+  const openRecords = useOpenCheckouts();
+  const shownIds = new Set((balances ?? []).map((b) => b.student.id));
+  const unconfirmed = paying ? undefined
+    : openRecords.find((o) => o.children.some((c) => shownIds.has(c.student)));
+  // The same children already have a window open, maybe in another tab: the
+  // server replaces that attempt with this one.
+  const payIds = new Set(payChildren.map((c) => c.student));
+  const openForSame = openRecords.find((o) => o.children.some((c) => payIds.has(c.student)));
 
   // Family-set low-balance alert threshold (#12).
   const thresholdMutation = useMutation({
@@ -588,6 +750,58 @@ export default function CafeteriaPage() {
           />
         </div>
       </div>
+
+      {/* A payment whose Banorte window was opened and whose answer we do not
+          have (a reload or app switch mid-payment, «Salir» without a
+          callback, another tab): what to do, instead of nothing. */}
+      {unconfirmed && (
+        <div role="status" className="rounded-md border border-amber/40 bg-amber/[0.07] p-4 text-sm text-ink print:hidden">
+          <div className="flex items-start justify-between gap-3">
+            <p className="font-semibold">Pago con folio {unconfirmed.paymentId} sin confirmar</p>
+            <button
+              type="button"
+              onClick={() => forgetOpenCheckout(unconfirmed.paymentId)}
+              aria-label="Ocultar este aviso"
+              className="-m-2 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-sm text-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/30"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+          <p className="mt-1 leading-relaxed text-muted">
+            Se abrió la ventana de Banorte y aún no tenemos la respuesta del banco. Si completó el pago,
+            aparecerá en unos minutos: no pague de nuevo. Si no lo completó, puede intentarlo otra vez.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link to={`${RETURN_PATH}?payment_id=${unconfirmed.paymentId}`} className="btn-secondary min-h-[44px] text-sm">
+              Ver estado del pago
+            </Link>
+            <button type="button" className="btn-outline min-h-[44px] text-sm"
+              onClick={() => startRetry(unconfirmed.children, { reason: UNCONFIRMED })}>
+              Intentar de nuevo
+            </button>
+          </div>
+        </div>
+      )}
+      {openFailure && !paying && (
+        <div role="alert" className="rounded-md border border-coral/40 bg-coral-50 p-4 text-sm text-ink print:hidden">
+          <div className="flex items-start justify-between gap-3">
+            <p className="font-semibold">No se pudo abrir la ventana de pago de Banorte</p>
+            <button
+              type="button"
+              onClick={() => setOpenFailure(null)}
+              aria-label="Ocultar este aviso"
+              className="-m-2 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-sm text-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/30"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+          <p className="mt-1 leading-relaxed text-muted">No se hizo ningún cargo. Revise su conexión e intente de nuevo.</p>
+          <button type="button" className="btn-secondary mt-3 min-h-[44px] text-sm"
+            onClick={() => { const kids = openFailure; setOpenFailure(null); startRetry(kids); }}>
+            Intentar de nuevo
+          </button>
+        </div>
+      )}
 
       {balancesLoading ? (
         <div className="space-y-4" aria-busy="true" aria-label="Cargando cafetería">
@@ -797,6 +1011,13 @@ export default function CafeteriaPage() {
             );
           })}
         </ol>
+
+        {/* «Intentar de nuevo»: what happened last time, and the advice for this one. */}
+        {topupStep === 1 && retryWhy && retryNote(retryWhy) && (
+          <p role="note" className="rounded-md border border-amber/40 bg-amber/[0.07] px-3 py-2.5 text-xs leading-relaxed text-ink">
+            {retryNote(retryWhy)}
+          </p>
+        )}
 
         {topupStep === 1 && multiMode && (
           <fieldset className="space-y-3">
@@ -1020,10 +1241,35 @@ export default function CafeteriaPage() {
             </div>
           </dl>
         )}
+        {/* Two tabs (or a window left open): the server keeps only the newest
+            attempt of a child, so the family must not complete both. */}
+        {topupStep === 4 && openForSame && inProgress == null && (
+          <p role="note" className="rounded-md border border-amber/40 bg-amber/[0.07] px-3 py-2.5 text-xs leading-relaxed text-ink">
+            {`Ya abrió la ventana de pago para ${openForSame.children.length > 1 ? 'estos alumnos' : 'este alumno'} (folio ${openForSame.paymentId}), quizá en otra pestaña. `}
+            Si continúa aquí, aquel intento se reemplaza por este: no complete los dos.
+          </p>
+        )}
+        {inProgress != null && (
+          <div role="alert" className="rounded-md border border-amber/40 bg-amber/[0.07] px-3 py-2.5 text-sm leading-relaxed text-ink">
+            <p>Ya hay un pago en curso para esta recarga (folio {inProgress}).</p>
+            <p className="mt-1 text-xs text-muted">
+              Si no llegó a pagarlo en la ventana de Banorte, presione «Ir a pagar» para empezar de nuevo.
+            </p>
+            <Link to={`${RETURN_PATH}?payment_id=${inProgress}`}
+              className="mt-1 inline-flex min-h-[44px] items-center font-semibold text-purple underline-offset-2 hover:underline">
+              Ver el estado del pago
+            </Link>
+          </div>
+        )}
 
         <div className="sticky bottom-0 -mx-1 flex flex-col gap-2 bg-white pt-2 sm:flex-row">
           {topupStep > 1 ? (
-            <Button variant="secondary" onClick={() => setTopupStep((s) => (s - 1) as Step)} disabled={topupMutation.isPending} className="min-h-[44px] flex-1">Atrás</Button>
+            <Button variant="secondary" onClick={() => {
+              // A changed form is a new submission: a new Idempotency-Key.
+              submitKey.current = null;
+              setInProgress(null);
+              setTopupStep((s) => (s - 1) as Step);
+            }} disabled={topupMutation.isPending} className="min-h-[44px] flex-1">Atrás</Button>
           ) : (
             <Button variant="secondary" onClick={resetTopup} className="min-h-[44px] flex-1">Cancelar</Button>
           )}
@@ -1043,7 +1289,7 @@ export default function CafeteriaPage() {
             <Button
               variant="primary"
               loading={topupMutation.isPending}
-              onClick={() => once(() => topupMutation.mutateAsync())}
+              onClick={goPay}
               disabled={!stepOneReady || !payStudent || !onlineAvailable || !cardholderReady}
               className="min-h-[44px] flex-1"
             >

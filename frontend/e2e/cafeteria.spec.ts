@@ -170,11 +170,24 @@ test.describe('top-up return page (cafeteria/recarga/retorno)', () => {
   });
 
   test('a payment still processing shows the pending state after polling', async ({ page }) => {
-    // Status never resolves — the page polls MAX_POLLS times (2 s apart) and
-    // then concludes "en proceso". ~8 s wall time; expect timeout covers it.
+    // Status never resolves: the page keeps asking for about 2 min 40 s (2 s ×5,
+    // 5 s ×6, 10 s ×6, 15 s ×4) before «Aún sin confirmación del banco». The
+    // page clock runs those pauses fast; each status request still answers for real.
+    await page.clock.install();
     await openReturn(page, 'processing');
     await expect(page.getByRole('heading', { name: 'Confirmando su pago…' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Aún sin confirmación del banco' }))
-      .toBeVisible({ timeout: 20_000 });
+    const pending = page.getByRole('heading', { name: 'Aún sin confirmación del banco' });
+    for (let i = 0; i < 40 && !(await pending.isVisible()); i += 1) {
+      await page.clock.runFor(15_000);
+      await page.waitForTimeout(150);
+    }
+    await expect(pending).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Consultar de nuevo' })).toBeVisible();
+
+    // «Consultar de nuevo» once the bank has answered.
+    await page.unroute('**/api/v1/payments/55/');
+    await page.route('**/api/v1/payments/55/', (route) => route.fulfill({ json: { id: 55, status: 'success' } }));
+    await page.getByRole('button', { name: 'Consultar de nuevo' }).click();
+    await expect(page.getByRole('heading', { name: 'Pago confirmado' })).toBeVisible();
   });
 });

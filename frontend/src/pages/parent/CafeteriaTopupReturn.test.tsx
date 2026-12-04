@@ -4,18 +4,20 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('react-hot-toast', () => ({
-  default: { success: vi.fn(), error: vi.fn() },
+  default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
 }));
 
 vi.mock('@/services/api', () => ({
-  paymentsApi: { getPaymentStatus: vi.fn(), getAvailability: vi.fn(), getReceipt: vi.fn() },
+  paymentsApi: { getPaymentStatus: vi.fn(), getAvailability: vi.fn(), getReceipt: vi.fn(), reportBanorteResult: vi.fn() },
   downloadBlob: vi.fn(),
 }));
 
 import toast from 'react-hot-toast';
+import { fireEvent } from '@testing-library/react';
 import CafeteriaTopupReturn from './CafeteriaTopupReturn';
 import { paymentsApi } from '@/services/api';
 import { useAuthStore } from '@/store/authStore';
+import { OUTBOX_KEY, openCheckouts, rememberOpenCheckout, resetBanorteOutboxForTests } from '@/lib/banorteOutbox';
 
 const getStatus = vi.mocked(paymentsApi.getPaymentStatus);
 const getAvailability = vi.mocked(paymentsApi.getAvailability);
@@ -175,15 +177,10 @@ describe('CafeteriaTopupReturn polling', () => {
     getStatus.mockResolvedValue({ data: { status: 'pending' } } as never);
     renderAt('?payment_id=9');
 
-    // Flush the initial poll + each of the remaining MAX_POLLS-1 intervals.
-    for (let i = 0; i < 5; i += 1) {
-      await act(async () => {
-        await Promise.resolve();
-      });
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(2000);
-      });
-    }
+    // About 2 min 40 s of looks (2 s × 5, 5 s × 6, 10 s × 6, 15 s × 4), never less.
+    await act(async () => { await vi.advanceTimersByTimeAsync(150_000); });
+    expect(screen.queryByText('Aún sin confirmación del banco')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
 
     // It stops asking and says what to do (QA 2026-11-24: «se está procesando» forever).
     expect(screen.getByText('Aún sin confirmación del banco')).toBeInTheDocument();
@@ -191,8 +188,8 @@ describe('CafeteriaTopupReturn polling', () => {
     expect(screen.getByText(/contacte al colegio con el folio 9\./)).toBeInTheDocument();
     expect(screen.queryByText(/se está procesando/)).toBeNull();
     const calls = getStatus.mock.calls.length;
-    expect(calls).toBeGreaterThanOrEqual(5);
-    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(calls).toBe(22);
+    await act(async () => { await vi.advanceTimersByTimeAsync(300_000); });
     expect(getStatus.mock.calls.length).toBe(calls);
   });
 
@@ -245,5 +242,191 @@ describe('CafeteriaTopupReturn for a console user\'s own wallet (owner, 2026-11-
     renderAt('?payment_id=9');
     expect(await screen.findByText('Pago confirmado')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Ver saldo de cafetería/ })).toHaveAttribute('href', '/admin/mi-cafeteria');
+  });
+});
+
+describe('CafeteriaTopupReturn after a payment that did not go through (2026-12-04)', () => {
+  const report = vi.mocked(paymentsApi.reportBanorteResult);
+  const parent = { id: 7, email: 'ana@x.mx', first_name: 'Ana', last_name: 'Pérez', full_name: 'Ana Pérez', role: 'parent' as const, avatar: '', whatsapp: '' };
+  const retryLink = () => new URL(screen.getByRole('link', { name: /Intentar de nuevo/ }).getAttribute('href') ?? '', 'http://x');
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetBanorteOutboxForTests();
+    localStorage.clear();
+    getAvailability.mockResolvedValue({ data: { online: true, test_mode: false, topup_policy: POLICY } } as never);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    resetBanorteOutboxForTests();
+    useAuthStore.setState({ user: null, accessToken: null, isAuthenticated: false });
+  });
+
+  it('sends the Banorte answer still stored in this browser before it looks at the payment', async () => {
+    useAuthStore.setState({ user: parent, accessToken: 't', isAuthenticated: true });
+    localStorage.setItem(OUTBOX_KEY, JSON.stringify([{
+      id: '9:success:x', paymentId: 9, event: 'success', response: { data: 'cipher' }, at: Date.now(), userId: 7,
+    }]));
+    report.mockResolvedValue({ data: { status: 'success' } } as never);
+    getStatus.mockResolvedValue({ data: { id: 9, status: 'success' } } as never);
+    renderAt('?payment_id=9');
+
+    expect(await screen.findByText('Pago confirmado')).toBeInTheDocument();
+    expect(report).toHaveBeenCalledWith(9, 'success', { data: 'cipher' }, { timeout: 15_000 });
+    expect(report.mock.invocationCallOrder[0]).toBeLessThan(getStatus.mock.invocationCallOrder[0]);
+    expect(localStorage.getItem(OUTBOX_KEY)).toBeNull();
+  });
+
+  it('never waits more than 5 s for that before it looks', async () => {
+    vi.useFakeTimers();
+    useAuthStore.setState({ user: parent, accessToken: 't', isAuthenticated: true });
+    localStorage.setItem(OUTBOX_KEY, JSON.stringify([{
+      id: '9:success:x', paymentId: 9, event: 'success', response: { data: 'cipher' }, at: Date.now(), userId: 7,
+    }]));
+    report.mockImplementation(() => new Promise(() => {}) as never);
+    getStatus.mockResolvedValue({ data: { status: 'pending' } } as never);
+    renderAt('?payment_id=9');
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_900); });
+    expect(getStatus).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    expect(getStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('«Consultar de nuevo» after the page stopped asking shows the outcome when it is final', async () => {
+    vi.useFakeTimers();
+    getStatus.mockResolvedValue({ data: { status: 'pending' } } as never);
+    renderAt('?payment_id=9');
+    await act(async () => { await vi.advanceTimersByTimeAsync(170_000); });
+    expect(screen.getByText('Aún sin confirmación del banco')).toBeInTheDocument();
+
+    getStatus.mockResolvedValue({ data: { id: 9, status: 'success', amount: '200.00' } } as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Consultar de nuevo' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByText('Pago confirmado')).toBeInTheDocument();
+  });
+
+  it('«Consultar de nuevo» says so when the bank has still not answered', async () => {
+    vi.useFakeTimers();
+    getStatus.mockResolvedValue({ data: { status: 'pending' } } as never);
+    renderAt('?payment_id=9');
+    await act(async () => { await vi.advanceTimersByTimeAsync(170_000); });
+    const calls = getStatus.mock.calls.length;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Consultar de nuevo' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(getStatus).toHaveBeenCalledTimes(calls + 1);
+    expect(toast).toHaveBeenCalledWith('Todavía sin confirmación del banco. Vuelva a consultar en unos minutos.', expect.anything());
+    expect(screen.getByText('Aún sin confirmación del banco')).toBeInTheDocument();
+  });
+
+  it('a declined card: «Intentar de nuevo» opens the same child and amount, with the reason', async () => {
+    getStatus.mockResolvedValue({ data: {
+      id: 9, status: 'failed', failure_reason: 'declined', student_id: 10, amount: '200.00', children: [],
+    } } as never);
+    renderAt('?payment_id=9');
+    expect(await screen.findByText('La recarga no se completó: rechazado por el banco')).toBeInTheDocument();
+    // The existing copy for a decline already suggests another card.
+    expect(screen.getByText(/Puede intentar con otra tarjeta desde Cafetería/)).toBeInTheDocument();
+    const url = retryLink();
+    expect(url.pathname).toBe('/portal/cafeteria');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ recarga: '200', hijo: '10', motivo: 'declined' });
+  });
+
+  it('several children: the same children and amounts', async () => {
+    getStatus.mockResolvedValue({ data: {
+      id: 77, status: 'failed', failure_reason: 'cancelled', amount: '250.00', student_id: null,
+      children: [
+        { id: 1, student_id: 10, student_name: 'Ana', amount: '100.00', status: 'failed', apply_due_at: null, applied_at: null },
+        { id: 2, student_id: 12, student_name: 'Luis', amount: '150.50', status: 'failed', apply_due_at: null, applied_at: null },
+      ],
+    } } as never);
+    renderAt('?payment_id=77');
+    await screen.findByText('La recarga no se completó: cancelado');
+    expect(Object.fromEntries(retryLink().searchParams)).toEqual({
+      recarga: 'varios', hijos: '10:100,12:150.50', motivo: 'cancelled',
+    });
+  });
+
+  it('the server’s retry_hint is said and passed on; an unknown one is ignored', async () => {
+    getStatus.mockResolvedValue({ data: {
+      id: 9, status: 'failed', failure_reason: 'declined', retry_hint: 'one_payment_for_siblings', student_id: 10, amount: '100.00',
+    } } as never);
+    const { unmount } = renderAt('?payment_id=9');
+    expect(await screen.findByText(/Si recarga a varios hijos, hágalo en un solo pago/)).toBeInTheDocument();
+    expect(retryLink().searchParams.get('consejo')).toBe('one_payment_for_siblings');
+    unmount();
+
+    getStatus.mockResolvedValue({ data: {
+      id: 9, status: 'failed', failure_reason: 'declined', retry_hint: 'brand_new_hint', student_id: 10, amount: '100.00',
+    } } as never);
+    renderAt('?payment_id=9');
+    await screen.findByText('La recarga no se completó: rechazado por el banco');
+    expect(retryLink().searchParams.get('consejo')).toBeNull();
+  });
+
+  it('pending: «Intentar de nuevo» warns that the last one may still be paid', async () => {
+    vi.useFakeTimers();
+    getStatus.mockResolvedValue({ data: { id: 9, status: 'pending', student_id: 10, amount: '300.00' } } as never);
+    renderAt('?payment_id=9');
+    await act(async () => { await vi.advanceTimersByTimeAsync(170_000); });
+    expect(Object.fromEntries(retryLink().searchParams)).toEqual({ recarga: '300', hijo: '10', motivo: 'sin_confirmar' });
+    expect(screen.getByRole('link', { name: 'Ver historial de pagos' })).toBeInTheDocument();
+  });
+
+  it('a final outcome clears the «sin confirmar» notice of that payment', async () => {
+    rememberOpenCheckout(9, [{ student: 10, amount: 200 }]);
+    rememberOpenCheckout(8, [{ student: 12, amount: 100 }]);
+    getStatus.mockResolvedValue({ data: { id: 9, status: 'failed', failure_reason: 'cancelled' } } as never);
+    renderAt('?payment_id=9');
+    await screen.findByText('La recarga no se completó: cancelado');
+    expect(openCheckouts().map((o) => o.paymentId)).toEqual([8]);
+  });
+
+  it('no one-tap retry when the card may have been charged: the advice instead', async () => {
+    for (const reason of ['expired', 'superseded', 'bank_timeout']) {
+      getStatus.mockResolvedValue({ data: {
+        id: 9, status: 'failed', failure_reason: reason, retry_hint: 'check_statement', student_id: 10, amount: '200.00',
+      } } as never);
+      const { unmount } = renderAt('?payment_id=9');
+      await screen.findByText(/La recarga no se completó/);
+      expect(screen.getByText(
+        'Es posible que el cargo sí se haya hecho: no pague de nuevo todavía. Revise su estado de cuenta o espere a que el colegio lo confirme con el banco.',
+      )).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Intentar de nuevo/ }), reason).toBeNull();
+      expect(screen.getByRole('link', { name: /Ver saldo de cafetería/ })).toHaveAttribute('href', '/portal/cafeteria');
+      expect(screen.getByRole('link', { name: 'Ver historial de pagos' })).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('the same without a hint (an older payment): the reason decides', async () => {
+    getStatus.mockResolvedValue({ data: { id: 9, status: 'failed', failure_reason: 'expired', student_id: 10, amount: '200.00' } } as never);
+    renderAt('?payment_id=9');
+    await screen.findByText('La recarga no se completó: expirado');
+    expect(screen.queryByRole('link', { name: /Intentar de nuevo/ })).toBeNull();
+    expect(screen.getByText(/no pague de nuevo todavía/)).toBeInTheDocument();
+  });
+
+  it('a 3-D Secure stop (status3D 423, `auth_3ds`): its own title and help, and «Intentar de nuevo»', async () => {
+    getStatus.mockResolvedValue({ data: {
+      id: 9, status: 'failed', failure_reason: 'auth_3ds', retry_hint: 'another_card', student_id: 10, amount: '200.00',
+    } } as never);
+    renderAt('?payment_id=9');
+    expect(await screen.findByText('La recarga no se completó: autenticación 3-D Secure no completada')).toBeInTheDocument();
+    expect(screen.getByText(/No se completó la verificación de su banco \(3-D Secure\); no se hizo ningún cargo/)).toBeInTheDocument();
+    // The hint is the reason's usual one: the help already says it.
+    expect(screen.queryByText('Le sugerimos intentar con otra tarjeta Visa o Mastercard.')).toBeNull();
+    expect(Object.fromEntries(retryLink().searchParams)).toEqual({
+      recarga: '200', hijo: '10', motivo: 'auth_3ds', consejo: 'another_card',
+    });
+  });
+
+  it('a payment this account does not have (404) clears its notice too', async () => {
+    rememberOpenCheckout(9, [{ student: 10, amount: 200 }]);
+    getStatus.mockRejectedValue({ isAxiosError: true, response: { status: 404, data: {} } });
+    renderAt('?payment_id=9');
+    await screen.findByText('No encontramos este pago');
+    expect(openCheckouts()).toEqual([]);
   });
 });

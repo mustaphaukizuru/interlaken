@@ -93,6 +93,7 @@ describe('CafeteriaPage · varios hijos en un solo pago', () => {
     await waitFor(() => expect(cafeteriaApi.requestTopUpMulti).toHaveBeenCalledWith(
       [{ student: 10, amount: 100 }, { student: 12, amount: 150 }],
       expect.objectContaining({ remember_billing: true }),
+      { idempotencyKey: expect.any(String) },
     ));
     expect(cafeteriaApi.requestTopUp).not.toHaveBeenCalled();
     await waitFor(() => expect(openBanorteLightbox).toHaveBeenCalledWith(lightbox, expect.any(Function)));
@@ -117,7 +118,7 @@ describe('CafeteriaPage · varios hijos en un solo pago', () => {
     await screen.findByDisplayValue('Centro');
     await u.click(screen.getByRole('button', { name: 'Continuar' }));
     await u.click(screen.getByRole('button', { name: 'Ir a pagar' }));
-    await waitFor(() => expect(cafeteriaApi.requestTopUp).toHaveBeenCalledWith(10, 100, 'online', expect.any(Object)));
+    await waitFor(() => expect(cafeteriaApi.requestTopUp).toHaveBeenCalledWith(10, 100, 'online', expect.any(Object), { idempotencyKey: expect.any(String) }));
     expect(cafeteriaApi.requestTopUpMulti).not.toHaveBeenCalled();
   });
 

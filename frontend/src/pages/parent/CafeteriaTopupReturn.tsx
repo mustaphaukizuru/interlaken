@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { formatMXN } from '@/lib/format';
-import { CheckCircle2, XCircle, Clock, Coffee, Download, SearchX } from 'lucide-react';
+import { CheckCircle2, XCircle, Clock, Coffee, Download, RefreshCw, RotateCcw, SearchX } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import Logo from '@/components/ui/Logo';
@@ -10,19 +10,41 @@ import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { downloadBlob, paymentsApi } from '@/services/api';
 import { useAuthStore } from '@/store/authStore';
 import { useMyCafeteriaPath } from '@/lib/cafeteriaScope';
-import { PAYMENT_FAILURE } from '@/lib/status/payment';
+import {
+  familyReasonInline, PAYMENT_FAILURE, quickRetryAllowed, REASON_RETRY_HINT, RETRY_HINT_COPY, retryHintFor,
+} from '@/lib/status/payment';
 import { apiErrorStatus } from '@/lib/apiErrors';
+import { flushBanorteOutbox, forgetOpenCheckout } from '@/lib/banorteOutbox';
+import { retryChildrenFromPayment, retrySearch, UNCONFIRMED, type RetryChild } from '@/lib/topupRetry';
 import { applyNotice, applyPhrase, applyPhraseShort, DEFAULT_WHATSAPP, formatWhatsapp, whatsappHref } from '@/lib/topupApply';
 import type { Payment, PaymentChild } from '@/types';
 
 /** `notfound`: the API does not know this payment for this account (404). */
 type Outcome = 'loading' | 'success' | 'failed' | 'refunded' | 'pending' | 'notfound';
 
-// Banorte's answer is forwarded by the payment page just before it navigates
-// here and can land a beat later, so we poll the payment a few times before
-// concluding it's still pending.
-const MAX_POLLS = 5;
-const POLL_MS = 2000;
+/**
+ * The pause after each look at the payment, slower as it goes: 2 s × 5,
+ * 5 s × 6, 10 s × 6, 15 s × 4 (22 looks, about 2 min 40 s). Banorte's answer
+ * reaches the server through this browser and may be retried for minutes when
+ * the connection fails (lib/banorteOutbox), so «Aún sin confirmación del
+ * banco» only comes after that.
+ */
+const POLL_SCHEDULE_MS: readonly number[] = [
+  ...Array<number>(5).fill(2_000),
+  ...Array<number>(6).fill(5_000),
+  ...Array<number>(6).fill(10_000),
+  ...Array<number>(4).fill(15_000),
+];
+/** The stored Banorte answer is sent before the first look, never holding the page longer than this. */
+const FLUSH_WAIT_MS = 5_000;
+
+/** `promise`, or nothing after `ms`; the timer is cleared either way. */
+function within(promise: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    void promise.finally(() => { clearTimeout(timer); resolve(); });
+  });
+}
 
 type Paid = Pick<Payment, 'id' | 'amount' | 'student_name' | 'bank_reference' | 'auth_code' | 'gateway_tx_id' | 'topup' | 'children'>;
 
@@ -56,6 +78,12 @@ export default function CafeteriaTopupReturn() {
   const [paid, setPaid] = useState<Paid | null>(null);
   // Why it failed (cancelled, expired, declined...): the copy must match the real cause.
   const [failureReason, setFailureReason] = useState('');
+  // The server's advice for the next attempt (`retry_hint`), when it gives one.
+  const [retryHint, setRetryHint] = useState('');
+  // Who and how much, so «Intentar de nuevo» opens the same top-up.
+  const [retryChildren, setRetryChildren] = useState<RetryChild[]>([]);
+  // «Consultar de nuevo» is asking.
+  const [checking, setChecking] = useState(false);
   const outcome: Outcome = paymentId ? polledOutcome : 'failed';
 
   // The school's WhatsApp and load time for the "por aplicar" message.
@@ -78,69 +106,127 @@ export default function CafeteriaTopupReturn() {
   const awaitingApply = outcome === 'success'
     && (paid?.topup?.status === 'paid' || children.some((c) => c.status === 'paid'));
 
+  /** Show what the server says about the payment; true once it is final. */
+  const applyPayment = useCallback((data: Payment): boolean => {
+    setRetryChildren(retryChildrenFromPayment(data));
+    setRetryHint(data.retry_hint ?? '');
+    const settled = () => { if (paymentId) forgetOpenCheckout(Number(paymentId)); };
+    if (data.status === 'success') {
+      setPaid({
+        id: data.id, amount: data.amount, student_name: data.student_name, gateway_tx_id: data.gateway_tx_id,
+        bank_reference: data.bank_reference, auth_code: data.auth_code, topup: data.topup,
+        children: data.children ?? [],
+      });
+      setPolledOutcome('success');
+      settled();
+      if (data.children?.length) {
+        toast.success(data.children.every((c) => c.status === 'completed')
+          ? 'Pago confirmado. El saldo de cada alumno ya está en la cafetería.'
+          : 'Pago confirmado. Revise abajo el estado de cada alumno.');
+        return true;
+      }
+      toast.success(data.topup?.status === 'paid'
+        ? 'Pago recibido. El colegio aplicará el saldo en la próxima carga.'
+        : data.topup?.applied_via === 'auto_pos'
+          ? 'Pago confirmado. El saldo ya está en la cafetería.'
+          : 'Pago confirmado. El colegio cargará el saldo en la caja de cafetería.');
+      return true;
+    }
+    if (data.status === 'refunded') {
+      setPolledOutcome('refunded');
+      settled();
+      return true;
+    }
+    if (data.status === 'failed') {
+      setFailureReason(data.failure_reason ?? '');
+      setPolledOutcome('failed');
+      settled();
+      return true;
+    }
+    return false;
+  }, [paymentId]);
+
   useEffect(() => {
     if (!paymentId) return;
 
     let active = true;
-    let attempts = 0;
+    let looks = 0;
     let timer: ReturnType<typeof setTimeout>;
 
     const poll = async () => {
       try {
         const { data } = await paymentsApi.getPaymentStatus(Number(paymentId)) as { data: Payment };
         if (!active) return;
-        if (data.status === 'success') {
-          setPaid({
-            id: data.id, amount: data.amount, student_name: data.student_name, gateway_tx_id: data.gateway_tx_id,
-            bank_reference: data.bank_reference, auth_code: data.auth_code, topup: data.topup,
-            children: data.children ?? [],
-          });
-          setPolledOutcome('success');
-          if (data.children?.length) {
-            toast.success(data.children.every((c) => c.status === 'completed')
-              ? 'Pago confirmado. El saldo de cada alumno ya está en la cafetería.'
-              : 'Pago confirmado. Revise abajo el estado de cada alumno.');
-            return;
-          }
-          toast.success(data.topup?.status === 'paid'
-            ? 'Pago recibido. El colegio aplicará el saldo en la próxima carga.'
-            : data.topup?.applied_via === 'auto_pos'
-              ? 'Pago confirmado. El saldo ya está en la cafetería.'
-              : 'Pago confirmado. El colegio cargará el saldo en la caja de cafetería.');
-          return;
-        }
-        if (data.status === 'refunded') {
-          setPolledOutcome('refunded');
-          return;
-        }
-        if (data.status === 'failed') {
-          setFailureReason(data.failure_reason ?? '');
-          setPolledOutcome('failed');
-          return;
-        }
+        if (applyPayment(data)) return;
       } catch (err) {
         if (!active) return;
         // An unknown or another account's payment never turns up: say so at
         // once instead of «se está procesando» (QA 2026-11-24).
         if (apiErrorStatus(err) === 404) {
           setPolledOutcome('notfound');
+          // Not this account's payment: no «sin confirmar» notice for it either.
+          forgetOpenCheckout(Number(paymentId));
           return;
         }
       }
-      attempts += 1;
-      if (attempts >= MAX_POLLS) {
+      if (looks >= POLL_SCHEDULE_MS.length) {
         if (active) setPolledOutcome('pending');
         return;
       }
-      timer = setTimeout(poll, POLL_MS);
+      timer = setTimeout(poll, POLL_SCHEDULE_MS[looks]);
+      looks += 1;
     };
 
-    poll();
+    // Banorte's answer may still be in this browser (the payment page could
+    // not send it): send it first, so the first look can already be final.
+    void within(flushBanorteOutbox(), FLUSH_WAIT_MS).then(() => {
+      if (active) void poll();
+    });
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [paymentId]);
+  }, [paymentId, applyPayment]);
+
+  // «Consultar de nuevo» after the page stopped asking: one more look (the
+  // stored answer sent first), the outcome if it is final, else say so.
+  const checkAgain = async () => {
+    if (!paymentId || checking) return;
+    setChecking(true);
+    try {
+      await within(flushBanorteOutbox(), FLUSH_WAIT_MS);
+      const { data } = await paymentsApi.getPaymentStatus(Number(paymentId)) as { data: Payment };
+      if (!applyPayment(data)) {
+        toast('Todavía sin confirmación del banco. Vuelva a consultar en unos minutos.', { id: 'sin-confirmacion' });
+      }
+    } catch (err) {
+      if (apiErrorStatus(err) === 404) {
+        setPolledOutcome('notfound');
+        forgetOpenCheckout(Number(paymentId));
+      } else toast.error('No se pudo consultar el pago. Revise su conexión e intente de nuevo.');
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  // «Intentar de nuevo» opens the same top-up, saying why the last one did not go through.
+  const cafeteriaHome = ownWallet ? myCafeteria : '/portal/cafeteria';
+  // The server's advice for the next attempt (ignored when absent or unknown).
+  const knownHint = retryHint && RETRY_HINT_COPY[retryHint] ? retryHint : '';
+  const retryTo = `${cafeteriaHome}${retrySearch(retryChildren, {
+    reason: outcome === 'pending' ? UNCONFIRMED : failureReason,
+    hint: knownHint,
+  })}`;
+  // Banorte never answered (expired, superseded, no answer from the bank): the
+  // card may have been charged, so no one-tap «Intentar de nuevo», only the advice.
+  const failedHint = outcome === 'failed' ? retryHintFor(failureReason, knownHint) : '';
+  const offerRetry = outcome === 'pending' || (outcome === 'failed' && quickRetryAllowed(failureReason, knownHint));
+  // Said when it adds to the reason's own help: «no pague de nuevo todavía»,
+  // or a hint the server chose for this payment (one payment for siblings).
+  const hintCopy = failedHint === 'check_statement'
+    ? RETRY_HINT_COPY.check_statement
+    : outcome === 'failed' && knownHint && knownHint !== REASON_RETRY_HINT[failureReason]
+      ? RETRY_HINT_COPY[knownHint] : null;
 
   const downloadReceipt = async () => {
     if (!paid) return;
@@ -188,7 +274,7 @@ export default function CafeteriaTopupReturn() {
       accent: 'bg-coral-50',
       ring: 'ring-coral/30',
       title: PAYMENT_FAILURE[failureReason]?.family
-        ? `La recarga no se completó: ${PAYMENT_FAILURE[failureReason].family.toLowerCase()}`
+        ? `La recarga no se completó: ${familyReasonInline(PAYMENT_FAILURE[failureReason].family)}`
         : 'La recarga no se completó',
       text: PAYMENT_FAILURE[failureReason]?.help
         ?? 'Puede intentarlo nuevamente desde la página de cafetería. Si ve un cargo en su estado de cuenta, avise al colegio.',
@@ -246,6 +332,7 @@ export default function CafeteriaTopupReturn() {
           )}
           <h1 className="font-head text-fluid-xl font-bold text-ink">{content.title}</h1>
           <p className="mt-2 text-sm leading-relaxed text-muted">{content.text}</p>
+          {hintCopy && <p className="mt-2 text-sm font-medium leading-relaxed text-ink">{hintCopy}</p>}
           {outcome === 'success' && paid && (
             <dl className="mt-5 divide-y divide-line rounded-md border border-line text-left text-sm">
               {children.length > 0 && children.map((c) => {
@@ -294,12 +381,35 @@ export default function CafeteriaTopupReturn() {
                 <WhatsAppIcon className="h-4 w-4" /> La necesito hoy: WhatsApp {formatWhatsapp(whatsapp)}
               </a>
             )}
-            <Link
-              to={ownWallet ? myCafeteria : '/portal/cafeteria'}
-              className={`${outcome === 'success' ? 'btn-primary' : 'btn-secondary'} min-h-[44px] w-full focus-visible:ring-2 focus-visible:ring-purple/40`}
-            >
-              <Coffee className="h-4 w-4" /> {outcome === 'failed' ? 'Intentar de nuevo' : 'Ver saldo de cafetería'}
-            </Link>
+            {outcome === 'pending' && (
+              <button
+                type="button"
+                onClick={() => void checkAgain()}
+                disabled={checking}
+                aria-busy={checking || undefined}
+                className="btn-primary min-h-[44px] w-full focus-visible:ring-2 focus-visible:ring-purple/40"
+              >
+                <RefreshCw className={`h-4 w-4 ${checking ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
+                {checking ? 'Consultando…' : 'Consultar de nuevo'}
+              </button>
+            )}
+            {offerRetry ? (
+              // The same child and amount (or children and amounts) in the
+              // top-up dialog; the family presses «Ir a pagar» again.
+              <Link
+                to={retryTo}
+                className={`${outcome === 'failed' ? 'btn-primary' : 'btn-secondary'} min-h-[44px] w-full focus-visible:ring-2 focus-visible:ring-purple/40`}
+              >
+                <RotateCcw className="h-4 w-4" aria-hidden="true" /> Intentar de nuevo
+              </Link>
+            ) : (
+              <Link
+                to={cafeteriaHome}
+                className={`${outcome === 'success' ? 'btn-primary' : 'btn-secondary'} min-h-[44px] w-full focus-visible:ring-2 focus-visible:ring-purple/40`}
+              >
+                <Coffee className="h-4 w-4" /> Ver saldo de cafetería
+              </Link>
+            )}
             {outcome !== 'loading' && outcome !== 'success' && (
               <Link to="/portal/pagos" className="btn-outline min-h-[44px] w-full text-sm">
                 Ver historial de pagos
