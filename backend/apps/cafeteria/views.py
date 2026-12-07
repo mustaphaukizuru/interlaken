@@ -799,7 +799,7 @@ class LoyverseWebhookView(APIView):
 
 @method_decorator(ratelimit('cafeteria-topup', '20/m', key='ip', method='POST'), name='dispatch')
 class TopUpRequestCreateView(generics.CreateAPIView):
-    """POST /api/v1/cafeteria/topup/  ``{student, amount, method}``
+    """POST /api/v1/cafeteria/topup/  ``{student, amount, method, retry_of?, auto?}``
 
     ``method=office`` records a pending request for an admin to apply at the school
     cashier (unchanged). ``method=online`` additionally creates a linked, pending
@@ -893,6 +893,16 @@ class TopUpRequestCreateView(generics.CreateAPIView):
             gateway = get_gateway(gateway_name)
             amount = serializer.validated_data['amount']
 
+            # «Reintento seguro»: ``retry_of``/``auto`` checked on the server
+            # (same family, failed without a possible charge, same child and
+            # amount; automatic ones capped). ``payments.retry``.
+            from apps.payments import retry as payment_retry
+
+            try:
+                retry = payment_retry.check(request, [(student, amount)])
+            except payment_retry.RetryRefused as refused:
+                return refused.response()
+
             # Cardholder data Banorte/Cybersource requires (owner, 2026-10-20:
             # "Estado" arrived null). Validated before anything is created;
             # remembered (encrypted) to pre-fill the next top-up.
@@ -935,6 +945,7 @@ class TopUpRequestCreateView(generics.CreateAPIView):
                             related_topup=topup,
                             status=Payment.Status.PENDING,
                             idempotency_key=idem_key,
+                            gateway_raw=retry.link(),
                         )
             except IntegrityError:
                 # The same key committed by a concurrent request a moment
@@ -990,7 +1001,7 @@ MULTI_TOPUP_MAX_CHILDREN = 10
 @method_decorator(ratelimit('cafeteria-topup', '20/m', key='ip', method='POST'), name='dispatch')
 class TopUpMultiCreateView(APIView):
     """POST /api/v1/cafeteria/topup/multi/
-    ``{children: [{student, amount}, ...], billing?, remember_billing?, gateway?}``
+    ``{children: [{student, amount}, ...], billing?, remember_billing?, gateway?, retry_of?, auto?}``
 
     «Recargar a varios hijos en un solo pago» (owner points 2026-12-01, D3):
     Banorte held a sibling's same-amount payment made minutes after the first
@@ -1087,6 +1098,16 @@ class TopUpMultiCreateView(APIView):
             return Response(error_body('Pasarela de pago no válida.'), status=400)
         gateway = get_gateway(gateway_name)
 
+        # «Reintento seguro»: ``retry_of``/``auto`` checked on the server (same
+        # family, failed without a possible charge, same children and amounts;
+        # automatic ones capped). ``payments.retry``.
+        from apps.payments import retry as payment_retry
+
+        try:
+            retry = payment_retry.check(request, parts)
+        except payment_retry.RetryRefused as refused:
+            return refused.response()
+
         billing = None
         if request.data.get('billing') not in (None, ''):
             from apps.core.flags import truthy
@@ -1122,6 +1143,7 @@ class TopUpMultiCreateView(APIView):
                     related_topup=None,
                     status=Payment.Status.PENDING,
                     idempotency_key=idem_key,
+                    gateway_raw=retry.link(),
                 )
                 topups = [
                     TopUpRequest.objects.create(student=student, amount=amount,

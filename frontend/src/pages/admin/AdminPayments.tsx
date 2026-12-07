@@ -45,7 +45,17 @@ const COLUMNS: Column<Payment>[] = [
     id: 'status', header: 'Estado', sortKey: 'status', minWidth: 120,
     cell: (p) => {
       const meta = paymentStatusMeta(p);
-      return <Badge variant={meta.variant}>{meta.label}</Badge>;
+      return (
+        <span className="block">
+          <Badge variant={meta.variant}>{meta.label}</Badge>
+          {/* «Reintento seguro» (2026-12-07): which payment this one retries. */}
+          {p.retry_of ? (
+            <span className="mt-1 block text-xs text-subtle">
+              Reintento del pago #{p.retry_of}{p.auto_retry ? ' (automático)' : ''}
+            </span>
+          ) : null}
+        </span>
+      );
     },
   },
   { id: 'amount', header: 'Monto', sortKey: 'amount', align: 'right', hideable: false, minWidth: 110, className: 'font-semibold text-ink', cell: (p) => formatMXN(p.amount) },

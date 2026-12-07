@@ -191,6 +191,43 @@ class Payment(models.Model):
     def __str__(self):
         return f'{self.get_payment_type_display()} — ${self.amount} {self.currency} ({self.status})'
 
+    # «Reintento seguro» (payments/retry.py): the payment this one retries and
+    # whether the portal started it by itself. Kept in ``gateway_raw`` (no
+    # migration), which every settlement rewrites, so ``save`` puts the link
+    # back whenever a new ``gateway_raw`` lacks it.
+    RETRY_LINK_KEYS = ('retry_of', 'auto_retry')
+
+    @classmethod
+    def from_db(cls, db, field_names, values, *args, **kwargs):
+        instance = super().from_db(db, field_names, values, *args, **kwargs)
+        instance._remember_retry_link()
+        return instance
+
+    def _remember_retry_link(self):
+        raw = self.__dict__.get('gateway_raw')
+        self._retry_link = {k: raw[k] for k in self.RETRY_LINK_KEYS if isinstance(raw, dict) and k in raw}
+
+    def save(self, *args, **kwargs):
+        link = getattr(self, '_retry_link', None)
+        if link:
+            raw = self.gateway_raw if isinstance(self.gateway_raw, dict) else {}
+            missing = {k: v for k, v in link.items() if k not in raw}
+            if missing:
+                self.gateway_raw = {**raw, **missing}
+        super().save(*args, **kwargs)
+        self._remember_retry_link()
+
+    @property
+    def retry_of_id(self) -> int | None:
+        raw = self.gateway_raw if isinstance(self.gateway_raw, dict) else {}
+        value = raw.get('retry_of')
+        return value if isinstance(value, int) and value > 0 else None
+
+    @property
+    def is_auto_retry(self) -> bool:
+        raw = self.gateway_raw if isinstance(self.gateway_raw, dict) else {}
+        return raw.get('auto_retry') is True
+
     def mark_success(self, gateway_tx_id, raw_response=None):
         self.status = self.Status.SUCCESS
         self.gateway_tx_id = gateway_tx_id

@@ -445,6 +445,10 @@ export interface Payment {
   mode?: string;
   simulation?: boolean;
   needs_verification?: boolean;
+  /** Admin ledger only: the payment this one retries («Reintento seguro», 2026-12-07). */
+  retry_of?: number | null;
+  /** Admin ledger only: the portal started this retry by itself. */
+  auto_retry?: boolean;
 }
 
 
