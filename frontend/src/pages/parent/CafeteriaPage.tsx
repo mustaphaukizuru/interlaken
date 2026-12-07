@@ -960,7 +960,7 @@ export default function CafeteriaPage() {
           Banorte's window), in a corner beside it on wide screens. */}
       {showLongWait && (
         <div role="status"
-          className="rounded-md border border-line bg-white p-4 text-sm text-ink shadow-card lg:fixed lg:right-4 lg:top-4 lg:z-[2147483000] lg:max-w-xs print:hidden">
+          className="rounded-md border border-line bg-white p-4 text-sm text-ink shadow-card lg:fixed lg:right-4 lg:top-4 lg:z-overlay lg:max-w-xs print:hidden">
           <div className="flex items-start justify-between gap-2">
             <p className="font-semibold">¿Sigue en la ventana de pago?</p>
             <button type="button" onClick={() => setLongWaitDismissed(payingId)} aria-label="Ocultar este aviso"
