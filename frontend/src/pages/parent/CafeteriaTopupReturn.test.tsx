@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { render, screen, act, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('react-hot-toast', () => ({
@@ -18,6 +18,7 @@ import CafeteriaTopupReturn from './CafeteriaTopupReturn';
 import { paymentsApi } from '@/services/api';
 import { useAuthStore } from '@/store/authStore';
 import { OUTBOX_KEY, openCheckouts, rememberOpenCheckout, resetBanorteOutboxForTests } from '@/lib/banorteOutbox';
+import { rememberAttempt, resetSafeRetryForTests } from '@/lib/safeRetry';
 
 const getStatus = vi.mocked(paymentsApi.getPaymentStatus);
 const getAvailability = vi.mocked(paymentsApi.getAvailability);
@@ -428,5 +429,120 @@ describe('CafeteriaTopupReturn after a payment that did not go through (2026-12-
     renderAt('?payment_id=9');
     await screen.findByText('No encontramos este pago');
     expect(openCheckouts()).toEqual([]);
+  });
+});
+
+describe('CafeteriaTopupReturn «Reintento seguro» (2026-12-07)', () => {
+  const billing = {
+    first_name: 'Ana', last_name: 'Pérez', street: 'Hidalgo', street_number: '12', street_number_2: '',
+    colonia: 'Centro', municipio: 'Tlalnepantla', city: 'Tlalnepantla', state: 'EM',
+    postal_code: '54000', phone: '5512345678', email: 'ana@familia.mx',
+  };
+  const temporary = { id: 9, status: 'failed', failure_reason: 'bank_unavailable', retry_hint: 'try_again', student_id: 10, amount: '200.00' };
+
+  function Where() {
+    const { pathname, search } = useLocation();
+    return <output data-testid="where">{pathname + search}</output>;
+  }
+  function renderReturn() {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/portal/cafeteria/recarga/retorno?payment_id=9']}>
+          <Routes>
+            <Route path="/portal/cafeteria/recarga/retorno" element={<CafeteriaTopupReturn />} />
+            <Route path="/portal/cafeteria" element={<div>Cafetería</div>} />
+          </Routes>
+          <Where />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+  const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetSafeRetryForTests();
+    getAvailability.mockResolvedValue({ data: { online: true, test_mode: false, topup_policy: POLICY } } as never);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('a temporary Banorte error: «No se hizo ningún cargo» and a 10 s countdown that hands the retry to Cafetería', async () => {
+    vi.useFakeTimers();
+    rememberAttempt({ paymentId: 9, children: [{ student: 10, amount: 200 }], billing, remember: true, autoCount: 0 });
+    getStatus.mockResolvedValue({ data: temporary } as never);
+    renderReturn();
+    await settle();
+    expect(screen.getByText('La recarga no se completó: Banorte no pudo procesar el pago en ese momento')).toBeInTheDocument();
+    const block = screen.getByRole('region', { name: 'Reintento seguro' });
+    expect(block).toHaveTextContent('No se hizo ningún cargo.');
+    expect(block).toHaveTextContent('Abriremos de nuevo la ventana de pago en 10 s.');
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(screen.getByTestId('where').textContent).toBe('/portal/cafeteria?reintento=9');
+  });
+
+  it('the second automatic retry waits 30 s; after two, manual only and the cafetería desk', async () => {
+    vi.useFakeTimers();
+    rememberAttempt({ paymentId: 9, children: [{ student: 10, amount: 200 }], billing, remember: true, autoCount: 1 });
+    getStatus.mockResolvedValue({ data: temporary } as never);
+    const { unmount } = renderReturn();
+    await settle();
+    expect(screen.getByText('Abriremos de nuevo la ventana de pago en 30 s.')).toBeInTheDocument();
+    unmount();
+
+    rememberAttempt({ paymentId: 9, children: [{ student: 10, amount: 200 }], billing, remember: true, autoCount: 2 });
+    renderReturn();
+    await settle();
+    const block = screen.getByRole('region', { name: 'Reintento seguro' });
+    expect(block).toHaveTextContent('Ya intentamos de nuevo dos veces por usted.');
+    expect(block).toHaveTextContent('recargar en efectivo en la caja de cafetería');
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(screen.getByTestId('where').textContent).toBe('/portal/cafeteria/recarga/retorno?payment_id=9');
+    const manual = new URL(within(block).getByRole('link', { name: /Intentar de nuevo/ }).getAttribute('href') ?? '', 'http://x');
+    expect(Object.fromEntries(manual.searchParams)).toEqual(expect.objectContaining({ recarga: '200', hijo: '10', de: '9' }));
+  });
+
+  it('without this tab\'s data (a reload elsewhere, another device): the prefilled dialog only, no countdown', async () => {
+    vi.useFakeTimers();
+    getStatus.mockResolvedValue({ data: temporary } as never);
+    renderReturn();
+    await settle();
+    const block = screen.getByRole('region', { name: 'Reintento seguro' });
+    expect(block).toHaveTextContent('No se hizo ningún cargo.');
+    expect(within(block).queryByText(/Abriremos de nuevo/)).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(screen.getByTestId('where').textContent).toBe('/portal/cafeteria/recarga/retorno?payment_id=9');
+    expect(within(block).getByRole('link', { name: /Intentar de nuevo/ })).toBeInTheDocument();
+  });
+
+  it('«Cancelar» stops it for good, also when the page is opened again in this tab', async () => {
+    vi.useFakeTimers();
+    rememberAttempt({ paymentId: 9, children: [{ student: 10, amount: 200 }], billing, remember: true, autoCount: 0 });
+    getStatus.mockResolvedValue({ data: temporary } as never);
+    const { unmount } = renderReturn();
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(screen.getByTestId('where').textContent).toBe('/portal/cafeteria/recarga/retorno?payment_id=9');
+    unmount();
+    renderReturn();
+    await settle();
+    expect(screen.queryByText(/Abriremos de nuevo/)).toBeNull();
+    expect(screen.getByText(/Reintento automático cancelado/)).toBeInTheDocument();
+  });
+
+  it('never by itself when the card may have been charged, or for a reason the family must change', async () => {
+    vi.useFakeTimers();
+    rememberAttempt({ paymentId: 9, children: [{ student: 10, amount: 200 }], billing, remember: true, autoCount: 0 });
+    for (const reason of ['expired', 'superseded', 'bank_timeout', 'declined', 'cancelled', 'auth_3ds']) {
+      getStatus.mockResolvedValue({ data: { ...temporary, failure_reason: reason, retry_hint: '' } } as never);
+      const { unmount } = renderReturn();
+      await settle();
+      expect(screen.queryByRole('region', { name: 'Reintento seguro' }), reason).toBeNull();
+      expect(screen.queryByText(/Abriremos de nuevo/), reason).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      expect(screen.getByTestId('where').textContent, reason).toBe('/portal/cafeteria/recarga/retorno?payment_id=9');
+      unmount();
+    }
   });
 });

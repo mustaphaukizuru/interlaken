@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router-dom';
 
@@ -42,7 +42,7 @@ import { renderWithProviders } from '@/test/renderWithProviders';
 import { useSelectedChildStore } from '@/store/selectedChildStore';
 import { useAuthStore } from '@/store/authStore';
 import { OPEN_CHECKOUTS_KEY, OUTBOX_KEY, rememberOpenCheckout, resetBanorteOutboxForTests } from '@/lib/banorteOutbox';
-import { resetSafeRetryForTests } from '@/lib/safeRetry';
+import { attemptFor, cancelAutoRetry, rememberAttempt, resetSafeRetryForTests } from '@/lib/safeRetry';
 
 const emma = {
   id: 1,
@@ -396,5 +396,127 @@ describe('stored Banorte results on load and when the session ends', () => {
     expect(JSON.parse(localStorage.getItem(OUTBOX_KEY) ?? '[]')).toEqual([
       expect.objectContaining({ paymentId: 55, event: 'success', response: { data: 'cipher', status3D: '200' } }),
     ]);
+  });
+});
+
+describe('«Reintento seguro» in Cafetería (2026-12-07)', () => {
+  const billing = {
+    first_name: 'Ana', last_name: 'Pérez', street: 'Hidalgo', street_number: '12', street_number_2: '',
+    colonia: 'Centro', municipio: 'Tlalnepantla', city: 'Tlalnepantla', state: 'EM',
+    postal_code: '54000', phone: '5512345678', email: 'ana@familia.mx',
+  };
+  const remember55 = (autoCount = 0, cancelled = false) => {
+    rememberAttempt({ paymentId: 55, children: [{ student: 10, amount: 200 }], billing, remember: true, autoCount });
+    if (cancelled) cancelAutoRetry(55);
+  };
+
+  afterEach(() => vi.useRealTimers());
+
+  it('?reintento=: a new payment with the same child, amount and cardholder, straight into a new window', async () => {
+    remember55();
+    vi.mocked(cafeteriaApi.requestTopUp).mockResolvedValue({ data: { id: 2, payment_id: 56, checkout: lightbox } } as never);
+    await render('/portal/cafeteria?reintento=55');
+    await waitFor(() => expect(cafeteriaApi.requestTopUp).toHaveBeenCalledWith(
+      10, 200, 'online',
+      { billing, remember_billing: true, retry_of: 55, auto: true },
+      { idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/) },
+    ));
+    await waitFor(() => expect(openBanorteLightbox).toHaveBeenCalledTimes(1));
+    // No dialog: the family lands in Banorte's window.
+    expect(screen.queryByRole('dialog', { name: 'Recargar cafetería' })).toBeNull();
+    // The new payment counts one automatic retry.
+    expect(attemptFor(56)?.autoCount).toBe(1);
+    await waitFor(() => expect(screen.getByTestId('path').textContent).not.toContain('reintento'));
+  });
+
+  it('?reintento= after «Cancelar» or two automatic retries: the prefilled dialog, never sent by itself', async () => {
+    remember55(0, true);
+    const u = await render('/portal/cafeteria?reintento=55');
+    const dialog = await screen.findByRole('dialog', { name: 'Recargar cafetería' });
+    expect(within(dialog).getByLabelText('Monto (MXN)')).toHaveValue(200);
+    expect(within(dialog).getByText(/El intento anterior no se completó: Banorte no pudo procesar el pago en ese momento\./))
+      .toBeInTheDocument();
+    expect(cafeteriaApi.requestTopUp).not.toHaveBeenCalled();
+    // Pressed by the family: a manual retry linked to the failed payment.
+    await toReview(u);
+    await u.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    await waitFor(() => expect(cafeteriaApi.requestTopUp).toHaveBeenCalledWith(
+      10, 200, 'online', expect.objectContaining({ retry_of: 55 }), expect.anything()));
+    expect(vi.mocked(cafeteriaApi.requestTopUp).mock.calls[0][3]).not.toHaveProperty('auto');
+  });
+
+  it('?reintento= without this tab\'s data (another device): nothing is sent', async () => {
+    await render('/portal/cafeteria?reintento=55');
+    await screen.findByText('Emma Quintana');
+    await waitFor(() => expect(screen.getByTestId('path').textContent).not.toContain('reintento'));
+    expect(cafeteriaApi.requestTopUp).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('the server\'s limit (429 retry_limit): no countdown, the manual retry and the desk', async () => {
+    remember55();
+    vi.mocked(cafeteriaApi.requestTopUp).mockRejectedValueOnce({ isAxiosError: true, response: { status: 429, data: {
+      detail: 'Hubo varios intentos de pago para este alumno en los últimos 15 minutos.', code: 'retry_limit',
+    } } });
+    await render('/portal/cafeteria?reintento=55');
+    const block = await screen.findByRole('region', { name: 'Reintento seguro' });
+    expect(block).toHaveTextContent('Hubo varios intentos de pago para este alumno en los últimos 15 minutos.');
+    expect(block).toHaveTextContent('recargar en efectivo en la caja de cafetería');
+    expect(within(block).queryByText(/Abriremos de nuevo/)).toBeNull();
+    expect(within(block).getByRole('button', { name: /Intentar de nuevo/ })).toBeInTheDocument();
+    expect(cafeteriaApi.requestTopUp).toHaveBeenCalledTimes(1);
+  });
+
+  it('a window that never opens: retried by itself after 10 s, then 30 s, then manual only (2 automatic retries)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(openBanorteLightbox).mockRejectedValue(new Error('La ventana de pago de Banorte no respondió.'));
+    vi.mocked(cafeteriaApi.requestTopUp)
+      .mockResolvedValueOnce({ data: { id: 1, payment_id: 55, checkout: lightbox } } as never)
+      .mockResolvedValueOnce({ data: { id: 2, payment_id: 56, checkout: lightbox } } as never)
+      .mockResolvedValueOnce({ data: { id: 3, payment_id: 57, checkout: lightbox } } as never);
+    const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderWithProviders(<><CafeteriaPage /><PathProbe /></>, { route: '/portal/cafeteria?recarga=200&hijo=10' });
+    await screen.findByRole('dialog', { name: 'Recargar cafetería' });
+    await toReview(u);
+    await u.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+
+    expect(await screen.findByText('Abriremos de nuevo la ventana de pago en 10 s.')).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    await waitFor(() => expect(cafeteriaApi.requestTopUp).toHaveBeenCalledTimes(2));
+    const [, second] = vi.mocked(cafeteriaApi.requestTopUp).mock.calls;
+    // A new payment: auto, no link (the first never reached Banorte), a new key.
+    expect(second[3]).toEqual(expect.objectContaining({ auto: true, billing: expect.objectContaining({ postal_code: '54000' }) }));
+    expect(second[3]).not.toHaveProperty('retry_of');
+    expect(keyOf(second)).not.toBe(keyOf(vi.mocked(cafeteriaApi.requestTopUp).mock.calls[0]));
+
+    expect(await screen.findByText('Abriremos de nuevo la ventana de pago en 30 s.')).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    await waitFor(() => expect(cafeteriaApi.requestTopUp).toHaveBeenCalledTimes(3));
+
+    const block = await screen.findByRole('region', { name: 'Reintento seguro' });
+    await waitFor(() => expect(block).toHaveTextContent('Ya intentamos de nuevo dos veces por usted.'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(cafeteriaApi.requestTopUp).toHaveBeenCalledTimes(3);
+    expect(openBanorteLightbox).toHaveBeenCalledTimes(3);
+  });
+
+  it('Banorte\'s window open 10 minutes: one gentle notice that closing it and paying again is safe', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderWithProviders(<><CafeteriaPage /><PathProbe /></>, { route: '/portal/cafeteria?recarga=200&hijo=10' });
+    await screen.findByRole('dialog', { name: 'Recargar cafetería' });
+    await toReview(u);
+    await u.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    await waitFor(() => expect(openBanorteLightbox).toHaveBeenCalled());
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(9 * 60_000); });
+    expect(screen.queryByText('¿Sigue en la ventana de pago?')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    const notice = screen.getByText('¿Sigue en la ventana de pago?').closest('[role="status"]') as HTMLElement;
+    expect(notice).toHaveTextContent('puede cerrarla y pagar de nuevo sin riesgo: no se hace ningún cargo hasta que usted lo confirme.');
+    // Beside Banorte's window on wide screens, in the page on phones: never a dialog over it.
+    expect(notice.className).toContain('lg:fixed');
+    await u.click(within(notice).getByRole('button', { name: 'Ocultar este aviso' }));
+    expect(screen.queryByText('¿Sigue en la ventana de pago?')).toBeNull();
   });
 });
