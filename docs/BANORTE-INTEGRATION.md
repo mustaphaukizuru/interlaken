@@ -510,6 +510,9 @@ refused all 32 attempts, none was charged; fixed by #340).
 1. **A charge is never retried automatically.** A Banorte sale is single-use
    per `controlNumber`. A new attempt is always a new `Payment` the family
    starts, and it supersedes the open one (`reuse_or_clear_cafeteria_checkout`).
+   The portal may open a new Banorte window by itself after a temporary
+   failure («Reintento seguro», 9.7), but the family still types the card and
+   approves it: the platform never charges by itself.
 2. **Only idempotent work is retried:** the result report (the frontend
    retries `POST /payments/banorte/result/`), reads, the server-side Loyverse
    load (`loyverse_push`) and emails.
@@ -648,3 +651,72 @@ New `failure_reason` keys for the frontend's labels: `auth_3ds`,
   be retried forever without anyone hearing of it) and emails the admins once
   a day per kind of error. The write is still the full customer record with
   the absolute balance. Front-desk top-ups keep 24 tries every 5 minutes.
+
+### 9.7 «Reintento seguro» (2026-12-07)
+
+Written after 2026-12-07 09:04: a family left Banorte's window open 35
+minutes, Banorte answered `onError` id 3 «Por el momento no se pudo realizar
+la operación. Intente más tarde» (`bank_unavailable`, #345), nothing was
+charged, and their own second attempt was approved 15 seconds later.
+
+**What it is.** The platform never charges by itself: the card is typed in
+Banorte's window and 3-D Secure needs the cardholder. An automatic retry
+starts a **new** `Payment` (new `Idempotency-Key`, new `controlNumber`, new
+checkout) with the same children, amounts and cardholder data, and opens
+Banorte's window again for the family.
+
+**When the portal retries by itself** (frontend `lib/safeRetry.ts`, block
+`components/portal/SafeRetry.tsx`):
+
+- Only when nothing was charged **and** the cause is temporary:
+  `bank_unavailable`, or Banorte's window never opened here (its scripts did
+  not load: nothing reached Banorte).
+- A visible countdown on the return page or on Cafetería: «Abriremos de nuevo
+  la ventana de pago en 10 s» for the first automatic retry, 30 s for the
+  second, with «Reintentar ahora» and «Cancelar» (for good). It pauses while
+  the app is in the background, is announced once (`aria-live` polite) and
+  has no animation under reduced motion.
+- At most **2 automatic retries per top-up**; then the manual «Intentar de
+  nuevo» only, plus the cafetería desk.
+- The data it reuses (children, amounts, cardholder data, automatic retries
+  so far) is kept in `sessionStorage` for that tab only, never in
+  `localStorage`, and never card data. Without it (a reload in another tab,
+  another device) the portal opens the prefilled dialog and never submits by
+  itself.
+- **Never** for `expired`, `superseded`, `bank_timeout` or a pending payment
+  (`retry_hint` `check_statement`): the card may have been charged, so the
+  page keeps «no pague de nuevo todavía».
+- Other no-charge reasons (`cancelled`, `declined`, `auth_3ds`,
+  `card_invalid`, `card_not_accepted`, `billing_incomplete`, `not_found`,
+  `config_error`) keep the one-tap «Intentar de nuevo» with its advice and no
+  countdown: the family must change something, or has chosen to stop.
+- Banorte's window open 10 minutes without a result: one gentle notice that
+  it may expire and that closing it and paying again is safe (in the page on
+  phones, in a corner beside the window on wide screens).
+
+**Server guard** (`payments/retry.py`), so the limits do not live only in the
+browser. Both start endpoints accept two optional body fields:
+
+| Field | Meaning |
+|---|---|
+| `retry_of` | The payment this one retries. Must be the caller's family's, `failed`, never for a reason in `check_statement` (`expired`, `superseded`, `bank_timeout`), and for the same children and amounts. |
+| `auto` | `true` when the portal started it by itself (the countdown, or «Reintentar ahora»). `auto` without `retry_of` is a window that never opened: nothing to link. |
+
+| Answer | `code` | When |
+|---|---|---|
+| 400 | `retry_invalid` | `retry_of` is not a number, or `auto` is not true/false |
+| 400 | `retry_not_found` | `retry_of` is not one of the caller's family's payments |
+| 400 | `retry_not_failed` | the payment did not fail (pending, approved, refunded) |
+| 400 | `retry_may_be_charged` | it failed for a `check_statement` reason |
+| 400 | `retry_mismatch` | other children or amounts |
+| 429 | `retry_limit` | `auto`: already 2 automatic retries in the chain, or 3 payments for one of the children in the last 15 minutes |
+
+Manual retries (`auto` false or absent) are not capped by this. The existing
+rules all still apply: supersede, `Idempotency-Key`, $1,000 per child and
+$2,000 per payment, `check_params`.
+
+**The link** is kept in `Payment.gateway_raw` (`retry_of`, `auto_retry`; no
+migration). Every settlement rewrites `gateway_raw`, so `Payment.save` puts
+the link back. The staff ledger (`AdminPaymentSerializer`: `retry_of`,
+`auto_retry`) shows «Reintento del pago #N (automático)» under the status in
+Pagos.
