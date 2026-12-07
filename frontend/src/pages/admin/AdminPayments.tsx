@@ -25,8 +25,9 @@ const STATUS_OPTIONS = PAYMENT_STATUS_OPTIONS;
 const GATEWAY_OPTIONS = Object.entries(GATEWAY_LABELS).map(([value, label]) => ({ value, label }));
 // Failures that are a real "no" from the bank or a set-up error. Cancelled,
 // expired and superseded attempts are not counted as failed payments. A card
-// 3-D Secure refused, or one not valid for online purchases, is a rejection too.
-const HARD_FAILURES = ['declined', 'config_error', 'auth_3ds', 'card_invalid'];
+// 3-D Secure refused, or one not valid for online purchases, is a rejection too,
+// and so is an attempt Banorte could not process at that moment.
+const HARD_FAILURES = ['declined', 'config_error', 'auth_3ds', 'card_invalid', 'bank_unavailable'];
 
 /** /admin/pagos — gateway ledger: every online top-up, filters, totals, export (BACKLOG P1-D9).
  *  Refunds and cash approvals stay in the Cafetería console (money moves in one place).

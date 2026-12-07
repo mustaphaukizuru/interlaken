@@ -68,6 +68,12 @@ export const PAYMENT_FAILURE: Record<string, { label: string; variant: BadgeVari
     label: 'Faltan datos del titular de la tarjeta', variant: 'warning', family: 'Faltan datos del titular de la tarjeta',
     help: 'Los datos del titular de la tarjeta están incompletos; no se hizo ningún cargo. Revise el paso «Titular de la tarjeta» e intente de nuevo.',
   },
+  // Banorte answered «Por el momento no se pudo realizar la operación. Intente
+  // más tarde» (2026-12-07): temporary, on the bank's side, not a set-up error.
+  bank_unavailable: {
+    label: 'Banorte no pudo procesar el pago en ese momento', variant: 'warning', family: 'Banorte no pudo procesar el pago en ese momento',
+    help: 'Banorte no pudo procesar el pago en ese momento; no se hizo ningún cargo. Intente de nuevo en unos minutos. Si la ventana de pago estuvo abierta mucho tiempo, ábrala de nuevo y termine el pago sin pausas.',
+  },
 };
 
 /** `failure.family` inside a sentence: only the first letter lowered («3-D Secure» stays). */
@@ -95,6 +101,7 @@ export const RETRY_HINT_COPY: Record<string, string> = {
 export const REASON_RETRY_HINT: Record<string, string> = {
   cancelled: 'try_again',
   not_found: 'try_again',
+  bank_unavailable: 'try_again',
   declined: 'another_card',
   auth_3ds: 'another_card',
   card_invalid: 'another_card',

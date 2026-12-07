@@ -342,7 +342,7 @@ export interface BanorteOperation {
 /** Why a failed payment failed (backend `FAILURE_LABELS`). */
 export type PaymentFailureReason =
   | 'cancelled' | 'expired' | 'superseded' | 'declined' | 'card_not_accepted' | 'bank_timeout' | 'config_error'
-  | 'not_found' | 'auth_3ds' | 'card_invalid' | 'billing_incomplete';
+  | 'not_found' | 'auth_3ds' | 'card_invalid' | 'billing_incomplete' | 'bank_unavailable';
 
 /** How the browser opens the checkout (`POST /cafeteria/topup/` → `checkout`). */
 export type CheckoutStart =
