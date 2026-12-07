@@ -126,6 +126,17 @@ Other measures:
   configuración» (soft, nothing charged) and emails the admins, any other error
   in Banorte's window emails them too («error en la ventana de pago»), and the
   family's page never stays «Abriendo pago seguro…» after an error.
+- **Not every `operationError` is ours.** Only a text that blames the request
+  («Revise parámetros de envío», «El campo …») is «Error de configuración».
+  `operationError : Por el momento no se pudo realizar la operación. Intente más
+  tarde.` means Banorte could not run the operation at that moment: first seen
+  2026-12-07, when a family left Banorte's window open 35 minutes before
+  paying; their next attempt was approved 15 seconds later. It closes the
+  payment as «Banorte no pudo procesar el pago en ese momento»
+  (`bank_unavailable`, soft, nothing charged, hint `try_again`) and does not
+  email the admins. An `operationError` text we have never seen closes the same
+  way and emails them once («error en la ventana de pago»). If Banorte really is
+  down, the hourly card success-rate alert says so.
 - Only the payer's family or an admin may report a result for a payment;
   the endpoint is rate limited.
 - CSP allows `https://multicobros.banorte.com` for scripts, styles, XHR, the

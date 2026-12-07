@@ -582,9 +582,34 @@ def interpret_result(checkout, browser_event: str, response: dict) -> ResultOutc
                 "(credenciales, certificado o terminal).",
             )
         message = _short(response.get("message") or "", 200)
-        if browser_event == "error" and (
+        operation_error = browser_event == "error" and (
             str(response.get("id")) == "3" or message.lower().startswith("operationerror")
-        ):
+        )
+        from ..models import is_params_error
+
+        if operation_error and not is_params_error(message):
+            # checkoutV2.js "operationError" that does NOT blame our request:
+            # Banorte could not run the operation right now («Por el momento no
+            # se pudo realizar la operación. Intente más tarde», 2026-12-07,
+            # after the window sat open 35 minutes; the family's next attempt
+            # was approved 15 s later). Temporary and on Banorte's side: closed
+            # at once, soft (an approval would still be credited), and NOT a
+            # set-up error. The admins are not emailed for the known text; an
+            # unknown one reaches them once («error en la ventana de pago»), and
+            # repeated failures trip the card success-rate alert.
+            detail = message or "sin mensaje"
+            known = "por el momento" in message.lower() or "intente" in message.lower()
+            fields["last_error"] = _short(
+                f"Banorte no pudo procesar la operación en ese momento: {detail}", 255
+            )
+            return ResultOutcome(
+                PaymentEvent(
+                    payment_id, "failed", None, {"banorte": outer}, stage="bank_unavailable"
+                ),
+                fields,
+                lightbox_error="" if known else f"operationError sin clasificar: {detail}",
+            )
+        if operation_error:
             # checkoutV2.js "operationError": Banorte refused the request we
             # built («Revise parámetros de envío…») before charging the card.
             # Our set-up, never the family's card (32 attempts, 0 charges, on

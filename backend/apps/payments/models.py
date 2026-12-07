@@ -8,6 +8,8 @@ the top-up flow and settled from Banorte's encrypted checkout result (see
 
 Banorte is the only payment gateway (decision 2026-10-13).
 """
+import re
+
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
 from django.utils import timezone
@@ -35,7 +37,23 @@ FAILURE_LABELS = {
     'auth_3ds': 'Autenticación 3-D Secure no completada',
     'card_invalid': 'Tarjeta no válida o vencida',
     'billing_incomplete': 'Faltan datos del titular de la tarjeta',
+    # Banorte's window answered ``operationError`` WITHOUT «Revise parámetros de
+    # envío»: Banorte could not run the operation right now («Por el momento no
+    # se pudo realizar la operación. Intente más tarde», seen 2026-12-07 after
+    # the window sat open 35 minutes). Temporary and on Banorte's side: nothing
+    # charged, the next attempt was approved. Not a set-up error.
+    'bank_unavailable': 'Banorte no pudo procesar el pago en ese momento',
 }
+# ``operationError`` texts that mean OUR request was wrong (a set-up error the
+# admins must fix), as opposed to Banorte being temporarily unable to operate.
+_PARAMS_ERROR_RE = re.compile(r'revise\s+par[aá]metros|\bel\s+campo\b', re.I)
+
+
+def is_params_error(message) -> bool:
+    """True when Banorte's ``operationError`` text blames the request we sent."""
+    return bool(_PARAMS_ERROR_RE.search(str(message or '')))
+
+
 _STAGE_REASONS = {
     'cancel': 'cancelled',
     'expire': 'expired',
@@ -49,6 +67,7 @@ _STAGE_REASONS = {
     'auth_3ds': 'auth_3ds',
     'card_invalid': 'card_invalid',
     'billing_incomplete': 'billing_incomplete',
+    'bank_unavailable': 'bank_unavailable',
 }
 
 # What the family can do after a failed payment (``Payment.retry_hint``, the
@@ -77,6 +96,8 @@ RETRY_HINTS = {
     'auth_3ds': 'another_card',
     'card_invalid': 'another_card',
     'billing_incomplete': 'check_billing',
+    # Banorte could not operate for a moment: the same card works a minute later.
+    'bank_unavailable': 'try_again',
 }
 # «Same amount, minutes apart»: how far back an approval makes a decline look
 # like Banorte's duplicate rule.
@@ -187,9 +208,10 @@ class Payment(models.Model):
     # final.
     # 3-D Secure stops (auth_3ds, card_invalid, billing_incomplete) charged
     # nothing either; soft like a cancel, so a genuine approval is credited.
+    # bank_unavailable: Banorte could not run the operation at that moment.
     SOFT_FAIL_STAGES = frozenset({
         'expire', 'supersede', 'create_checkout', 'cancel', 'bank_timeout', 'not_found',
-        'mc_declined', 'auth_3ds', 'card_invalid', 'billing_incomplete'})
+        'mc_declined', 'auth_3ds', 'card_invalid', 'billing_incomplete', 'bank_unavailable'})
 
     FAILURE_LABELS = FAILURE_LABELS
 
@@ -228,6 +250,14 @@ class Payment(models.Model):
         if self.status != self.Status.FAILED:
             return ''
         stage = self.failure_stage()
+        if stage == 'create_checkout':
+            # Until 2026-12-07 every ``operationError`` was stored under this
+            # stage. One that does not blame our request was Banorte being
+            # temporarily unable to operate, not a set-up error: read it so.
+            banorte = self.gateway_raw.get('banorte') if isinstance(self.gateway_raw, dict) else None
+            message = str(banorte.get('message') or '') if isinstance(banorte, dict) else ''
+            if message.lower().startswith('operationerror') and not is_params_error(message):
+                return 'bank_unavailable'
         if stage in _STAGE_REASONS:
             return _STAGE_REASONS[stage]
         checkout = self.banorte_checkout()
