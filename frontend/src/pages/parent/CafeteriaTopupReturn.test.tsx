@@ -330,7 +330,7 @@ describe('CafeteriaTopupReturn after a payment that did not go through (2026-12-
     expect(screen.getByText(/Puede intentar con otra tarjeta desde Cafetería/)).toBeInTheDocument();
     const url = retryLink();
     expect(url.pathname).toBe('/portal/cafeteria');
-    expect(Object.fromEntries(url.searchParams)).toEqual({ recarga: '200', hijo: '10', motivo: 'declined' });
+    expect(Object.fromEntries(url.searchParams)).toEqual({ recarga: '200', hijo: '10', motivo: 'declined', de: '9' });
   });
 
   it('several children: the same children and amounts', async () => {
@@ -344,7 +344,7 @@ describe('CafeteriaTopupReturn after a payment that did not go through (2026-12-
     renderAt('?payment_id=77');
     await screen.findByText('La recarga no se completó: cancelado');
     expect(Object.fromEntries(retryLink().searchParams)).toEqual({
-      recarga: 'varios', hijos: '10:100,12:150.50', motivo: 'cancelled',
+      recarga: 'varios', hijos: '10:100,12:150.50', motivo: 'cancelled', de: '77',
     });
   });
 
@@ -418,7 +418,7 @@ describe('CafeteriaTopupReturn after a payment that did not go through (2026-12-
     // The hint is the reason's usual one: the help already says it.
     expect(screen.queryByText('Le sugerimos intentar con otra tarjeta Visa o Mastercard.')).toBeNull();
     expect(Object.fromEntries(retryLink().searchParams)).toEqual({
-      recarga: '200', hijo: '10', motivo: 'auth_3ds', consejo: 'another_card',
+      recarga: '200', hijo: '10', motivo: 'auth_3ds', consejo: 'another_card', de: '9',
     });
   });
 

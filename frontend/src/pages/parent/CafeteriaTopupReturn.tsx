@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { formatMXN } from '@/lib/format';
 import { CheckCircle2, XCircle, Clock, Coffee, Download, RefreshCw, RotateCcw, SearchX } from 'lucide-react';
@@ -15,6 +15,10 @@ import {
 } from '@/lib/status/payment';
 import { apiErrorStatus } from '@/lib/apiErrors';
 import { flushBanorteOutbox, forgetOpenCheckout } from '@/lib/banorteOutbox';
+import { SafeRetry } from '@/components/portal/SafeRetry';
+import {
+  attemptFor, AUTO_RETRY_MAX, AUTO_RETRY_REASONS, autoRetryDelay, canAutoRetry, cancelAutoRetry,
+} from '@/lib/safeRetry';
 import { retryChildrenFromPayment, retrySearch, UNCONFIRMED, type RetryChild } from '@/lib/topupRetry';
 import { applyNotice, applyPhrase, applyPhraseShort, DEFAULT_WHATSAPP, formatWhatsapp, whatsappHref } from '@/lib/topupApply';
 import type { Payment, PaymentChild } from '@/types';
@@ -84,6 +88,9 @@ export default function CafeteriaTopupReturn() {
   const [retryChildren, setRetryChildren] = useState<RetryChild[]>([]);
   // «Consultar de nuevo» is asking.
   const [checking, setChecking] = useState(false);
+  // «Cancelar» on the «Reintento seguro» countdown re-reads this tab's attempt.
+  const [retryVersion, setRetryVersion] = useState(0);
+  const navigate = useNavigate();
   const outcome: Outcome = paymentId ? polledOutcome : 'failed';
 
   // The school's WhatsApp and load time for the "por aplicar" message.
@@ -213,14 +220,22 @@ export default function CafeteriaTopupReturn() {
   const cafeteriaHome = ownWallet ? myCafeteria : '/portal/cafeteria';
   // The server's advice for the next attempt (ignored when absent or unknown).
   const knownHint = retryHint && RETRY_HINT_COPY[retryHint] ? retryHint : '';
-  const retryTo = `${cafeteriaHome}${retrySearch(retryChildren, {
-    reason: outcome === 'pending' ? UNCONFIRMED : failureReason,
-    hint: knownHint,
-  })}`;
   // Banorte never answered (expired, superseded, no answer from the bank): the
   // card may have been charged, so no one-tap «Intentar de nuevo», only the advice.
   const failedHint = outcome === 'failed' ? retryHintFor(failureReason, knownHint) : '';
-  const offerRetry = outcome === 'pending' || (outcome === 'failed' && quickRetryAllowed(failureReason, knownHint));
+  const failedRetryable = outcome === 'failed' && quickRetryAllowed(failureReason, knownHint);
+  const offerRetry = outcome === 'pending' || failedRetryable;
+  const retryTo = `${cafeteriaHome}${retrySearch(retryChildren, {
+    reason: outcome === 'pending' ? UNCONFIRMED : failureReason,
+    hint: knownHint,
+    // A failed payment where nothing was charged: the new one is linked to it (`retry_of`).
+    retryOf: failedRetryable && paymentId ? Number(paymentId) : undefined,
+  })}`;
+  // «Reintento seguro»: Banorte could not operate for a moment and nothing was
+  // charged. With this tab's attempt data, a countdown opens a new window
+  // (CafeteriaPage ?reintento=); without it, the manual prefilled dialog.
+  const safeRetry = outcome === 'failed' && AUTO_RETRY_REASONS.has(failureReason);
+  const attempt = safeRetry && paymentId ? attemptFor(Number(paymentId)) : null;
   // Said when it adds to the reason's own help: «no pague de nuevo todavía»,
   // or a hint the server chose for this payment (one payment for siblings).
   const hintCopy = failedHint === 'check_statement'
@@ -393,7 +408,18 @@ export default function CafeteriaTopupReturn() {
                 {checking ? 'Consultando…' : 'Consultar de nuevo'}
               </button>
             )}
-            {offerRetry ? (
+            {safeRetry ? (
+              <SafeRetry
+                key={`${paymentId}-${retryVersion}`}
+                auto={canAutoRetry(failureReason, attempt)}
+                delaySeconds={autoRetryDelay(attempt?.autoCount ?? 0)}
+                limitReached={(attempt?.autoCount ?? 0) >= AUTO_RETRY_MAX}
+                cancelled={attempt?.cancelled}
+                onRetryNow={() => navigate(`${cafeteriaHome}?reintento=${paymentId}`)}
+                onCancel={() => { cancelAutoRetry(Number(paymentId)); setRetryVersion((v) => v + 1); }}
+                manualHref={retryTo}
+              />
+            ) : offerRetry ? (
               // The same child and amount (or children and amounts) in the
               // top-up dialog; the family presses «Ir a pagar» again.
               <Link

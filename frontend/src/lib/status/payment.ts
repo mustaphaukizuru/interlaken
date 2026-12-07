@@ -76,8 +76,12 @@ export const PAYMENT_FAILURE: Record<string, { label: string; variant: BadgeVari
   },
 };
 
-/** `failure.family` inside a sentence: only the first letter lowered («3-D Secure» stays). */
-export const familyReasonInline = (family: string) => family.charAt(0).toLowerCase() + family.slice(1);
+/**
+ * `failure.family` inside a sentence: only the first letter lowered («3-D
+ * Secure» stays), and never a name («Banorte no pudo…»).
+ */
+export const familyReasonInline = (family: string) =>
+  /^(Banorte|American Express|Visa|Mastercard)\b/.test(family) ? family : family.charAt(0).toLowerCase() + family.slice(1);
 
 /**
  * What the family can do on the next attempt, by the server's `retry_hint`

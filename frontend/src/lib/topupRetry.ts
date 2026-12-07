@@ -8,6 +8,7 @@
  *   one child   /portal/cafeteria?recarga=200&hijo=10
  *   several     /portal/cafeteria?recarga=varios&hijos=10:100,12:150
  *   and why     &motivo=<failure_reason | sin_confirmar>&consejo=<retry_hint>
+ *   linked      &de=<payment_id> (a failed payment retried by hand: `retry_of`)
  *
  * CafeteriaPage reads and removes these parameters (see its ?recarga= effect).
  */
@@ -26,8 +27,14 @@ const MAX_CHILDREN = 10;
 
 const amountText = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 
-/** The query string (with `?`) that re-opens the top-up for these children. */
-export function retrySearch(children: RetryChild[], why: { reason?: string; hint?: string } = {}): string {
+/**
+ * The query string (with `?`) that re-opens the top-up for these children.
+ * `retryOf` (`&de=`): the failed payment this retries, sent to the server as
+ * `retry_of` while the dialog still holds the same children and amounts.
+ */
+export function retrySearch(
+  children: RetryChild[], why: { reason?: string; hint?: string; retryOf?: number } = {},
+): string {
   const params = new URLSearchParams();
   if (children.length === 1) {
     params.set('recarga', amountText(children[0].amount));
@@ -40,7 +47,16 @@ export function retrySearch(children: RetryChild[], why: { reason?: string; hint
   }
   if (why.reason) params.set('motivo', why.reason);
   if (why.hint) params.set('consejo', why.hint);
+  if (why.retryOf) params.set('de', String(why.retryOf));
   return `?${params.toString()}`;
+}
+
+/** The same children with the same amounts, in any order. */
+export function sameChildren(a: RetryChild[], b: RetryChild[]): boolean {
+  if (a.length !== b.length) return false;
+  const key = (c: RetryChild) => `${c.student}:${Math.round(c.amount * 100)}`;
+  const left = a.map(key).sort();
+  return b.map(key).sort().every((k, i) => k === left[i]);
 }
 
 /** Who and how much a payment was for, from the payment API (one child, or `children`). */

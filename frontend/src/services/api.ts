@@ -830,14 +830,14 @@ export const cafeteriaApi = {
    * Payment (a 409 carrying `payment_id` means that one is still running).
    */
   requestTopUp: (studentId: number, amount: number, method: string,
-    extra: { billing?: Record<string, string>; remember_billing?: boolean } = {},
+    extra: TopUpExtra = {},
     opts: { idempotencyKey?: string } = {}) =>
     api.post<{ id: number; payment_id?: number; checkout?: CheckoutStart; redirect_url?: string }>(
       '/cafeteria/topup/', { student: studentId, amount, method, ...extra }, idempotencyHeaders(opts)),
 
   /** «Recargar a varios hijos en un solo pago» (D3): one card payment, one top-up per child. */
   requestTopUpMulti: (children: { student: number; amount: number }[],
-    extra: { billing?: Record<string, string>; remember_billing?: boolean } = {},
+    extra: TopUpExtra = {},
     opts: { idempotencyKey?: string } = {}) =>
     api.post<{ payment_id: number; amount: string; checkout?: CheckoutStart; redirect_url?: string;
       children: { topup_id: number; student: number; amount: string }[] }>(
@@ -952,6 +952,18 @@ export function downloadBlob(data: Blob, filename: string) {
   a.click();
   a.remove();
   window.URL.revokeObjectURL(url);
+}
+
+/**
+ * Body fields of a card top-up besides the children: the cardholder, and for
+ * «Reintento seguro» the payment it retries (`retry_of`) and whether the
+ * portal started it by itself (`auto`), checked by the server (payments/retry.py).
+ */
+export interface TopUpExtra {
+  billing?: Record<string, string>;
+  remember_billing?: boolean;
+  retry_of?: number;
+  auto?: boolean;
 }
 
 /**

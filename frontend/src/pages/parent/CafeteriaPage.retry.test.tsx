@@ -42,6 +42,7 @@ import { renderWithProviders } from '@/test/renderWithProviders';
 import { useSelectedChildStore } from '@/store/selectedChildStore';
 import { useAuthStore } from '@/store/authStore';
 import { OPEN_CHECKOUTS_KEY, OUTBOX_KEY, rememberOpenCheckout, resetBanorteOutboxForTests } from '@/lib/banorteOutbox';
+import { resetSafeRetryForTests } from '@/lib/safeRetry';
 
 const emma = {
   id: 1,
@@ -81,6 +82,7 @@ async function toReview(u: ReturnType<typeof userEvent.setup>) {
 beforeEach(() => {
   vi.clearAllMocks();
   resetBanorteOutboxForTests();
+  resetSafeRetryForTests();
   localStorage.clear();
   useSelectedChildStore.setState({ childId: null });
   vi.mocked(cafeteriaApi.getMyBalance).mockResolvedValue({ data: [emma, leo] } as never);
@@ -329,21 +331,28 @@ describe('«Pago sin confirmar»: a Banorte window with no answer', () => {
     expect(screen.getByTestId('path').textContent).not.toContain('retorno');
   });
 
-  it('a window that could not open: nothing charged, «Intentar de nuevo» with the same values', async () => {
+  it('a window that could not open: nothing charged, «Reintento seguro»; cancelled, «Intentar de nuevo» with the same values', async () => {
     vi.mocked(openBanorteLightbox).mockRejectedValueOnce(new Error('La ventana de pago de Banorte no respondió.'));
     const u = await render('/portal/cafeteria?recarga=200&hijo=10');
     await screen.findByRole('dialog', { name: 'Recargar cafetería' });
     await toReview(u);
     await u.click(screen.getByRole('button', { name: 'Ir a pagar' }));
 
-    const alert = (await screen.findByText('No se pudo abrir la ventana de pago de Banorte')).closest('[role="alert"]') as HTMLElement;
-    expect(alert).toHaveTextContent('No se hizo ningún cargo.');
+    const block = await screen.findByRole('region', { name: 'Reintento seguro' });
+    expect(block).toHaveTextContent('No se pudo abrir la ventana de pago de Banorte');
+    expect(block).toHaveTextContent('No se hizo ningún cargo.');
+    expect(block).toHaveTextContent('Abriremos de nuevo la ventana de pago en 10 s.');
     // Not «sin confirmar»: the window never opened.
     expect(screen.queryByText(/sin confirmar/)).toBeNull();
     expect(localStorage.getItem(OPEN_CHECKOUTS_KEY)).toBeNull();
-    await u.click(within(alert).getByRole('button', { name: 'Intentar de nuevo' }));
+
+    await u.click(within(block).getByRole('button', { name: 'Cancelar' }));
+    expect(block).toHaveTextContent('Reintento automático cancelado.');
+    await u.click(within(block).getByRole('button', { name: 'Intentar de nuevo' }));
     const dialog = await screen.findByRole('dialog', { name: 'Recargar cafetería' });
     expect(within(dialog).getByLabelText('Monto (MXN)')).toHaveValue(200);
+    // Never sent by itself.
+    expect(cafeteriaApi.requestTopUp).toHaveBeenCalledTimes(1);
   });
 
   it('two tabs: the review says the same child already has a window open', async () => {
