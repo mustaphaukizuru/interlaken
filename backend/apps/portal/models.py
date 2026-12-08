@@ -96,7 +96,8 @@ class Notification(models.Model):
                      'Announcement', on_delete=models.SET_NULL,
                      null=True, blank=True, related_name='notifications')
     # NULL until email + web-push for this notification have been dispatched.
-    # notify() (per-user) sends inline and stamps this immediately; bulk fan-out
+    # notify() (per-user) sends inline and stamps this immediately, unless its
+    # email fails: then the row stays NULL for the cron to retry; bulk fan-out
     # (fanout_announcement) leaves it NULL for the dispatch_notifications cron to
     # deliver in batches — a school-wide blast can't run inside a web request.
     delivered_at = models.DateTimeField(null=True, blank=True, db_index=True)
