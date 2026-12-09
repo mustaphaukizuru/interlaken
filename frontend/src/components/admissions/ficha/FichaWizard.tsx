@@ -191,7 +191,9 @@ export function FichaWizard({ copy, onView, downloadSlot }: FichaWizardProps) {
   const stepOf = useCallback((key: string) => schema?.steps.find((s) => s.key === key), [schema]);
 
   // Focus the new heading (and bring the wizard into view) after every move.
-  useEffect(() => {
+  // In the same step as the render, not after paint: a later focus left a gap
+  // in which a field that had just been focused lost the focus to the heading.
+  useLayoutEffect(() => {
     if (!moved.current) return;
     moved.current = false;
     setTyping(false);
