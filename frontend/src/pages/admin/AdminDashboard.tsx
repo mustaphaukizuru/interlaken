@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
+import { lazyWithRetry } from '@/lib/chunkRetry';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Users, CreditCard, ArrowRight, Bell, Coffee, Activity } from 'lucide-react';
@@ -23,7 +24,7 @@ import type { AnalyticsPayload } from '@/types/analytics';
 import { DataTable } from '@/components/ui/DataTable';
 
 // Recharts loads only when this dashboard renders (keeps it off the main bundle).
-const ChartsSection = lazy(() => import('@/components/staff/ChartsSection'));
+const ChartsSection = lazyWithRetry(() => import('@/components/staff/ChartsSection'));
 
 /** Quiet ways into the console (links, not competing buttons). */
 const SHORTCUTS: { to: string; label: string }[] = [

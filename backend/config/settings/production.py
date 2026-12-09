@@ -38,6 +38,20 @@ if ERROR_ALERT_EMAILS:
     }
     for _logger in ('django.request', 'apps'):
         LOGGING['loggers'][_logger]['handlers'] = [*LOGGING['loggers'][_logger]['handlers'], 'error_alert']
+    # Browser error reports (apps/core/client_errors.py) arrive from the public
+    # internet. They get a handler of their own with a low ceiling, so a flood
+    # of them can never use up the hourly budget of the server's own alerts.
+    LOGGING['handlers']['client_error_alert'] = {
+        'class': 'apps.core.error_alerts.ErrorAlertHandler',
+        'level': 'ERROR',
+        'filters': ['request_id'],
+        'max_per_hour': 4,
+    }
+    LOGGING['loggers']['apps.core.client_errors'] = {
+        'handlers': ['console', 'client_error_alert'],
+        'level': LOG_LEVEL,
+        'propagate': False,
+    }
 
 # ── Rate-limit counter store ──────────────────────────────────────────────
 # django-ratelimit counts in the cache; the default LocMemCache is per-process,

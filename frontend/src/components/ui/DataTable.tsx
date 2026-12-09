@@ -10,6 +10,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { ColumnControls } from '@/components/admin/ColumnControls';
 import { ADMIN_PAGE_SIZE } from '@/lib/pagination';
+import { decideFit, newFitMemory } from '@/lib/tableFit';
 import { plural, singularOf } from '@/lib/plural';
 import { useTablePrefs } from '@/hooks/useTablePrefs';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -166,11 +167,13 @@ export function DataTable<Row>({
   // ── fit to the box (A6, live check 2026-12-02) ──
   // Low-priority columns stay out of the phone cards, and leave the table
   // first when it is wider than its box (1,359 px of Alumnos in a 904 px
-  // column at 1280). `squeezed` remembers the width they needed, so they come
-  // back as soon as there is room again. «Columnas» can bring one back anyway
-  // (`forced`, for this visit only); the table then scrolls, with a cue.
+  // column at 1280). `fitRef` remembers the width they needed, so they come
+  // back when there is room again, with some to spare: the room depends on the
+  // answer (a scroll bar comes and goes), see lib/tableFit. «Columnas» can bring
+  // one back anyway (`forced`, for this visit only); the table then scrolls,
+  // with a cue.
   const [squeezed, setSqueezed] = useState(false);
-  const neededRef = useRef(0);
+  const fitRef = useRef(newFitMemory());
   const [forced, setForced] = useState<ReadonlySet<string>>(() => new Set());
   const force = useCallback((id: string, shown: boolean) => setForced((prev) => {
     const next = new Set(prev);
@@ -347,13 +350,9 @@ export function DataTable<Row>({
       const avail = wrap.clientWidth;
       const width = table.offsetWidth;
       if (isMd && avail > 0) {
-        if (!squeezed && canSqueeze && width > avail + 1) {
-          neededRef.current = width;
-          setSqueezed(true);
-          return;
-        }
-        if (squeezed && avail >= neededRef.current) {
-          setSqueezed(false);
+        const step = decideFit(fitRef.current, { squeezed, canSqueeze, avail, width, now: performance.now() });
+        if (step) {
+          setSqueezed(step === 'squeeze');
           return;
         }
       }

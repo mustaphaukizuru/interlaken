@@ -1,9 +1,10 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
+import { lazyWithRetry } from '@/lib/chunkRetry';
 import { FileUp } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
 // Its own chunk: downloaded on the first click, never by the console's other tabs.
-const MulticobrosUploadDialog = lazy(() => import('./MulticobrosUploadDialog'));
+const MulticobrosUploadDialog = lazyWithRetry(() => import('./MulticobrosUploadDialog'));
 
 /** «Subir reporte de MultiCobros»: verify the day's card approvals from one export. */
 export function MulticobrosUploadButton({ className }: { className?: string }) {

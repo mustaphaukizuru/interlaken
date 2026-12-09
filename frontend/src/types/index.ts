@@ -342,7 +342,7 @@ export interface BanorteOperation {
 /** Why a failed payment failed (backend `FAILURE_LABELS`). */
 export type PaymentFailureReason =
   | 'cancelled' | 'expired' | 'superseded' | 'declined' | 'card_not_accepted' | 'bank_timeout' | 'config_error'
-  | 'not_found' | 'auth_3ds' | 'card_invalid' | 'billing_incomplete';
+  | 'not_found' | 'auth_3ds' | 'card_invalid' | 'billing_incomplete' | 'bank_unavailable';
 
 /** How the browser opens the checkout (`POST /cafeteria/topup/` → `checkout`). */
 export type CheckoutStart =
@@ -445,6 +445,10 @@ export interface Payment {
   mode?: string;
   simulation?: boolean;
   needs_verification?: boolean;
+  /** Admin ledger only: the payment this one retries («Reintento seguro», 2026-12-07). */
+  retry_of?: number | null;
+  /** Admin ledger only: the portal started this retry by itself. */
+  auto_retry?: boolean;
 }
 
 

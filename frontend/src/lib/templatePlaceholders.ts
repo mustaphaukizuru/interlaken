@@ -23,6 +23,15 @@ export function insertAtCursor(
 }
 
 /**
+ * `{name}` with every brace around it. A token is only the plain `{name}`:
+ * `{{name}}` is an escaped brace pair and stays as written. (This used a
+ * look-behind, `(?<!\{)`, which is a syntax error in Safari before 16.4: the
+ * templates card would have broken on an older iPad.)
+ */
+const braced = (name: string) => new RegExp(`\\{+${name.replace(/[^\w]/g, '\\$&')}\\}+`, 'g');
+const bare = (old: string) => old.replace(/[{}]/g, '');
+
+/**
  * The text with the older English names swapped for the Spanish ones
  * (`{parent_name}` → `{tutor}`…). Only plain `{name}` tokens change, never an
  * escaped `{{name}}`, so the message renders exactly the same.
@@ -30,13 +39,16 @@ export function insertAtCursor(
 export function withSpanishNames(text: string, legacy: Record<string, string>): string {
   let out = text;
   for (const [old, next] of Object.entries(legacy)) {
-    const name = old.replace(/[{}]/g, '');
-    out = out.replace(new RegExp(`(?<!\\{)\\{${name}\\}(?!\\})`, 'g'), next);
+    const token = `{${bare(old)}}`;
+    out = out.replace(braced(bare(old)), (found) => (found === token ? next : found));
   }
   return out;
 }
 
 /** The older English names a text still uses. */
 export function legacyNamesIn(text: string, legacy: Record<string, string>): string[] {
-  return Object.keys(legacy).filter((old) => new RegExp(`(?<!\\{)\\{${old.replace(/[{}]/g, '')}\\}(?!\\})`).test(text));
+  return Object.keys(legacy).filter((old) => {
+    const token = `{${bare(old)}}`;
+    return (text.match(braced(bare(old))) ?? []).some((found) => found === token);
+  });
 }

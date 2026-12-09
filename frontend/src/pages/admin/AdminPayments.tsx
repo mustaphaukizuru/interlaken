@@ -25,8 +25,9 @@ const STATUS_OPTIONS = PAYMENT_STATUS_OPTIONS;
 const GATEWAY_OPTIONS = Object.entries(GATEWAY_LABELS).map(([value, label]) => ({ value, label }));
 // Failures that are a real "no" from the bank or a set-up error. Cancelled,
 // expired and superseded attempts are not counted as failed payments. A card
-// 3-D Secure refused, or one not valid for online purchases, is a rejection too.
-const HARD_FAILURES = ['declined', 'config_error', 'auth_3ds', 'card_invalid'];
+// 3-D Secure refused, or one not valid for online purchases, is a rejection too,
+// and so is an attempt Banorte could not process at that moment.
+const HARD_FAILURES = ['declined', 'config_error', 'auth_3ds', 'card_invalid', 'bank_unavailable'];
 
 /** /admin/pagos — gateway ledger: every online top-up, filters, totals, export (BACKLOG P1-D9).
  *  Refunds and cash approvals stay in the Cafetería console (money moves in one place).
@@ -44,7 +45,17 @@ const COLUMNS: Column<Payment>[] = [
     id: 'status', header: 'Estado', sortKey: 'status', minWidth: 120,
     cell: (p) => {
       const meta = paymentStatusMeta(p);
-      return <Badge variant={meta.variant}>{meta.label}</Badge>;
+      return (
+        <span className="block">
+          <Badge variant={meta.variant}>{meta.label}</Badge>
+          {/* «Reintento seguro» (2026-12-07): which payment this one retries. */}
+          {p.retry_of ? (
+            <span className="mt-1 block text-xs text-subtle">
+              Reintento del pago #{p.retry_of}{p.auto_retry ? ' (automático)' : ''}
+            </span>
+          ) : null}
+        </span>
+      );
     },
   },
   { id: 'amount', header: 'Monto', sortKey: 'amount', align: 'right', hideable: false, minWidth: 110, className: 'font-semibold text-ink', cell: (p) => formatMXN(p.amount) },

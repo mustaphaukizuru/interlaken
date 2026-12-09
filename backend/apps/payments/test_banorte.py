@@ -602,6 +602,72 @@ class TestResult:
         _report(api_client, checkout.payment_id, "error", answer)  # repeated: one email
         assert len([m for m in mailoutbox if "configuración" in m.subject]) == 1
 
+    def test_a_temporary_operation_error_is_not_a_setup_error(
+        self, api_client, opened, mailoutbox
+    ):
+        """2026-12-07: Banorte answered onError id 3 «Por el momento no se pudo
+        realizar la operación. Intente más tarde» after the window sat open 35
+        minutes, and the family's next attempt was approved. It was labelled
+        «Error de configuración» and emailed as one: it is Banorte, temporary."""
+        AdminFactory(email="direccion@example.mx")
+        parent, student, checkout = opened
+        answer = {
+            "id": 3,
+            "message": "operationError : Por el momento no se pudo realizar la operación. "
+            "Intente más tarde.",
+            "numeroControl": checkout.control_number,
+        }
+        resp = _report(api_client, checkout.payment_id, "error", answer)
+        assert resp.data["status"] == "failed"
+        assert resp.data["failure_reason"] == "bank_unavailable"
+        assert resp.data["retry_hint"] == "try_again"
+        payment = Payment.objects.get(pk=checkout.payment_id)
+        assert payment.is_soft_failed()
+        assert payment.failure_label() == "Banorte no pudo procesar el pago en ese momento"
+        checkout.refresh_from_db()
+        assert "Por el momento" in checkout.last_error and checkout.key_material
+        # Not a set-up error and not an unknown one: the admins get no alarm.
+        # The family is told that nothing was charged and that it may try again.
+        subjects = [m.subject for m in mailoutbox]
+        assert not [s for s in subjects if "configuración" in s or "ventana de pago" in s], subjects
+        assert all("no completada" in s for s in subjects), subjects
+        assert any("No se realizó ningún cargo" in m.body for m in mailoutbox)
+
+        # Nothing was charged, but an approval for this control number still credits.
+        resp = _report(api_client, checkout.payment_id, "success", _bank_answer(checkout))
+        assert resp.data["status"] == "success"
+        assert CafeteriaBalance.objects.get(student=student).balance == Decimal("200.00")
+
+    def test_an_unclassified_operation_error_closes_and_tells_the_admins_once(
+        self, api_client, opened, mailoutbox
+    ):
+        AdminFactory(email="direccion@example.mx")
+        _, _, checkout = opened
+        answer = {"id": 3, "message": "operationError : Mensaje nuevo de Banorte"}
+        resp = _report(api_client, checkout.payment_id, "error", answer)
+        assert resp.data["failure_reason"] == "bank_unavailable"
+        alerts = [m for m in mailoutbox if "ventana de pago" in m.subject]
+        assert len(alerts) == 1 and "Mensaje nuevo de Banorte" in alerts[0].body
+        assert not [m for m in mailoutbox if "configuración" in m.subject]
+
+    def test_an_older_temporary_error_stored_as_setup_error_reads_right(self, opened):
+        """Rows closed before this fix keep stage ``create_checkout``; the
+        stored Banorte message decides what staff and families read."""
+        _, _, checkout = opened
+        payment = Payment.objects.get(pk=checkout.payment_id)
+        payment.gateway_raw = {"banorte": {"id": "3", "message": (
+            "operationError : Por el momento no se pudo realizar la operación. Intente más tarde."
+        )}}
+        payment.mark_failed("Banorte rechazó los datos del pago", stage="create_checkout")
+        assert payment.failure_reason() == "bank_unavailable"
+
+        payment.gateway_raw = {"banorte": {"id": "3", "message": (
+            "operationError : Revise parámetros de envío El campo controlNumber debe contener "
+            "datos  alfanumérico"
+        )}}
+        payment.mark_failed("Banorte rechazó los datos del pago", stage="create_checkout")
+        assert payment.failure_reason() == "config_error"
+
     def test_an_unknown_window_error_stays_open_but_alerts(self, api_client, opened, mailoutbox):
         AdminFactory(email="direccion@example.mx")
         _, _, checkout = opened

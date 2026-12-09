@@ -124,11 +124,15 @@ class AdminPaymentSerializer(PaymentSerializer):
     mode = serializers.SerializerMethodField()
     simulation = serializers.SerializerMethodField()
     needs_verification = serializers.SerializerMethodField()
+    # «Reintento del pago #N» (payments/retry.py): the payment this one retries,
+    # and whether the portal started it by itself.
+    retry_of = serializers.IntegerField(source='retry_of_id', read_only=True, default=None)
+    auto_retry = serializers.BooleanField(source='is_auto_retry', read_only=True, default=False)
 
     class Meta(PaymentSerializer.Meta):
         fields = PaymentSerializer.Meta.fields + [
             'payer_name', 'payer_email', 'control_number', 'mode', 'simulation',
-            'needs_verification',
+            'needs_verification', 'retry_of', 'auto_retry',
         ]
         read_only_fields = fields
 
