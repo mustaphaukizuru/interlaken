@@ -75,12 +75,17 @@ def build_email(subject: str, message: str, recipients, *, reply_to: str | None 
 
 def send_email(subject: str, message: str, recipients, *, fail_silently: bool = True,
                reply_to: str | None = None, cta_url: str = '', cta_label: str = '',
-               html: bool = True, content=None, text_from_content: bool = True) -> bool:
+               html: bool = True, content=None, text_from_content: bool = True,
+               retry_later: bool = False) -> bool:
     """Send an email (plain text + branded HTML) from ``DEFAULT_FROM_EMAIL``.
 
     Best-effort by default: mail failures are **logged**, never raised, so a
     broken SMTP config can't block the action that triggered the notification.
     Returns ``True`` when at least one recipient was accepted.
+
+    ``retry_later``: the caller queues the notice for the dispatcher when this
+    returns ``False`` (``notify``), so a failure here is not the last word: it
+    is logged as a warning, and only a failed retry raises the error alert.
 
     ``reply_to`` defaults to ``CONTACT_EMAIL`` so a family that hits "reply"
     reaches a monitored mailbox, never noreply@ (BACKLOG P1-C1). ``content``
@@ -109,13 +114,21 @@ def send_email(subject: str, message: str, recipients, *, fail_silently: bool = 
             time.sleep(EMAIL_RETRY_PAUSE)
             sent = msg.send(fail_silently=False)
         if not sent:
-            logger.error('Email send returned 0 (%r → %s)', subject, recipients)
+            _log_send_failure(retry_later, 'Email send returned 0 (%r → %s)', subject, recipients)
         return bool(sent)
     except Exception as e:
-        logger.error('Email send failed (%r → %s): %s', subject, recipients, e)
+        _log_send_failure(retry_later, 'Email send failed (%r → %s): %s', subject, recipients, e)
         if not fail_silently:
             raise
         return False
+
+
+def _log_send_failure(retry_later: bool, text: str, *args) -> None:
+    """An email that was not sent: an error, or a warning when it is queued again."""
+    if retry_later:
+        logger.warning(text + '; queued for the next dispatch', *args)
+    else:
+        logger.error(text, *args)
 
 
 def copy_to_family(student, notif_type, title, message) -> int:
@@ -188,7 +201,8 @@ def notify(user, notif_type, title, message, *, email: bool = True, whatsapp: bo
     notification = None
     if want_in_app:
         # Per-user notify() delivers email + push inline below, so stamp it dispatched
-        # immediately — the dispatch_notifications cron only picks up bulk fan-out rows.
+        # immediately: the dispatch_notifications cron picks up bulk fan-out rows, and
+        # this one only if its email fails (``_queue_email_retry``).
         notification = Notification.objects.create(
             user=user,
             notif_type=notif_type,
@@ -219,7 +233,8 @@ def notify(user, notif_type, title, message, *, email: bool = True, whatsapp: bo
         content = notification_content(user=user, notif_type=notif_type, title=title, message=message,
                                        details=details, highlight=highlight, tone=tone, url=url,
                                        cta_label=cta_label, intro=intro)
-        ok = send_email(subject=title, message=message, recipients=recipients, content=content)
+        ok = send_email(subject=title, message=message, recipients=recipients, content=content,
+                        retry_later=True)
         email_status = Notification.Delivery.SENT if ok else Notification.Delivery.FAILED
 
     push_status = Notification.Delivery.SKIPPED
@@ -230,7 +245,9 @@ def notify(user, notif_type, title, message, *, email: bool = True, whatsapp: bo
             delivered += send_web_push(target, title, message)
         push_status = Notification.Delivery.SENT if delivered else Notification.Delivery.SKIPPED
 
-    if notification is not None:
+    if email_status == Notification.Delivery.FAILED:
+        _queue_email_retry(notification, user, notif_type, title, message, push_status)
+    elif notification is not None:
         notification.email_status = email_status
         notification.push_status = push_status
         notification.attempts = 1
@@ -248,6 +265,37 @@ def notify(user, notif_type, title, message, *, email: bool = True, whatsapp: bo
                 logger.warning('WhatsApp notify failed for %s: %s', user, e)
 
     return notification
+
+
+def _queue_email_retry(notification, user, notif_type, title, message, push_status) -> None:
+    """Hand a notice whose immediate email failed to the dispatcher.
+
+    Until 2026-12-08 ``notify`` stamped the row delivered whatever happened, so
+    an email the SMTP server dropped twice in a row (the send and its one
+    retry) was lost for good: a «Compra en cafetería» on 2026-12-07 11:02,
+    four more in November. The row now goes back to the queue with one attempt
+    counted: ``dispatch_notifications`` tries again after ``RETRY_AFTER``
+    (30 min, then 4 h), stops at ``NOTIFICATION_MAX_ATTEMPTS`` and reports
+    what it could not deliver. A push that already went out is not repeated
+    (``_deliver`` keeps ``push_status == sent``).
+
+    The retried email is the plain one of a queued notice (title and text, no
+    detail rows or highlighted figure): the text of every notice already
+    carries its facts. An account that keeps notices out of the app has no
+    row, so it gets a hidden one (``in_app=False``, created read) that only
+    carries the retry, like a comunicado row of such an account.
+    """
+    from apps.portal.models import Notification
+
+    pending = {'email_status': Notification.Delivery.FAILED, 'push_status': push_status,
+               'attempts': 1, 'delivered_at': None, 'last_error': 'Intento 1 falló'}
+    if notification is None:
+        Notification.objects.create(user=user, notif_type=notif_type, title=title, message=message,
+                                    in_app=False, is_read=True, **pending)
+        return
+    for field, value in pending.items():
+        setattr(notification, field, value)
+    notification.save(update_fields=list(pending))
 
 
 # Audience value → the roles it targets (inverse of audiences_for_user).
