@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState, useEffect, type ReactNode } from 'react';
+import { Suspense, useState, useEffect, type ReactNode } from 'react';
+import { lazyWithRetry } from '@/lib/chunkRetry';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AdmissionTemplatesCard } from '@/components/admin/AdmissionTemplatesCard';
 import { AdmissionsPublicStartCard } from '@/components/admin/AdmissionsPublicStartCard';
@@ -27,7 +28,7 @@ import type { SiteSettings } from '@/types/content';
 
 // On demand: keeps the Expediente modules out of this route's preload list,
 // which lives in the entry chunk every public visitor downloads.
-const CaseTemplatesCard = lazy(() => import('@/components/admin/admissions/CaseTemplatesCard'));
+const CaseTemplatesCard = lazyWithRetry(() => import('@/components/admin/admissions/CaseTemplatesCard'));
 
 type SettingsForm = Omit<SiteSettings, 'updated_at' | 'menu'>;
 type SepRow = NonNullable<SiteSettings['sep_incorporations']>[number];
