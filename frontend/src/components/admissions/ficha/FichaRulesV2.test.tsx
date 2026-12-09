@@ -60,6 +60,26 @@ beforeEach(() => {
   useAuthStore.getState().logout();
 });
 
+describe('the step heading takes the focus with the step', () => {
+  // It used to take it a moment later (an effect after paint). A field focused
+  // in that gap lost the focus to the heading: on a slow machine the first
+  // «clear the CURP» of this file failed with «The element to be cleared could
+  // not be focused» (CI, 2026-12-09, twice).
+  it('holds the focus at the instant it enters the page', async () => {
+    let focusedThen: Element | null | undefined;
+    const seen = new MutationObserver(() => {
+      if (focusedThen === undefined && document.querySelector('h1')?.textContent?.includes('Paso 1 de 7')) {
+        focusedThen = document.activeElement;
+      }
+    });
+    seen.observe(document.body, { childList: true, subtree: true });
+    openWith(payload({ contacto: CONTACT, alumno: ALUMNO }));
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Paso 1 de 7: Información del alumno' });
+    seen.disconnect();
+    expect(focusedThen).toBe(heading);
+  });
+});
+
 describe('C2 · the CURP warns, never blocks', () => {
   it('a wrong check digit shows «Revise la CURP: …» in amber and the step still saves', async () => {
     const user = userEvent.setup();
