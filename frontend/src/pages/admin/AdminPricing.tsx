@@ -7,7 +7,8 @@
  * the real public tables with the figures being edited. Excel export, and an
  * import that is checked and shown before it reaches the editor.
  */
-import { lazy, Suspense, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Suspense, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { lazyWithRetry } from '@/lib/chunkRetry';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ExternalLink, FileDown, FileUp, RotateCcw, Save } from 'lucide-react';
@@ -36,7 +37,7 @@ import {
 } from '@/components/admin/pricing/model';
 import { Tab, TabStrip } from '@/components/ui/TabStrip';
 
-const PricingPreview = lazy(() => import('@/components/admin/pricing/PricingPreview'));
+const PricingPreview = lazyWithRetry(() => import('@/components/admin/pricing/PricingPreview'));
 
 type Key = PricingTableKey;
 interface TableState { base: EditRow[]; rows: EditRow[]; version: string }

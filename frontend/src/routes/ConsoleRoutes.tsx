@@ -3,73 +3,73 @@
  * loaded only when someone opens /portal, /staff or /admin.
  *
  * They used to sit in App.tsx, so every public visitor downloaded about sixty
- * lazy() stubs and <Route> elements they never use (the home page's JS budget
+ * lazyWithRetry() stubs and <Route> elements they never use (the home page's JS budget
  * named this as the structural follow-up). App.tsx now mounts these three
  * tables through one lazy chunk; paths here are relative to /portal, /staff
  * and /admin.
  */
-import { lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
+import { lazyWithRetry } from '@/lib/chunkRetry';
 import { ProtectedRoute } from '@/components/layout/ProtectedRoute';
 import { AdminOnlyPage } from '@/components/layout/ConsoleAreaGuard';
 
 // PortalLayout stays its own chunk: the sidebar, header and notifications
 // (date-fns + `es` locale) load with the first console page, as before.
-const PortalLayout = lazy(() =>
+const PortalLayout = lazyWithRetry(() =>
   import('@/components/layout/PortalLayout').then((m) => ({ default: m.PortalLayout })),
 );
 
 // Parent portal
-const ParentDashboard = lazy(() => import('@/pages/parent/ParentDashboard'));
-const CafeteriaPage   = lazy(() => import('@/pages/parent/CafeteriaPage'));
-const CredencialPage  = lazy(() => import('@/pages/parent/CredencialPage'));
-const CafeteriaTopupReturn = lazy(() => import('@/pages/parent/CafeteriaTopupReturn'));
-const MyCafeteriaPage = lazy(() => import('@/pages/parent/MyCafeteriaPage'));
+const ParentDashboard = lazyWithRetry(() => import('@/pages/parent/ParentDashboard'));
+const CafeteriaPage   = lazyWithRetry(() => import('@/pages/parent/CafeteriaPage'));
+const CredencialPage  = lazyWithRetry(() => import('@/pages/parent/CredencialPage'));
+const CafeteriaTopupReturn = lazyWithRetry(() => import('@/pages/parent/CafeteriaTopupReturn'));
+const MyCafeteriaPage = lazyWithRetry(() => import('@/pages/parent/MyCafeteriaPage'));
 // Bitácora 10 (14/10/2026): Comunicados and Inscripciones are off the family portal (their pages
 // stay so they can return). Pagos keeps the cafetería payments; only colegiaturas are «Próximamente».
-const PaymentsPage = lazy(() => import('@/pages/parent/PaymentsPage'));
-const NotificationsPage = lazy(() => import('@/pages/parent/NotificationsPage'));
-const NotificationDetailPage = lazy(() => import('@/pages/parent/NotificationDetailPage'));
-const ProfilePage = lazy(() => import('@/pages/parent/ProfilePage'));
-const PrivacyPage = lazy(() => import('@/pages/parent/PrivacyPage'));
+const PaymentsPage = lazyWithRetry(() => import('@/pages/parent/PaymentsPage'));
+const NotificationsPage = lazyWithRetry(() => import('@/pages/parent/NotificationsPage'));
+const NotificationDetailPage = lazyWithRetry(() => import('@/pages/parent/NotificationDetailPage'));
+const ProfilePage = lazyWithRetry(() => import('@/pages/parent/ProfilePage'));
+const PrivacyPage = lazyWithRetry(() => import('@/pages/parent/PrivacyPage'));
 
 // Staff dashboard
-const StaffDashboard  = lazy(() => import('@/pages/staff/StaffDashboard'));
+const StaffDashboard  = lazyWithRetry(() => import('@/pages/staff/StaffDashboard'));
 
 // Admin console
-const AdminDashboard  = lazy(() => import('@/pages/admin/AdminDashboard'));
-const AdminAnnouncements = lazy(() => import('@/pages/admin/AdminAnnouncements'));
-const AdminSettings   = lazy(() => import('@/pages/admin/AdminSettings'));
+const AdminDashboard  = lazyWithRetry(() => import('@/pages/admin/AdminDashboard'));
+const AdminAnnouncements = lazyWithRetry(() => import('@/pages/admin/AdminAnnouncements'));
+const AdminSettings   = lazyWithRetry(() => import('@/pages/admin/AdminSettings'));
 // Admisiones list, pipeline and Expediente: one entry (see AdmissionsConsole).
-const AdmissionsConsole = lazy(() => import('@/pages/admin/AdmissionsConsole'));
-const AdminCafeteria  = lazy(() => import('@/pages/admin/AdminCafeteria'));
-const AdminCaja = lazy(() => import('@/pages/admin/AdminCaja'));
-const AdminCajaReceipt = lazy(() => import('@/pages/admin/AdminCajaReceipt'));
-const AdminIngresos = lazy(() => import('@/pages/admin/AdminIngresos'));
-const AdminCafeteriaStudent = lazy(() => import('@/pages/admin/AdminCafeteriaStudent'));
-const AdminStudents   = lazy(() => import('@/pages/admin/AdminStudents'));
-const AdminStudentDetail = lazy(() => import('@/pages/admin/AdminStudentDetail'));
-const AdminBookings   = lazy(() => import('@/pages/admin/AdminBookings'));
-const AdminAudit      = lazy(() => import('@/pages/admin/AdminAudit'));
-const AdminVisitsWeek = lazy(() => import('@/pages/admin/AdminVisitsWeek'));
-const AdminRequiredDocs = lazy(() => import('@/pages/admin/AdminRequiredDocs'));
-const AdminArco = lazy(() => import('@/pages/admin/AdminArco'));
-const AdminGuardianMerge = lazy(() => import('@/pages/admin/AdminGuardianMerge'));
-const AdminFamilies = lazy(() => import('@/pages/admin/AdminFamilies'));
-const AdminSchoolYear = lazy(() => import('@/pages/admin/AdminSchoolYear'));
-const AdminNavigation = lazy(() => import('@/pages/admin/AdminNavigation'));
-const AdminForms = lazy(() => import('@/pages/admin/AdminForms'));
-const AdminPages = lazy(() => import('@/pages/admin/AdminPages'));
-const AdminPageEditor = lazy(() => import('@/pages/admin/AdminPageEditor'));
-const AdminMedia = lazy(() => import('@/pages/admin/AdminMedia'));
-const AdminPrivacyNotice = lazy(() => import('@/pages/admin/AdminPrivacyNotice'));
-const AdminTestimonials = lazy(() => import('@/pages/admin/AdminTestimonials'));
-const AdminPricing = lazy(() => import('@/pages/admin/AdminPricing'));
-const AdminCalendar = lazy(() => import('@/pages/admin/AdminCalendar'));
-const AdminStaffUsers = lazy(() => import('@/pages/admin/AdminStaffUsers'));
-const AdminContactInbox = lazy(() => import('@/pages/admin/AdminContactInbox'));
-const AdminPayments = lazy(() => import('@/pages/admin/AdminPayments'));
-const AdminPasswordRequests = lazy(() => import('@/pages/admin/AdminPasswordRequests'));
+const AdmissionsConsole = lazyWithRetry(() => import('@/pages/admin/AdmissionsConsole'));
+const AdminCafeteria  = lazyWithRetry(() => import('@/pages/admin/AdminCafeteria'));
+const AdminCaja = lazyWithRetry(() => import('@/pages/admin/AdminCaja'));
+const AdminCajaReceipt = lazyWithRetry(() => import('@/pages/admin/AdminCajaReceipt'));
+const AdminIngresos = lazyWithRetry(() => import('@/pages/admin/AdminIngresos'));
+const AdminCafeteriaStudent = lazyWithRetry(() => import('@/pages/admin/AdminCafeteriaStudent'));
+const AdminStudents   = lazyWithRetry(() => import('@/pages/admin/AdminStudents'));
+const AdminStudentDetail = lazyWithRetry(() => import('@/pages/admin/AdminStudentDetail'));
+const AdminBookings   = lazyWithRetry(() => import('@/pages/admin/AdminBookings'));
+const AdminAudit      = lazyWithRetry(() => import('@/pages/admin/AdminAudit'));
+const AdminVisitsWeek = lazyWithRetry(() => import('@/pages/admin/AdminVisitsWeek'));
+const AdminRequiredDocs = lazyWithRetry(() => import('@/pages/admin/AdminRequiredDocs'));
+const AdminArco = lazyWithRetry(() => import('@/pages/admin/AdminArco'));
+const AdminGuardianMerge = lazyWithRetry(() => import('@/pages/admin/AdminGuardianMerge'));
+const AdminFamilies = lazyWithRetry(() => import('@/pages/admin/AdminFamilies'));
+const AdminSchoolYear = lazyWithRetry(() => import('@/pages/admin/AdminSchoolYear'));
+const AdminNavigation = lazyWithRetry(() => import('@/pages/admin/AdminNavigation'));
+const AdminForms = lazyWithRetry(() => import('@/pages/admin/AdminForms'));
+const AdminPages = lazyWithRetry(() => import('@/pages/admin/AdminPages'));
+const AdminPageEditor = lazyWithRetry(() => import('@/pages/admin/AdminPageEditor'));
+const AdminMedia = lazyWithRetry(() => import('@/pages/admin/AdminMedia'));
+const AdminPrivacyNotice = lazyWithRetry(() => import('@/pages/admin/AdminPrivacyNotice'));
+const AdminTestimonials = lazyWithRetry(() => import('@/pages/admin/AdminTestimonials'));
+const AdminPricing = lazyWithRetry(() => import('@/pages/admin/AdminPricing'));
+const AdminCalendar = lazyWithRetry(() => import('@/pages/admin/AdminCalendar'));
+const AdminStaffUsers = lazyWithRetry(() => import('@/pages/admin/AdminStaffUsers'));
+const AdminContactInbox = lazyWithRetry(() => import('@/pages/admin/AdminContactInbox'));
+const AdminPayments = lazyWithRetry(() => import('@/pages/admin/AdminPayments'));
+const AdminPasswordRequests = lazyWithRetry(() => import('@/pages/admin/AdminPasswordRequests'));
 
 /** /portal/*: the family portal. */
 export function PortalRoutes() {
