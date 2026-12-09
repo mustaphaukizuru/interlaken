@@ -236,3 +236,48 @@ test.describe('card payment for two children in one payment (mock Banorte window
     expect(stub.topups).toHaveLength(1);
   });
 });
+
+test.describe('«Reintento seguro» (mock Banorte window)', () => {
+  test('a temporary Banorte error: the automatic retry opens a new window, then an approval', async ({ page }) => {
+    const stub = await stubPayments(page, CHILDREN.slice(0, 1));
+    // First window: Banorte cannot operate for a moment; the second: approved.
+    stub.resultAnswers = [
+      { status: 200, body: { payment_id: 501, status: 'failed', failure_reason: 'bank_unavailable', retry_hint: 'try_again', detail: 'ok' } },
+      { status: 200, body: { payment_id: 502, status: 'success', detail: 'ok' } },
+    ];
+    stub.status[501] = {
+      id: 501, status: 'failed', failure_reason: 'bank_unavailable', retry_hint: 'try_again',
+      amount: '200.00', student_id: 3, children: [],
+    };
+    stub.status[502] = { id: 502, status: 'success', amount: '200.00', student_id: 3, student_name: 'Test Alumno', gateway_tx_id: 'IKE2E502ABCDEF' };
+
+    await login(page, DEV_PARENT);
+    await page.goto('/portal/cafeteria?recarga=200&hijo=3');
+    await throughWizard(page);
+    await banorte(page, 'onError', { id: 3, message: 'operationError : Por el momento no se pudo realizar la operación. Intente más tarde' });
+
+    await page.waitForURL('**/portal/cafeteria/recarga/retorno?payment_id=501');
+    await expect(page.getByRole('heading', { name: 'La recarga no se completó: Banorte no pudo procesar el pago en ese momento' }))
+      .toBeVisible();
+    const block = page.getByRole('region', { name: 'Reintento seguro' });
+    await expect(block).toContainText('No se hizo ningún cargo.');
+    await expect(block).toContainText(/Abriremos de nuevo la ventana de pago en \d+ s\./);
+
+    // The countdown runs out by itself: a NEW payment (new key) with the same
+    // child, amount and cardholder, straight into a new Banorte window.
+    await expect.poll(() => stub.topups.length, { timeout: 25_000 }).toBe(2);
+    expect(stub.topups[1].body).toMatchObject({
+      student: 3, amount: 200, method: 'online', retry_of: 501, auto: true, billing: { postal_code: '54000' },
+    });
+    expect(stub.topups[1].key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(stub.topups[1].key).not.toBe(stub.topups[0].key);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __banorteOpened?: number }).__banorteOpened)).toBe(2);
+    await expect(page.getByRole('dialog', { name: 'Recargar cafetería' })).toHaveCount(0);
+
+    // The family types the card and approves it in the new window.
+    await banorte(page, 'onSuccess', { data: 'cipher-retry', status3D: '200' });
+    await page.waitForURL('**/portal/cafeteria/recarga/retorno?payment_id=502');
+    await expect(page.getByRole('heading', { name: 'Pago confirmado' })).toBeVisible();
+    expect(stub.results.map((r) => [r.payment_id, r.event])).toEqual([[501, 'error'], [502, 'success']]);
+  });
+});

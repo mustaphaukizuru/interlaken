@@ -3,11 +3,13 @@ import {
   PAYMENT_FAILURE, REASON_RETRY_HINT, RETRY_HINT_COPY, familyReasonInline, quickRetryAllowed, retryAdvice, retryHintFor,
 } from './payment';
 
-// The backend's table (payments/models.py RETRY_HINTS, 2026-12-04).
+// The backend's table (payments/models.py RETRY_HINTS, 2026-12-07).
 const BACKEND_RETRY_HINTS: Record<string, string> = {
   cancelled: 'try_again', expired: 'check_statement', superseded: 'check_statement', declined: 'another_card',
   card_not_accepted: 'visa_or_mastercard', bank_timeout: 'check_statement', config_error: 'try_later',
   not_found: 'try_again', auth_3ds: 'another_card', card_invalid: 'another_card', billing_incomplete: 'check_billing',
+  // Banorte «Por el momento no se pudo realizar la operación»: temporary, not a set-up error.
+  bank_unavailable: 'try_again',
 };
 
 describe('payment failure copy and retry advice', () => {

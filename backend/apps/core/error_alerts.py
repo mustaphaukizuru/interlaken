@@ -16,6 +16,12 @@ traceback. Never request bodies, headers, cookies or local variables.
 Throttled per worker process: one email per distinct error per hour and at most
 ``MAX_PER_HOUR`` in total, so a crash loop cannot flood the inbox or the SMTP
 quota. Sent on a background thread, so SMTP never delays the failing request.
+
+A record may shape its own email with ``extra=``: ``alert_subject``,
+``alert_summary`` (the «Qué falló» line), ``alert_lines`` (lines added to the
+body, already masked by the caller) and ``alert_fingerprint`` (what makes two
+records the same error). Browser error reports use them
+(apps/core/client_errors.py).
 """
 
 from __future__ import annotations
@@ -54,6 +60,9 @@ def _short_path(filename: str) -> str:
 
 def fingerprint(record: logging.LogRecord) -> str:
     """Same error = same fingerprint, whatever the path or values involved."""
+    custom = getattr(record, "alert_fingerprint", None)
+    if isinstance(custom, str) and custom:
+        return f"{record.name}|{custom}"
     parts = [record.name, str(record.msg)]
     if record.exc_info and record.exc_info[0] is not None:
         exc_type, _exc, tb = record.exc_info
@@ -81,8 +90,9 @@ def render(record: logging.LogRecord) -> tuple[str, str]:
         for frame in (traceback.extract_tb(tb) if tb else [])[-FRAME_LIMIT:]:
             frames.append(f"  {_short_path(frame.filename)}:{frame.lineno} en {frame.name}")
     else:
+        summary = getattr(record, "alert_summary", None)
         try:
-            detail = record.getMessage()
+            detail = summary if isinstance(summary, str) and summary else record.getMessage()
         except Exception:  # noqa: BLE001 - a broken format string must not stop the alert
             detail = str(record.msg)
     detail = _mask(detail)[:MESSAGE_LIMIT]
@@ -102,6 +112,9 @@ def render(record: logging.LogRecord) -> tuple[str, str]:
     subject = (
         f"Interlaken: error en el servidor ({exc_type.__name__ if exc_type else record.levelname})"
     )
+    custom_subject = getattr(record, "alert_subject", None)
+    if isinstance(custom_subject, str) and custom_subject:
+        subject = custom_subject[:120]
     lines = [
         f'Se registró un error en {site or "el sitio"} el {when}.',
         "",
@@ -114,6 +127,9 @@ def render(record: logging.LogRecord) -> tuple[str, str]:
     )
     if frames:
         lines += ["", "Código (últimos pasos):", *frames]
+    extra_lines = getattr(record, "alert_lines", None)
+    if isinstance(extra_lines, list | tuple) and extra_lines:
+        lines += ["", *(str(line)[:300] for line in extra_lines[:40])]
     lines += [
         "",
         "Este aviso se envía como máximo una vez por hora para el mismo error. "
@@ -136,8 +152,11 @@ def _send(subject: str, body: str, recipients: list[str]) -> None:
 class ErrorAlertHandler(logging.Handler):
     """Logging handler: a throttled, masked email per distinct ERROR record."""
 
-    def __init__(self, level=logging.ERROR):
+    def __init__(self, level=logging.ERROR, max_per_hour: int = MAX_PER_HOUR):
         super().__init__(level)
+        # A handler of its own, with its own ceiling, keeps one source of
+        # records from using up another's alerts (see production.py).
+        self._max_per_hour = max_per_hour
         self._guard = threading.Lock()
         self._last_sent: dict[str, float] = {}
         self._recent: list[float] = []
@@ -148,7 +167,7 @@ class ErrorAlertHandler(logging.Handler):
             last = self._last_sent.get(key)
             if last is not None and now - last < WINDOW_SECONDS:
                 return False
-            if len(self._recent) >= MAX_PER_HOUR:
+            if len(self._recent) >= self._max_per_hour:
                 return False
             if len(self._last_sent) > 500:  # bounded memory over a long uptime
                 self._last_sent = {

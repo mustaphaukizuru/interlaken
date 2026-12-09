@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, type ComponentType } from 'react';
+import { Suspense, useEffect, type ComponentType } from 'react';
+import { lazyWithRetry } from '@/lib/chunkRetry';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastHost } from '@/components/ui/ToastHost';
@@ -11,9 +12,9 @@ import { bindQueryCacheToUser } from './lib/queryCacheOwner';
 // (portal, staff, admin) load on demand from routes/ConsoleRoutes.
 import { PublicLayout } from './components/layout/PublicLayout';
 const consoleRoutes = () => import('./routes/ConsoleRoutes');
-const PortalRoutes = lazy(() => consoleRoutes().then((m) => ({ default: m.PortalRoutes })));
-const StaffRoutes = lazy(() => consoleRoutes().then((m) => ({ default: m.StaffRoutes })));
-const AdminRoutes = lazy(() => consoleRoutes().then((m) => ({ default: m.AdminRoutes })));
+const PortalRoutes = lazyWithRetry(() => consoleRoutes().then((m) => ({ default: m.PortalRoutes })));
+const StaffRoutes = lazyWithRetry(() => consoleRoutes().then((m) => ({ default: m.StaffRoutes })));
+const AdminRoutes = lazyWithRetry(() => consoleRoutes().then((m) => ({ default: m.AdminRoutes })));
 import { CookieConsent } from './components/CookieConsent';
 import { AnalyticsListener } from './components/analytics/AnalyticsListener';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -23,7 +24,7 @@ import { ScrollManager } from './components/layout/ScrollManager';
 // cmsRoute starts the published-CMS lookup in parallel with the chunk download
 // (cms/published.ts), so an edited page costs no extra round trip.
 const cmsRoute = <T extends ComponentType>(slug: string | (() => string | undefined), load: () => Promise<{ default: T }>) =>
-  lazy(() => {
+  lazyWithRetry(() => {
     const s = typeof slug === 'function' ? slug() : slug;
     if (s) prefetchPublishedPage(s);
     return load();
@@ -48,15 +49,15 @@ const FacturacionPage = cmsRoute('facturacion', () => import('./pages/public/Fac
 // Auth
 const LoginPage       = cmsRoute('iniciar-sesion', () => import('./pages/auth/LoginPage'));
 const ConfirmNotifyEmailPage = cmsRoute('confirmar-correo', () => import('./pages/public/ConfirmNotifyEmailPage'));
-const SandboxCheckout = lazy(() => import('./pages/public/SandboxCheckout'));
+const SandboxCheckout = lazyWithRetry(() => import('./pages/public/SandboxCheckout'));
 // Design-system reference, DEV only: the conditional keeps the chunk out of production builds.
-const DesignSystemPage = import.meta.env.DEV ? lazy(() => import('./pages/dev/DesignSystemPage')) : () => null;
+const DesignSystemPage = import.meta.env.DEV ? lazyWithRetry(() => import('./pages/dev/DesignSystemPage')) : () => null;
 
 
 
 import { prefetchPublishedPage } from './cms/published';
-const CmsPage = lazy(() => import('./cms/CmsPage'));
-const CmsOrNotFound = lazy(() => import('./cms/CmsOrNotFound'));
+const CmsPage = lazyWithRetry(() => import('./cms/CmsPage'));
+const CmsOrNotFound = lazyWithRetry(() => import('./cms/CmsOrNotFound'));
 const DocumentsUploadPage = cmsRoute('inscripcion-documentos', () => import('./pages/public/DocumentsUploadPage'));
 
 const queryClient = new QueryClient({
