@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
+import { lazyWithRetry } from '@/lib/chunkRetry';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
@@ -12,8 +13,8 @@ import type { AnalyticsPayload, AnalyticsRange } from '@/types/analytics';
 
 // Recharts loads only when this page renders (IK-ADMIN item 8): both sections
 // live in lazy chunks so the chart library never touches the main bundle.
-const KpiRow = lazy(() => import('@/components/staff/KpiRow'));
-const ChartsSection = lazy(() => import('@/components/staff/ChartsSection'));
+const KpiRow = lazyWithRetry(() => import('@/components/staff/KpiRow'));
+const ChartsSection = lazyWithRetry(() => import('@/components/staff/ChartsSection'));
 
 const RANGES: AnalyticsRange[] = [7, 30, 90];
 

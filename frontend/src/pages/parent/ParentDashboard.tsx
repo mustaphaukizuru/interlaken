@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
+import { lazyWithRetry } from '@/lib/chunkRetry';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
@@ -31,8 +32,8 @@ import { fetchNotifications, notifDestination, NOTIFICATIONS_KEY, pinUrgent, typ
 
 // Recharts (heavy) stays out of the dashboard's main chunk — loaded only when a
 // cafeteria-using family renders the trend.
-const CafeteriaTrendCard = lazy(() => import('@/components/portal/CafeteriaTrendCard'));
-const CafeteriaCategoriesCard = lazy(() => import('@/components/portal/CafeteriaCategoriesCard'));
+const CafeteriaTrendCard = lazyWithRetry(() => import('@/components/portal/CafeteriaTrendCard'));
+const CafeteriaCategoriesCard = lazyWithRetry(() => import('@/components/portal/CafeteriaCategoriesCard'));
 
 /** Dashboard quick top-up amounts; CafeteriaPage reads `?recarga=<amount>`. */
 const QUICK_TOPUP_AMOUNTS = [100, 200, 500];

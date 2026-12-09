@@ -1,10 +1,11 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
+import { lazyWithRetry } from '@/lib/chunkRetry';
 
 /**
  * The Admisiones console (list, pipeline board, Expediente) behind ONE lazy
  * route entry in App.tsx.
  *
- * Why (perf budget, scripts/check-budgets.mjs): every lazy() route in App.tsx
+ * Why (perf budget, scripts/check-budgets.mjs): every lazyWithRetry() route in App.tsx
  * leaves its import stub and the list of chunks it preloads in the entry
  * chunk that every PUBLIC visitor downloads. The three admission pages share
  * the Expediente modules (lib/caseStages, hooks/queries/cases, the case
@@ -12,9 +13,9 @@ import { lazy, Suspense } from 'react';
  * to that list. Behind this module their preload lists live in its own
  * small chunk and the public entry only knows about this one.
  */
-const AdminAdmissions = lazy(() => import('./AdminAdmissions'));
-const AdminPipeline = lazy(() => import('./AdminPipeline'));
-const AdminCase = lazy(() => import('./AdminCase'));
+const AdminAdmissions = lazyWithRetry(() => import('./AdminAdmissions'));
+const AdminPipeline = lazyWithRetry(() => import('./AdminPipeline'));
+const AdminCase = lazyWithRetry(() => import('./AdminCase'));
 
 const PAGES = { list: AdminAdmissions, pipeline: AdminPipeline, case: AdminCase };
 
