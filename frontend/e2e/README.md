@@ -9,14 +9,14 @@ and admin/portal data are stubbed with `page.route` so runs are deterministic.
 | Spec | Covers |
 | --- | --- |
 | `smoke.spec.ts` | Every public + portal route renders a non-empty `<main>` |
-| `auth.spec.ts` | Admin/parent login, bad credentials, reload survival (refresh-cookie bootstrap), logout, forgot-password |
+| `auth.spec.ts` | Admin/parent login, bad credentials, reload survival (refresh-cookie bootstrap), logout, the two screens of `/login` (Google alone by default; the password form behind «Acceso para administradores» or on arrival from the console), forgot-password |
 | `cafeteria.spec.ts` | Top-up from CafeteriaPage and from the dashboard quick chip (`?recarga=200`), gateway choice in the POST payload, stubbed hosted-page redirect, return page success/failed/processing states (the processing one runs the page clock through the 2 min 40 s of polling, then «Consultar de nuevo») |
 | `cafeteria-payments.spec.ts` | Card payment through a mock Banorte lightbox (same-origin fake `checkoutV2.js`; the test fires `onSuccess`/`onError`/`onCancel`) for one child and for two children in one payment: an approval whose first result POST fails and is resent by the outbox, a decline or cancel on the return page, «Intentar de nuevo» re-opening the same top-up, and the `Idempotency-Key` header (one per submission) |
 | `admin.spec.ts` | Comunicado publish from the admin console; the parent portal no longer shows comunicados (bitácora punto 10) |
 | `console-frame.spec.ts` | The console never slides up: wheel, End, focus() and scrollIntoView() near the bottom of /admin/pagos leave the document and the frame unscrolled (1919×937 and 390×844) |
 | `layout-shift.spec.ts` | /admisiones/costos: with the CMS check held open the footer stays below the fold, and the page loads with layout shift < 0.1 |
 | `ficha.spec.ts` | Ficha de inscripción at 390 px: public start, Alumno (CURP fills birth date, sex and state), Domicilio and Salud; a fresh invitation from Admisiones opens the first step with something missing in a new browser (token leaves the URL); Padre «No aplica», Madre prefilled from who fills the ficha, Emergencia, signature and confirmation. `FICHA_SHOTS=<dir>` saves every screen |
-| `visual.spec.ts` | `toHaveScreenshot` baselines at 390×844 and 1280×800 for home, costos, admisiones, login, parent dashboard (stubbed) |
+| `visual.spec.ts` | `toHaveScreenshot` baselines at 390×844 and 1280×800 for home, costos, admisiones, login (both screens), parent dashboard (stubbed) |
 | `public-pages.spec.ts` | CMS visual guard: every designed public page plus the 404, full height at 390 and 1280 px, unpublished (templates) and with every template published from the design through the admin API (zero pre-publish issues asserted). Published must equal defaults in the same run; both must match the committed baselines once they exist ([docs/cms/safe-publish.md](../../docs/cms/safe-publish.md)) |
 
 ## Running locally

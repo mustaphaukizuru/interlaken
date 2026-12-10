@@ -33,7 +33,7 @@ Mapa: 1 a 3 recorren el sitio y los dos portales; 4 es el roster de Loyverse; 5 
 
 ## 2. Portal familia (15 min)
 
-2.1. Login con contraseña: error claro con contraseña incorrecta; éxito lleva al tablero.
+2.1. Login: `/login` muestra solo «Continuar con Google» y los pasos para ingresar (sin campos de correo ni contraseña). Con «Acceso para administradores» aparece el formulario: error claro con contraseña incorrecta; éxito lleva al tablero. «Acceso para familias y personal» regresa a la pantalla de Google.
 
 2.2. Novedades: muestra comunicados, eventos y consumos de cafetería; el contador baja al volver a entrar.
 

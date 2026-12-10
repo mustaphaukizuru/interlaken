@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { ReactNode } from 'react';
@@ -42,7 +42,9 @@ function providers(children: ReactNode) {
   return <HelmetProvider><QueryClientProvider client={client}>{children}</QueryClientProvider></HelmetProvider>;
 }
 
-function renderLogin(entry = '/login') {
+type Entry = string | { pathname: string; search?: string; state?: unknown };
+
+function renderLogin(entry: Entry = '/login') {
   return render(providers(
     <MemoryRouter initialEntries={[entry]}>
       <LoginPage />
@@ -50,12 +52,114 @@ function renderLogin(entry = '/login') {
   ));
 }
 
+/** The administrators' screen: the only one with the email and password form. */
+const PASSWORD_SCREEN = '/login?acceso=contrasena';
+
 async function fillAndSubmit() {
   const user = userEvent.setup();
-  await user.type(await screen.findByPlaceholderText('correo@interlaken.com.mx'), 'parent@test.mx');
-  await user.type(screen.getByPlaceholderText('••••••••'), 's3cret');
-  await user.click(screen.getByRole('button', { name: /ingresar/i }));
+  await user.type(await screen.findByLabelText('Correo electrónico'), 'parent@test.mx');
+  await user.type(screen.getByLabelText('Contraseña'), 's3cret');
+  await user.click(screen.getByRole('button', { name: /^ingresar$/i }));
 }
+
+const signedOut = () => {
+  localStorage.clear();
+  useAuthStore.setState({ user: null, accessToken: null, isAuthenticated: false });
+  vi.clearAllMocks();
+};
+
+describe('LoginPage: the Google screen for families and staff, the password screen for administrators', () => {
+  beforeEach(signedOut);
+
+  it('opens on Google alone: one button, the steps, the help line, no email or password field', async () => {
+    renderLogin();
+    expect(await screen.findByRole('button', { name: 'Continuar con Google' })).toBeEnabled();
+    expect(screen.getByText('Familias y personal del colegio')).toBeInTheDocument();
+    // Nothing a browser could autofill, and nothing that invites typing a password here.
+    expect(screen.queryByLabelText('Correo electrónico')).toBeNull();
+    expect(screen.queryByLabelText('Contraseña')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^ingresar$/i })).toBeNull();
+    expect(document.querySelector('form')).toBeNull();
+
+    const steps = within(screen.getByRole('region', { name: 'Cómo ingresar' })).getAllByRole('listitem');
+    // Each item: the number badge (decoration; the list itself numbers them), then the text.
+    expect(steps.map((li) => li.firstElementChild?.textContent)).toEqual(['1', '2', '3']);
+    expect(steps.map((li) => li.lastElementChild?.textContent)).toEqual([
+      'Presione «Continuar con Google».',
+      'Elija el correo escolar de su hijo o hija.ci01234@interlaken.com.mx',
+      'Si la cuenta ya está abierta en su dispositivo, ingresará sin contraseña. Si Google la solicita, use la de ese correo.',
+    ]);
+    expect(within(steps[0]).getByText('«Continuar con Google»').tagName).toBe('STRONG');
+    expect(screen.getByText('use su correo institucional.')).toBeInTheDocument();
+
+    // Help goes to the school with the request already written.
+    const wa = screen.getByRole('link', { name: 'WhatsApp' });
+    expect(wa).toHaveAttribute('href', expect.stringMatching(/^https:\/\/wa\.me\/5215553791188\?text=/));
+    expect(decodeURIComponent(wa.getAttribute('href') ?? '')).toContain('necesito ayuda para ingresar al portal');
+    expect(screen.getByRole('link', { name: 'correo' })).toHaveAttribute('href', expect.stringMatching(/^mailto:info@interlaken\.com\.mx\?subject=/));
+    expect(screen.getByRole('link', { name: 'Conozca el proceso de admisión' })).toHaveAttribute('href', '/admisiones');
+  });
+
+  it('«Continuar con Google» starts the Google sign-in', async () => {
+    renderLogin();
+    await userEvent.click(await screen.findByRole('button', { name: 'Continuar con Google' }));
+    expect(authApi.googleLogin).toHaveBeenCalledTimes(1);
+  });
+
+  it('«Acceso para administradores» opens the password screen, and its button leads back', async () => {
+    renderLogin();
+    await userEvent.click(await screen.findByRole('button', { name: 'Acceso para administradores' }));
+    expect(await screen.findByLabelText('Correo electrónico')).toBeInTheDocument();
+    expect(screen.getByLabelText('Contraseña')).toBeInTheDocument();
+    expect(screen.getByText('Consola del colegio')).toBeInTheDocument();
+    expect(screen.getByText('ADMINISTRADORES: CON CONTRASEÑA')).toBeInTheDocument();
+    // Google stays on top for staff who land here; the family steps do not.
+    expect(screen.getByRole('button', { name: 'Continuar con Google' })).toBeEnabled();
+    expect(screen.queryByRole('region', { name: 'Cómo ingresar' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Acceso para familias y personal' }));
+    expect(await screen.findByRole('region', { name: 'Cómo ingresar' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Contraseña')).toBeNull();
+  });
+
+  it('someone on their way into the console gets the password screen at once', async () => {
+    renderLogin({ pathname: '/login', state: { from: { pathname: '/admin/pagos', search: '?estado=pendiente' } } });
+    expect(await screen.findByLabelText('Contraseña')).toBeInTheDocument();
+    // …and can still choose the Google screen (staff sign in with Google).
+    await userEvent.click(screen.getByRole('button', { name: 'Acceso para familias y personal' }));
+    expect(await screen.findByRole('region', { name: 'Cómo ingresar' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Contraseña')).toBeNull();
+  });
+
+  it.each(['/portal/cafeteria', '/staff', '/administracion'])('a deep link to %s keeps the Google screen', async (pathname) => {
+    renderLogin({ pathname: '/login', state: { from: { pathname, search: '' } } });
+    expect(await screen.findByRole('region', { name: 'Cómo ingresar' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Contraseña')).toBeNull();
+  });
+
+  it('a Google account the school does not know: says so and offers another account', async () => {
+    renderLogin('/login?error=not_invited');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Esta cuenta no está registrada. Por favor, elija el correo escolar.');
+    await userEvent.click(within(alert).getByRole('button', { name: 'Usar otra cuenta' }));
+    expect(authApi.googleLogin).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText('Contraseña')).toBeNull();
+  });
+
+  it('other Google errors carry no «Usar otra cuenta» button', async () => {
+    renderLogin('/login?error=inactive');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/esta cuenta está desactivada/i);
+    expect(within(alert).queryByRole('button')).toBeNull();
+  });
+
+  it('switching screens clears a Google error left in the address', async () => {
+    renderLogin('/login?error=not_invited');
+    await userEvent.click(await screen.findByRole('button', { name: 'Acceso para administradores' }));
+    expect(await screen.findByLabelText('Contraseña')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
 
 describe('LoginPage and old «correo para avisos» links', () => {
   it('a signed-out visitor from an old link goes to the public confirmation, not the form', async () => {
@@ -69,20 +173,12 @@ describe('LoginPage and old «correo para avisos» links', () => {
       </MemoryRouter>,
     ));
     expect(await screen.findByText('confirmar')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /ingresar/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Continuar con Google' })).toBeNull();
   });
 });
 
-describe('LoginPage email/password submit', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    useAuthStore.setState({
-      user: null,
-      accessToken: null,
-      isAuthenticated: false,
-    });
-    vi.clearAllMocks();
-  });
+describe('LoginPage email/password submit (administrators)', () => {
+  beforeEach(signedOut);
 
   it('logs in on valid credentials and stores the session in memory', async () => {
     // The server returns only an access token; the refresh token is an httpOnly cookie.
@@ -91,7 +187,7 @@ describe('LoginPage email/password submit', () => {
       data: { id: 1, email: 'parent@test.mx', role: 'parent', full_name: 'P P' },
     } as never);
 
-    renderLogin();
+    renderLogin(PASSWORD_SCREEN);
     await fillAndSubmit();
 
     await waitFor(() => expect(mockedMe).toHaveBeenCalled());
@@ -116,7 +212,7 @@ describe('LoginPage email/password submit', () => {
       avatar: '', whatsapp: '', staff_areas: [], password_change_required: true,
     } } as never);
     render(providers(
-      <MemoryRouter initialEntries={['/login']}>
+      <MemoryRouter initialEntries={[PASSWORD_SCREEN]}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/admin" element={<ProtectedRoute roles={['admin']}><div>ADMIN CONSOLE</div></ProtectedRoute>} />
@@ -126,7 +222,7 @@ describe('LoginPage email/password submit', () => {
     await fillAndSubmit();
     const code = await screen.findByLabelText(/Código de verificación/);
     await userEvent.type(code, '123456');
-    await userEvent.click(screen.getByRole('button', { name: /ingresar/i }));
+    await userEvent.click(screen.getByRole('button', { name: /^ingresar$/i }));
     await waitFor(() => expect(mockedPost).toHaveBeenLastCalledWith('/accounts/token/', {
       email: 'parent@test.mx', password: 's3cret', totp: '123456',
     }));
@@ -137,10 +233,12 @@ describe('LoginPage email/password submit', () => {
   it('shows an error message on invalid credentials', async () => {
     mockedPost.mockRejectedValueOnce({ response: { status: 401, data: { detail: 'No active account' } } });
 
-    renderLogin();
+    renderLogin(PASSWORD_SCREEN);
     await fillAndSubmit();
 
-    expect(await screen.findByText(/credenciales incorrectas/i)).toBeInTheDocument();
+    // The message also says where families and staff sign in, for anyone who ended up here.
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Correo o contraseña incorrectos. Las familias y el personal ingresan con «Continuar con Google».');
     expect(useAuthStore.getState().isAuthenticated).toBe(false);
   });
 
@@ -151,16 +249,17 @@ describe('LoginPage email/password submit', () => {
   ])('does not blame the password on %s', async (_label, error, message) => {
     mockedPost.mockRejectedValueOnce(error);
 
-    renderLogin();
+    renderLogin(PASSWORD_SCREEN);
     await fillAndSubmit();
 
     expect(await screen.findByText(message)).toBeInTheDocument();
-    expect(screen.queryByText(/credenciales incorrectas/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/contraseña incorrectos/i)).not.toBeInTheDocument();
   });
 
-  it('has no self-service reset; points families to WhatsApp or email', async () => {
-    renderLogin();
-    await screen.findByRole('button', { name: /ingresar/i });
+  it('has no self-service reset; a forgotten password is requested by WhatsApp or email', async () => {
+    renderLogin(PASSWORD_SCREEN);
+    await screen.findByRole('button', { name: /^ingresar$/i });
+    expect(screen.getByText(/¿Olvidó su contraseña\? Solicítela por/)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /activar \/ restablecer/i })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /whatsapp/i })).toHaveAttribute('href', expect.stringMatching(/^https:\/\/wa\.me\//));
     expect(screen.getByRole('link', { name: /^correo$/i })).toHaveAttribute('href', expect.stringMatching(/^mailto:/));
@@ -168,17 +267,9 @@ describe('LoginPage email/password submit', () => {
 });
 
 describe('LoginPage Google OAuth return (?login=ok)', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    useAuthStore.setState({
-      user: null,
-      accessToken: null,
-      isAuthenticated: false,
-    });
-    vi.clearAllMocks();
-  });
+  beforeEach(signedOut);
 
-  it('shows a bootstrapping status and disables the form while the session settles', async () => {
+  it('shows a bootstrapping status and disables the buttons while the session settles', async () => {
     let resolveBootstrap: (v: boolean) => void = () => {};
     mockedBootstrap.mockReturnValueOnce(
       new Promise<boolean>((resolve) => {
@@ -193,8 +284,8 @@ describe('LoginPage Google OAuth return (?login=ok)', () => {
 
     expect(await screen.findByRole('status')).toHaveTextContent(/completando acceso con google/i);
     expect(screen.getByRole('button', { name: /continuar con google/i })).toBeDisabled();
-    expect(screen.getByPlaceholderText('correo@interlaken.com.mx')).toBeDisabled();
-    expect(screen.getByRole('button', { name: /completando/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Acceso para administradores' })).toBeDisabled();
+    expect(screen.queryByLabelText('Contraseña')).toBeNull();
 
     resolveBootstrap(true);
     await waitFor(() => expect(mockedMe).toHaveBeenCalled());

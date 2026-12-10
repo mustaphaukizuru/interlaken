@@ -11,6 +11,10 @@ export const portalNav = (page: Page) =>
 export const DEV_ADMIN = { email: 'devadmin@interlaken.test', password: 'DevAdmin123!' };
 export const DEV_PARENT = { email: 'devparent@interlaken.test', password: 'DevParent123!' };
 
+/** The password screen of /login: the page opens on «Continuar con Google» alone
+ *  (families and staff); the form is behind «Acceso para administradores». */
+export const PASSWORD_LOGIN = '/login?acceso=contrasena';
+
 /** Log in through the real UI + backend (email/password). */
 export async function login(page: Page, creds = DEV_ADMIN) {
   // The admin dashboard asks once a day «Faltan los precios del ciclo…» in a
@@ -24,10 +28,10 @@ export async function login(page: Page, creds = DEV_ADMIN) {
       localStorage.setItem('interlaken.priceReminder', today);
     } catch { /* storage blocked: the test sees the reminder */ }
   });
-  await page.goto('/login');
-  await page.getByPlaceholder('correo@interlaken.com.mx').fill(creds.email);
-  await page.getByPlaceholder('••••••••').fill(creds.password);
-  await page.getByRole('button', { name: /ingresar/i }).click();
+  await page.goto(PASSWORD_LOGIN);
+  await page.getByLabel('Correo electrónico').fill(creds.email);
+  await page.getByLabel('Contraseña', { exact: true }).fill(creds.password);
+  await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
   // Wait until auth is established (redirected away from /login, refresh cookie
   // set) before the test navigates on — otherwise a follow-up goto races ahead
   // unauthenticated and bounces back to /login.

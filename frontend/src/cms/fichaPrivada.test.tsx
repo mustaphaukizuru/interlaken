@@ -64,7 +64,7 @@ describe('the private ficha: public defaults', () => {
       expect(nivel.defaults).toMatchObject({ primary: VISIT_CTA, secondary: INFORMES_CTA });
     }
     expect(defaultsOf('acceso.screen')).toMatchObject({
-      signupText: '¿No tiene cuenta? Su cuenta se crea al inscribirse.',
+      signupText: '¿Aún no tiene cuenta? Se crea al inscribirse.',
       signupLink: { label: 'Conozca el proceso de admisión', href: '/admisiones' },
     });
     // Owner points 2026-12-01 (B1): the school sends the ficha after the visit, before the exam.

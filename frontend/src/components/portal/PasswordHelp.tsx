@@ -37,7 +37,7 @@ export function PasswordHelp({ variant = 'card', email, copy }: Props) {
   if (variant === 'inline' && copy) {
     const c = copy;
     return (
-      <p className="mt-3.5 text-center text-[12px] leading-relaxed text-subtle">
+      <p className="mt-3.5 text-balance text-center text-[12px] leading-relaxed text-subtle">
         {c.before}{' '}
         {wa && (
           <>

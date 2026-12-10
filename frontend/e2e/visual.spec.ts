@@ -90,8 +90,15 @@ test.describe('Visual baselines', () => {
 
   test('login', async ({ page }) => {
     await page.goto('/login');
-    await expect(page.getByRole('button', { name: /ingresar/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continuar con Google' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Cómo ingresar' })).toBeVisible();
     await snapBothViewports(page, 'login');
+  });
+
+  test('login (administrators: password screen)', async ({ page }) => {
+    await page.goto('/login?acceso=contrasena');
+    await expect(page.getByRole('button', { name: 'Ingresar', exact: true })).toBeVisible();
+    await snapBothViewports(page, 'login-password');
   });
 
   test('portal dashboard (parent, stubbed data)', async ({ page }) => {
