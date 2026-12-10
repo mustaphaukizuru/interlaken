@@ -54,14 +54,17 @@ def clear_alert(key: str) -> None:
         OpsStatus.set(key, {})
 
 
-def email_admins(subject: str, body: str) -> int:
-    """Send ``body`` to every active admin. Returns how many were addressed (0 = not sent)."""
+def email_admins(subject: str, body: str, *, content=None) -> int:
+    """Send ``body`` to every active admin. Returns how many were addressed (0 = not sent).
+
+    ``content`` (an ``emailing.EmailContent``) gives the email its structure;
+    the plain-text part is then rendered from it and ``body`` is not used."""
     from apps.portal.services import send_email
 
     recipients = admin_recipients()
     if not recipients:
         return 0
-    return len(recipients) if send_email(subject, body, recipients) else 0
+    return len(recipients) if send_email(subject, body, recipients, content=content) else 0
 
 
 CONFIG_ERROR_KEY = "banorte_config_error"

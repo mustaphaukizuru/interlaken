@@ -57,6 +57,13 @@ vi.mock('@/services/api', async () => {
       adminList: ok({ results: [payment], count: 1 }),
       adminSummary: ok({ days: 30, since: '2026-08-22', by_status: { success: { count: 1, total: '150.00' } }, stuck_pending: 0, series: [{ date: '2026-09-20', total: '150.00', count: 1 }] }),
       adminExport: vi.fn(),
+      // «Salud de pagos» with a warning, so its detail is open and scanned too.
+      adminHealth: ok((await import('@/test/paymentsHealth')).paymentsHealth({
+        verdict: {
+          level: 'warning', title: 'El certificado de Banorte vence en 9 días',
+          issues: [{ key: 'certificate_expiring', level: 'warning', text: 'El certificado de Banorte vence en 9 días.', action: 'Solicite el nuevo a su ejecutivo de Banorte.' }],
+        },
+      })),
     },
     cafeteriaApi: {
       getMyBalance: ok([cafeteriaAccount]),

@@ -211,6 +211,8 @@ by hand after changing it):
 | `expire_stale_payments` | every 15 minutes | fails checkouts older than `OPEN_CHECKOUT_TTL_MINUTES` (45) as a soft `expire` |
 | `banorte_pending_report` | hourly at :20 | emails the operations to look up in MultiCobros (section 6) |
 | `check_banorte --notify` | daily 06:15 | configuration and certificate expiry |
+| `probe_banorte` | daily 06:25 | proves Banorte's window can open, without a transaction (section 10) |
+| `payments_weekly_summary` | Mondays 08:00 (second chance 11:00) | emails last week's card payments summary, once per week (section 10) |
 
 ## 4. Testing before certification (no money moves)
 
@@ -720,3 +722,163 @@ migration). Every settlement rewrites `gateway_raw`, so `Payment.save` puts
 the link back. The staff ledger (`AdminPaymentSerializer`: `retry_of`,
 `auto_retry`) shows «Reintento del pago #N (automático)» under the status in
 Pagos.
+
+## 10. Payment health: the panel, the daily probe and the weekly summary (2026-12-10)
+
+Three read-only tools that answer "are card payments healthy?" before a family
+has to tell us. None of them changes how a payment is created, confirmed,
+retried or applied. All three read the same numbers
+(`backend/apps/payments/health.py`), so they cannot disagree.
+
+### 10.1 «Salud de pagos» (the panel)
+
+**Where:** the first block of the console page Pagos en línea (`/admin/pagos`),
+for admins and «Cafetería y pagos» staff (the same access as the ledger).
+Endpoint: `GET /api/v1/payments/admin/health/`
+(`AdminPaymentsHealthView`); component
+`frontend/src/components/admin/PaymentsHealthPanel.tsx`.
+
+**What it shows.** One verdict line first («Los pagos con tarjeta funcionan con
+normalidad», or what is wrong and what to do). Then, for the last 24 hours and
+the last 7 days: attempts, approved, failed, not finished and the approval
+rate. Behind «Ver detalle» (open by itself when something needs attention):
+payments not approved by reason (the labels of `FAILURE_LABELS`), the last
+approved payment, payments open for more than an hour, automatic retries and
+how many ended approved, the days left on the Banorte certificate, the last
+daily probe and the last `check_banorte` run.
+
+**How an attempt is counted.** Every card payment is one attempt, in one group:
+
+| Group | Meaning |
+|---|---|
+| Approved | the bank approved it |
+| Failed | it ended with a real «no»: declined, 3-D Secure, set-up error, Banorte unavailable, bank timeout |
+| Not finished («Sin terminar») | the family closed the window, let it expire or started another attempt, or staff closed it as not charged (`cancelled`, `expired`, `superseded`, `not_found`) |
+| Open | still pending: not a result yet |
+
+The approval rate is `approved / (approved + failed)`: of the payments that got
+an answer, how many were approved. An attempt nobody finished says nothing
+about whether card payments work. In a live installation Payworks simulations
+are left out; before go-live they are the only payments, so they count and the
+panel says «Modo de prueba».
+
+**The verdict** is a problem (red) when: `PAYMENTS_LIVE=true` with incomplete
+configuration; the certificate is expired or unreadable; a payment failed with
+a set-up error and none was approved after it; 3 or more payments got an answer
+in 24 hours, none was approved and at least one failed for a reason that
+points at the platform or at Banorte (`config_error`, `bank_unavailable`,
+`bank_timeout`); the daily check or the probe found a local problem. It is a
+warning (amber) when: the certificate expires within 30 days; the probe could
+not reach Banorte; a daily job has not run for 36 hours; a payment has been
+open for more than an hour; 3 or more payments got an answer in 24 hours and
+none was approved, but every reason is the family's own card (3-D Secure, card
+data). A run of bank declines alone is never an alarm (the rule of the hourly
+alert in 9.6). A job that has never run
+(right after this deploy, until the crontab is reinstalled) reads «Sin
+ejecutar» and is not an alarm.
+
+### 10.2 `probe_banorte` (the daily probe)
+
+It proves, from the server, as much as can be proven **without creating any
+transaction** (`backend/apps/payments/probe.py`). It complements
+`check_banorte`: that one has no network, this one adds it.
+
+| Check | What it proves | Network |
+|---|---|---|
+| Configuración | every `BANORTE_*` setting is present | none |
+| Certificado | the merchant certificate loads, is not expired and is not within 30 days of expiring (`--warn-days`) | none |
+| Cifrado de una solicitud de prueba | a synthetic one-child and several-children request passes `check_params` and is encrypted with the configured certificate (`dry_run_checkouts`: nothing saved, nothing sent) | none |
+| Conexión segura con Banorte | the host of `BANORTE_SCRIPT_BASE` (`multicobros.banorte.com`) completes a TLS handshake with a certificate valid for that name | a TLS handshake on port 443, no HTTP request |
+| Archivo que prepara la ventana de pago | `…/resources/js/jquery-3.3.1.js` answers `200` with script content | one `GET` |
+| Ventana de pago de Banorte | `…/lightbox/checkoutV2.js` answers `200` with script content | one `GET` |
+
+The two files are exactly the ones `start_checkout` hands to the family's
+browser (a test keeps them in step).
+
+**What it does not check, and why.** It never opens a payment, so it cannot
+prove that Banorte accepts the merchant's user and password, that the terminal
+exists, that 3-D Secure works or that a card would be approved. Proving any of
+those needs a real request with an amount, and this integration has no other
+kind: the server never talks to Banorte, the result of a payment reaches us
+only through the family's browser (sections 1 and 2), and we know of no status
+or echo call that is safe to make. So no live call is made at all. The first
+real payment of the day is still the only proof of those; the hourly
+success-rate alert (9.6) and the panel's verdict watch it.
+
+**Hard rule.** Nothing in the probe may create, authorize, capture, refund or
+leave pending a transaction, and it never calls an endpoint that takes a card
+or an amount. In the code the network is two functions: `_tls_handshake`, and
+`_get_static`, which can only `GET` and refuses any address that is not one of
+those two files over https, with no parameters. `test_probe_banorte.py` fails
+if a `POST`, the checkout or the settlement ever becomes reachable from it.
+
+**Timeouts and errors.** 5 seconds to connect, 8 to read. A failed network
+check is tried once more after 3 seconds. A network error never stops the
+command: it becomes the result of that check. The command always ends
+normally; read its output, the panel or the email.
+
+**Where the result goes.** `OpsStatus` key `banorte_probe` (`{at, ok,
+checks}`, no migration), read by the panel and the weekly summary.
+`check_banorte` now leaves its own result the same way (`banorte_check_last`).
+
+**Alert.** On failure the active admins get one email («la prueba diaria de
+Banorte falló») when a failure appears or the set of failing checks changes,
+then at most weekly while it lasts; success is quiet and re-arms the alert. A
+local problem (configuration, certificate, encryption) that `check_banorte
+--notify` already emailed about that morning is not emailed a second time.
+
+```bash
+docker compose exec app python manage.py probe_banorte            # run, record, alert
+docker compose exec app python manage.py probe_banorte --dry-run  # print only
+```
+
+**When the probe fails:**
+
+1. Open Pagos en línea, «Salud de pagos», «Ver detalle»: the failing check and
+   its detail are under «Prueba diaria de Banorte». Look at «Último pago
+   aprobado» too: an approval after the probe's time means families are
+   paying.
+2. *Configuración*, *Certificado* or *Cifrado*: run `check_banorte` on the
+   server and follow section 3 (settings) or section 7 (certificate). These
+   stop every payment until fixed.
+3. *Conexión segura* or one of the two files: run `probe_banorte --dry-run`
+   again a few minutes later. If it passes, it was a short interruption. If it
+   keeps failing, open `https://multicobros.banorte.com` from another network:
+   when it fails there too, the problem is Banorte's (call the bank's support
+   line for MultiCobros); when it only fails from the server, the problem is
+   the server's network or DNS.
+4. Meanwhile families can top up at the cafetería desk.
+
+The first run after a deploy is worth doing by hand with `--dry-run`: it
+confirms Banorte's site answers requests that come from the server.
+
+### 10.3 `payments_weekly_summary` (the Monday email)
+
+Every Monday morning (Mexico City time) the active admins, the same people who
+get every other card-payment alert (`ops_alerts.admin_recipients`), receive
+one email about the week that just ended (Monday to Sunday): attempts,
+approved payments and their total, the approval rate and its change against
+the week before, payments not approved by reason, attempts not finished,
+automatic retries and how many ended approved. And, as of that morning: card
+top-ups still to verify in MultiCobros, the days left on the certificate and
+the result of the last probe. It uses the school's email design
+(`portal.emailing.EmailContent`).
+
+It is sent **once per ISO week**: the week is stamped in `OpsStatus`
+(`payments_weekly_summary`) only after the email went out. A second run does
+nothing; a run that could not send leaves the week due, which is why the
+crontab runs it at 08:00 and again at 11:00.
+
+```bash
+docker compose exec app python manage.py payments_weekly_summary --dry-run  # print it, send nothing
+```
+
+### 10.4 Cron lines
+
+In `deploy/crontab.example`, block «Banorte card payments» (reinstall the
+crontab on the VPS after the deploy: `crontab /opt/interlaken/deploy/crontab.example`):
+
+```cron
+25 6 * * * cd $COMPOSE && flock -n /tmp/interlaken-payments-probe.lock docker compose exec -T app python manage.py probe_banorte >> /var/log/interlaken/payments.log 2>&1
+0 8,11 * * 1 cd $COMPOSE && flock -n /tmp/interlaken-payments-weekly.lock docker compose exec -T app python manage.py payments_weekly_summary >> /var/log/interlaken/payments.log 2>&1
+```
