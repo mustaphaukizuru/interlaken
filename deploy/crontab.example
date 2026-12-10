@@ -58,6 +58,19 @@ CRON_TZ=America/Mexico_City
 # family. The 5-minute mirror applies each one as soon as Loyverse shows it.
 5 7 * * 1-5 cd $COMPOSE && flock -w 120 /tmp/interlaken-topup-report.lock docker compose exec -T app python manage.py topup_apply_report >> /var/log/interlaken/payments.log 2>&1
 40 8-14 * * 1-5 cd $COMPOSE && flock -w 120 /tmp/interlaken-topup-report.lock docker compose exec -T app python manage.py topup_apply_report >> /var/log/interlaken/payments.log 2>&1
+# Daily 06:25 (after check_banorte at 06:15, before families start to pay):
+# prove from the server that Banorte's payment window can open. A TLS
+# handshake and two GETs of the public script files the browser loads, plus
+# the certificate, the configuration and a local encryption of a sample
+# request. It NEVER creates a transaction and never sends a card or an amount.
+# The result feeds «Salud de pagos» in the console; a failure emails the admins
+# once (then weekly while it lasts), success is quiet.
+25 6 * * * cd $COMPOSE && flock -n /tmp/interlaken-payments-probe.lock docker compose exec -T app python manage.py probe_banorte >> /var/log/interlaken/payments.log 2>&1
+# Mondays 08:00: email the admins last week's card payments (attempts,
+# approved, approval rate against the week before, failures by reason).
+# Sent once per ISO week whatever happens; the 11:00 run only does something
+# when the 08:00 one could not send.
+0 8,11 * * 1 cd $COMPOSE && flock -n /tmp/interlaken-payments-weekly.lock docker compose exec -T app python manage.py payments_weekly_summary >> /var/log/interlaken/payments.log 2>&1
 
 # ── Daily tasks, 06:15 local ────────────────────────────────────────────────
 # check_banorte --notify also runs a dry run of the request Banorte receives

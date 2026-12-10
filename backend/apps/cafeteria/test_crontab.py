@@ -133,6 +133,31 @@ def test_notifications_are_dispatched_every_five_minutes_on_their_own_lock():
     assert job['flock_flag'] == '-n' and job['lock'] == '/tmp/interlaken-dispatch.lock'
     assert [e['lock'] for e in entries].count(job['lock']) == 1
 
+def test_the_banorte_probe_runs_daily_on_its_own_lock():
+    """2026-12-10: ``probe_banorte`` runs once a day before families start to
+    pay (school hours open at 06:30), after ``check_banorte`` (06:15), on a
+    lock nothing else uses."""
+    entries = parse_crontab(CRONTAB.read_text(encoding='utf-8'))
+    (job,) = [e for e in entries if 'probe_banorte' in e['command']]
+    assert job['fields'] == ['25', '6', '*', '*', '*']
+    assert job['flock_flag'] == '-n' and job['lock'] == '/tmp/interlaken-payments-probe.lock'
+    assert [e['lock'] for e in entries].count(job['lock']) == 1
+
+
+def test_the_weekly_payments_summary_goes_out_on_monday_morning():
+    """One line, Monday 08:00 with a second chance at 11:00 (the command sends
+    once per ISO week), on its own lock."""
+    entries = parse_crontab(CRONTAB.read_text(encoding='utf-8'))
+    (job,) = [e for e in entries if 'payments_weekly_summary' in e['command']]
+    assert job['fields'] == ['0', '8,11', '*', '*', '1']
+    assert '--dry-run' not in job['command']
+    assert job['flock_flag'] == '-n' and job['lock'] == '/tmp/interlaken-payments-weekly.lock'
+    assert [e['lock'] for e in entries].count(job['lock']) == 1
+    monday, tuesday = datetime(2026, 12, 7, 8, 0), datetime(2026, 12, 8, 8, 0)
+    assert _fires_at(job, monday) and _fires_at(job, monday.replace(hour=11))
+    assert not _fires_at(job, tuesday)
+
+
 def test_the_detector_would_have_caught_the_old_crontab():
     """Regression guard for the guard: the pre-fix schedule must be rejected."""
     old = (

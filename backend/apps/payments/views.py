@@ -642,6 +642,27 @@ class AdminPaymentsSummaryView(APIView):
                              created_at__lt=timezone.now() - timedelta(hours=24)).count()})
 
 
+class AdminPaymentsHealthView(APIView):
+    """GET /api/v1/payments/admin/health/ — «Salud de pagos»: are card payments
+    healthy right now? Read-only (``payments.health.snapshot``).
+
+    For the last 24 hours and the last 7 days: attempts, approved, failed,
+    abandoned, still open, approval rate, failures by reason (``FAILURE_LABELS``)
+    and automatic retries. Plus the last approved payment, payments open for
+    more than an hour, the days left on the Banorte certificate, the last
+    daily probe (``probe_banorte``) and the last configuration check
+    (``check_banorte``), and one overall ``verdict``. Same access as the
+    ledger and its summary: admins and «Cafetería y pagos» staff.
+    """
+    admin_area = 'cafeteria'
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        from .health import snapshot
+
+        return Response(snapshot())
+
+
 class PaymentReceiptView(APIView):
     """GET /api/v1/payments/<pk>/receipt/ — comprobante PDF of a successful or refunded
     payment (BACKLOG P1-D4). Family-scoped like the detail view; admins may fetch any."""

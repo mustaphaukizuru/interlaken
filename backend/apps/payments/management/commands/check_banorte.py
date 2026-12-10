@@ -21,17 +21,25 @@ the dry run finds parameters Banorte would refuse.
 ``--notify`` (used by the daily cron) also emails the active admins, because
 the VPS cannot mail cron output: once when a problem appears or changes, then
 at most weekly while it lasts.
+
+Every run leaves its result (time, OK or the problems, never a credential) in
+``OpsStatus`` (``banorte_check_last``) for the «Salud de pagos» panel.
+``probe_banorte`` complements this command with what needs the network.
 """
 
 import re
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
+from django.db import DatabaseError
+from django.utils import timezone
 
+from apps.core.models import OpsStatus
 from apps.core.plurals import count
 from apps.payments import ops_alerts
 from apps.payments.gateways.banorte import BanorteConfig, dry_run_checkouts
 from apps.payments.gateways.base import LiveCheckoutNotConfigured
+from apps.payments.health import CONFIG_CHECK_KEY
 
 ALERT_KEY = "banorte_check"
 
@@ -111,6 +119,7 @@ class Command(BaseCommand):
             if not dry:
                 self.stdout.write("Prueba en seco (un alumno y varios alumnos): OK")
 
+        self._record(problems)
         if problems:
             if notify:
                 self._notify(problems)
@@ -118,6 +127,17 @@ class Command(BaseCommand):
         if notify:
             ops_alerts.clear_alert(ALERT_KEY)
         self.stdout.write(self.style.SUCCESS("Banorte: OK"))
+
+    def _record(self, problems):
+        """Leave the result for «Salud de pagos». The check itself must still
+        report when the database cannot be written."""
+        try:
+            OpsStatus.set(
+                CONFIG_CHECK_KEY,
+                {"at": timezone.now().isoformat(), "ok": not problems, "problems": list(problems)},
+            )
+        except DatabaseError as exc:
+            self.stderr.write(f"could not record the result: {type(exc).__name__}")
 
     def _notify(self, problems):
         # Day counts change daily; the problem itself does not.
