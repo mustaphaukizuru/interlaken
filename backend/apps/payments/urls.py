@@ -15,6 +15,7 @@ urlpatterns = [
     path('admin/export/', views.AdminPaymentsExportView.as_view(), name='admin-payments-export'),
     path('admin/summary/', views.AdminPaymentsSummaryView.as_view(), name='admin-payments-summary'),
     path('admin/health/', views.AdminPaymentsHealthView.as_view(), name='admin-payments-health'),
+    path('admin/attempts/', views.AdminPaymentAttemptsView.as_view(), name='admin-payments-attempts'),
     path('admin/multicobros-upload/', views.AdminMulticobrosUploadView.as_view(),
          name='admin-payment-multicobros-upload'),
     path('admin/<int:pk>/banorte-verify/', views.AdminBanorteVerifyView.as_view(),

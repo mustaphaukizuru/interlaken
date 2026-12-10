@@ -8,6 +8,7 @@
  * read from localStorage or a URL.
  */
 import axios from 'axios';
+import type { PaymentAttemptsReport } from '@/types/paymentAttempts';
 import type { BulkRequest, BulkResult, ExportParams, ImportFormat, ListParams } from './dataOps';
 import type { AuditLogEntry, CheckoutStart } from '@/types';
 import type { CaseRow } from '@/hooks/queries/cases';
@@ -1088,6 +1089,8 @@ export const paymentsApi = {
   adminSummary: (days = 30) => api.get<AdminPaymentsSummary>('/payments/admin/summary/', { params: { days } }),
   /** «Salud de pagos»: read-only counts, checks and one verdict. */
   adminHealth: () => api.get<PaymentsHealth>('/payments/admin/health/'),
+  /** How card attempts ended in the last `days` days (the charts of the Pagos page). */
+  adminAttempts: (days = 45) => api.get<PaymentAttemptsReport>('/payments/admin/attempts/', { params: { days } }),
   /**
    * Admin export of the current ledger view (Data Ops C3): honours `q`,
    * `status`, `gateway`, `student`, `from`, `to`, `ordering`, `fmt` and `ids`.

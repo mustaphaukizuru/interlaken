@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, CreditCard } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -15,7 +16,8 @@ import { formatMXN } from '@/lib/format';
 import { shortDateTime } from '@/lib/tableFormat';
 import { useActiveFilters, useUrlFilters, useUrlPage } from '@/hooks/useUrlFilters';
 import { useRowSelection } from '@/hooks/useRowSelection';
-import { usePaymentsExport, usePaymentsList, usePaymentsSummary, type PaymentsListParams } from '@/hooks/queries/payments';
+import { usePaymentAttempts, usePaymentsExport, usePaymentsList, usePaymentsSummary, type PaymentsListParams } from '@/hooks/queries/payments';
+import { PaymentAttemptsSection } from '@/components/admin/payments/PaymentAttemptsSection';
 import { idsParam, type ExportFormat } from '@/services/dataOps';
 import type { Payment } from '@/types';
 import { GATEWAY_LABELS, PAYMENT_STATUS_OPTIONS, gatewayLabel, paymentStatusMeta } from '@/lib/status/payment';
@@ -106,6 +108,9 @@ export default function AdminPayments() {
 
   const filtered = useActiveFilters(['q', 'estado', 'pasarela', 'alumno', 'desde', 'hasta']);
   const summary = usePaymentsSummary(30);
+  // How attempts end: its own period (30, 45 or 90 days), independent of the ledger's filters.
+  const [attemptDays, setAttemptDays] = useState<number>(45);
+  const attempts = usePaymentAttempts(attemptDays);
   const { data, isLoading, isError, refetch } = usePaymentsList({ page, ...filters });
   const exportPayments = usePaymentsExport();
 
@@ -187,6 +192,19 @@ export default function AdminPayments() {
           <p className="mt-2 text-xs text-subtle">Desde {s.since}. Pase el cursor sobre una barra para ver el día.</p>
         </Card>
       )}
+
+      {/* How attempts end (owner, 2026-12-10): most that fail are a family leaving the bank's window, not the bank. */}
+      <div id="intentos" className="mb-6 scroll-mt-4">
+        <PaymentAttemptsSection
+          report={attempts.data}
+          days={attemptDays}
+          onDays={setAttemptDays}
+          isLoading={attempts.isLoading}
+          isError={attempts.isError}
+          isFetching={attempts.isFetching && !attempts.isLoading}
+          onRetry={() => attempts.refetch()}
+        />
+      </div>
 
       <Card>
         <DataTable<Payment>

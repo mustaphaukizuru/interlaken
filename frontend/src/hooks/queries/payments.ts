@@ -1,4 +1,6 @@
+import { keepPreviousData } from '@tanstack/react-query';
 import { paymentsApi, type AdminPaymentsSummary, type PaymentsHealth } from '@/services/api';
+import type { PaymentAttemptsReport } from '@/types/paymentAttempts';
 import type { Payment } from '@/types';
 import { createListHook, useAdminSummary, useExport } from './dataOpsHooks';
 
@@ -34,6 +36,18 @@ export const usePaymentsHealth = () =>
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
   });
+
+/**
+ * How card attempts ended in the last `days` days. While another period loads
+ * the last one stays (the charts dim, they do not blank).
+ */
+export const usePaymentAttempts = (days: number) =>
+  useAdminSummary<PaymentAttemptsReport, { report: 'attempts'; days: number }>(
+    PAYMENTS_ENTITY,
+    (params) => paymentsApi.adminAttempts(params.days),
+    { report: 'attempts', days },
+    { placeholderData: keepPreviousData },
+  );
 
 /** `GET /payments/admin/export/` honouring q, status, gateway, student, dates, ordering and `ids`. */
 export const usePaymentsExport = () => useExport(PAYMENTS_ENTITY, paymentsApi.adminExport);

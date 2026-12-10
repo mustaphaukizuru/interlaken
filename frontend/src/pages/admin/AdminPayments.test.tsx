@@ -6,7 +6,8 @@ vi.mock('react-hot-toast', () => ({ default: { loading: vi.fn(() => 't1'), succe
 vi.mock('@/services/api', async () => ({
   ...(await vi.importActual<typeof import('@/services/dataOps')>('@/services/dataOps')),
   downloadBlob: vi.fn(),
-  paymentsApi: { adminList: vi.fn(), adminSummary: vi.fn(), adminExport: vi.fn(), adminHealth: vi.fn() },
+  // The attempts charts have their own tests (PaymentAttemptsSection.test.tsx): here they stay loading.
+  paymentsApi: { adminList: vi.fn(), adminSummary: vi.fn(), adminExport: vi.fn(), adminHealth: vi.fn(), adminAttempts: vi.fn(() => new Promise(() => {})) },
 }));
 
 import { paymentsApi, downloadBlob } from '@/services/api';
@@ -37,6 +38,15 @@ beforeEach(() => {
 const ROUTE = '/admin/pagos?q=ana&estado=success&pasarela=banorte&alumno=5&desde=2026-09-01&hasta=2026-09-24&orden=-amount&page=2';
 
 describe('AdminPayments (reference page)', () => {
+  it('asks for how the attempts ended, 45 days by default, and shows the section', async () => {
+    adminList.mockResolvedValue({ data: { results: [], count: 0 } } as never);
+    adminSummary.mockResolvedValue({ data: { days: 30, since: '2026-11-11', by_status: {}, series: [], stuck_pending: 0, failed_by_reason: {} } } as never);
+    renderWithProviders(<AdminPayments />, { route: '/admin/pagos' });
+    expect(await screen.findByRole('heading', { name: 'Cómo terminan los intentos de pago con tarjeta' })).toBeInTheDocument();
+    expect(vi.mocked(paymentsApi.adminAttempts)).toHaveBeenCalledWith(45);
+    expect(document.getElementById('intentos')).not.toBeNull();
+  });
+
   it('maps q, estado, pasarela, alumno, desde, hasta and orden onto the admin list request', async () => {
     renderWithProviders(<AdminPayments />, { route: ROUTE });
     expect(await screen.findByText('Emma Quintana')).toBeInTheDocument();
