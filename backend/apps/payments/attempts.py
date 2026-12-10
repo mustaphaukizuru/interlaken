@@ -4,7 +4,7 @@ payments/attempts.py — how card payment attempts end (the Pagos page's charts)
 A payment that fails at the bank is rare here. Most attempts that do not end
 in a charge are a family leaving Banorte's window: closing it, letting it
 expire, or opening a second attempt (review of 2026-12-10: 76 attempts in 45
-days, 35 approved, 4 refused by the bank or the card). The office could not
+days, 35 approved, 3 refused by the bank or the card). The office could not
 see that anywhere; the ledger lists attempts one by one.
 
 ``attempts_report`` reads the attempts of a period and answers, in numbers the
@@ -50,6 +50,7 @@ OUTCOMES = (
     ("reopened", "La familia abrió otro intento"),
     ("cancelled", "Cancelados por la familia"),
     ("expired", "Ventana de pago sin terminar"),
+    ("not_charged", "Sin terminar: no aparece en MultiCobros"),
     ("refused", "Rechazados por el banco o la tarjeta"),
     ("unavailable", "Falla del banco o del sistema"),
     ("open", "En curso"),
@@ -64,11 +65,17 @@ _REASON_TO_OUTCOME = {
     "card_invalid": "refused",
     "auth_3ds": "refused",
     "billing_incomplete": "refused",
-    "not_found": "refused",
+    # Staff (or an uploaded report) checked MultiCobros and found no charge: the
+    # family never finished. The check replaces the stage the attempt first ended
+    # with (expired, reopened), so it is its own group, and never a refusal.
+    "not_found": "not_charged",
     "bank_timeout": "unavailable",
     "bank_unavailable": "unavailable",
     "config_error": "unavailable",
 }
+
+#: The endings that are the family leaving the bank's window (no bank answer).
+WALKED_AWAY = ("reopened", "cancelled", "expired", "not_charged")
 
 #: How many tries a family needed before its first approved payment.
 TRIES = (
@@ -200,7 +207,7 @@ def attempts_report(days: int = DEFAULT_DAYS, now=None) -> dict:
         "attempts": total,
         "approved": counts["approved"],
         "refused": counts["refused"],
-        "walked_away": counts["reopened"] + counts["cancelled"] + counts["expired"],
+        "walked_away": sum(counts[key] for key in WALKED_AWAY),
         "families": families,
         "families_paid": paid,
         "outcomes": outcomes,
