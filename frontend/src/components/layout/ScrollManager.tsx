@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
-import { hashTarget, isRootScroll, scrollTop, scrollToY, targetY } from '@/lib/scrollRoot';
+import { hashTarget, isRootScroll, reducedMotion, scrollRoot, scrollTop, scrollToY, targetY } from '@/lib/scrollRoot';
+import { scrollStepFor, shouldForwardScrollKey } from '@/lib/keyboardScroll';
 import { updateReady } from '@/lib/appUpdate';
 
 /**
@@ -13,7 +14,10 @@ import { updateReady } from '@/lib/appUpdate';
  *  - clicking a link to the page already open scrolls back to its top;
  *  - after a page change the new page's title takes the focus, so screen
  *    readers announce it (never from a field the page focused by itself);
- *  - when a new version of the app is installed, the next page change loads it.
+ *  - when a new version of the app is installed, the next page change loads it;
+ *  - in the portal and the console, where a content column scrolls and not the
+ *    page, the scroll keys (↑ ↓, Page Up/Down, Space, Home, End) reach that
+ *    column also when nothing inside it has the focus (lib/keyboardScroll).
  * Pages load their code and data after the route changes, so restoring and
  * section jumps keep trying for a moment until the content is tall enough,
  * and stop as soon as the person scrolls, taps or types.
@@ -38,6 +42,17 @@ export function decideScroll(prev: Loc | null, next: Loc, nav: NavType, saved: n
   }
   if (nav === 'POP' && saved != null) return { kind: 'restore', y: saved };
   return next.hash ? { kind: 'hash', hash: next.hash, smooth: false } : { kind: 'top' };
+}
+
+/**
+ * The name a history entry's position is saved under. Entries made inside the
+ * app have a key of their own; the first entry of every page load is always
+ * `default`, whatever the address. With the address added, a reload still
+ * comes back to its spot, and another page opened in the same tab (a typed
+ * address, a bookmark) no longer starts part-way down with that spot.
+ */
+export function entryKey(loc: { key: string; pathname: string; search: string }): string {
+  return loc.key === 'default' ? `default ${loc.pathname}${loc.search}` : loc.key;
 }
 
 const STORE = 'interlaken.scroll.v1';
@@ -133,7 +148,7 @@ export function ScrollManager() {
   const prev = useRef<(Loc & { key: string }) | null>(null);
   // The last position seen and the page it belongs to (the scroll that follows
   // a route change belongs to the next page, so it must not overwrite this one).
-  const last = useRef<{ key: string; y: number }>({ key: location.key, y: 0 });
+  const last = useRef<{ key: string; y: number }>({ key: entryKey(location), y: 0 });
 
   useEffect(() => {
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
@@ -160,25 +175,40 @@ export function ScrollManager() {
       if (!url.hash) window.setTimeout(() => { stopActive?.(); scrollToY(0, true); }, 0);
       else if (url.hash === here.hash) window.setTimeout(() => run({ kind: 'hash', hash: url.hash, smooth: true }), 0);
     };
+    // On the window, after every control had its turn with the key.
+    const onKey = (e: KeyboardEvent) => {
+      const root = scrollRoot();
+      if (!root || !shouldForwardScrollKey(e, root)) return;
+      const step = scrollStepFor(e.key, e.shiftKey, root.clientHeight, root.scrollHeight - root.clientHeight);
+      if (!step) return;
+      e.preventDefault();
+      // A held key repeats faster than a smooth scroll can follow.
+      const behavior: ScrollBehavior = e.repeat || 'by' in step && Math.abs(step.by) < 100 || reducedMotion() ? 'auto' : 'smooth';
+      if ('to' in step) root.scrollTo?.({ top: step.to, behavior });
+      else root.scrollBy?.({ top: step.by, behavior });
+    };
     document.addEventListener('scroll', onScroll, { capture: true, passive: true });
     window.addEventListener('pagehide', onHide);
     document.addEventListener('click', onClick, true);
+    window.addEventListener('keydown', onKey);
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('pagehide', onHide);
       document.removeEventListener('click', onClick, true);
+      window.removeEventListener('keydown', onKey);
     };
   }, []);
 
   useLayoutEffect(() => {
     const before = prev.current;
     if (before && last.current.key === before.key) remember(before.key, last.current.y);
-    last.current = { key: location.key, y: last.current.key === location.key ? last.current.y : 0 };
-    prev.current = { pathname: location.pathname, search: location.search, hash: location.hash, key: location.key };
+    const key = entryKey(location);
+    last.current = { key, y: last.current.key === key ? last.current.y : 0 };
+    prev.current = { pathname: location.pathname, search: location.search, hash: location.hash, key };
     // A new version is installed: this page change loads it (a full load of the address just opened).
     if (before && before.pathname !== location.pathname && updateReady()) { window.location.reload(); return; }
-    run(decideScroll(before, location, nav, saved[location.key]));
+    run(decideScroll(before, location, nav, saved[key]));
     if (before && before.pathname !== location.pathname && nav !== 'POP') focusTitle();
     // Only a new history entry moves anything; location.key changes on every one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
