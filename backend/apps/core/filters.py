@@ -4,8 +4,6 @@ core/filters.py — Auditoría and Mensajes list filters, ordering and exports (
 
 from __future__ import annotations
 
-import json
-
 import django_filters
 from django.db.models import Q
 
@@ -53,9 +51,39 @@ class AuditLogFilterSet(django_filters.FilterSet):
         return qs.filter(**{name: value}) if value else qs
 
 
-def _changes_json(entry) -> str:
+# The export reads like the page (apps/core/audit_labels.py): «Alumno #12»,
+# «Monedero de cafetería», «Monto: $150.00». Until 2026-12-10 it printed the
+# stored codes and the changes as JSON. The codes stay in one last column,
+# «Referencia técnica», for whoever supports the system. Same column names as
+# the page: Usuario, Registro, Detalle.
+def _actor_words(entry) -> str:
+    from .audit_labels import actor_label
+
+    return actor_label(entry.actor_label or (entry.actor.email if entry.actor_id else ""))
+
+
+def _object_words(entry) -> str:
+    from .audit_labels import object_ref
+
+    return object_ref(entry.object_type, entry.object_id)
+
+
+def _context_words(entry) -> str:
+    from .audit_labels import context_label
+
+    return context_label(entry.context)
+
+
+def _changes_words(entry) -> str:
     from .audit import redacted_changes
-    return json.dumps(redacted_changes(entry), ensure_ascii=False, default=str)[:2000]
+    from .audit_labels import changes_summary
+
+    return changes_summary(redacted_changes(entry))[:2000]
+
+
+def _technical_reference(entry) -> str:
+    target = f"{entry.object_type}#{entry.object_id}" if entry.object_id else entry.object_type
+    return " · ".join(part for part in (target, entry.context) if part)
 
 
 AUDIT_EXPORT_SPEC = ExportSpec(
@@ -65,17 +93,12 @@ AUDIT_EXPORT_SPEC = ExportSpec(
     audit_entity="audit",
     columns=[
         Col("created_at", "Fecha", width=18, fmt="datetime"),
-        Col(
-            "actor",
-            "Actor",
-            getter=lambda a: a.actor_label or (a.actor.email if a.actor_id else ""),
-            width=26,
-        ),
+        Col("actor", "Usuario", getter=_actor_words, width=26),
         Col("action", "Acción", getter=lambda a: a.get_action_display(), width=14),
-        Col("object_type", "Objeto", width=24),
-        Col("object_id", "ID", width=10),
-        Col("context", "Contexto", width=24),
-        Col("changes", "Cambios", getter=_changes_json, width=60),
+        Col("object_type", "Registro", getter=_object_words, width=30),
+        Col("context", "Contexto", getter=_context_words, width=26),
+        Col("changes", "Detalle", getter=_changes_words, width=60),
+        Col("reference", "Referencia técnica", getter=_technical_reference, width=34),
     ],
 )
 

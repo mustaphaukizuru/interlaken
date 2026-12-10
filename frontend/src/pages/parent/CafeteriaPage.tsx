@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { bankWindowBox, noticeSpot } from '@/lib/besideBankWindow';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Coffee, CreditCard, Plus, Search, X, Wallet } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -723,6 +724,29 @@ export default function CafeteriaPage() {
     return () => window.clearTimeout(timer);
   }, [paying, payingId]);
   const showLongWait = paying && payingId != null && longWaitFor === payingId && longWaitDismissed !== payingId;
+  // The notice sits where it cannot touch the bank's window (lib/besideBankWindow):
+  // the margin beside it, the band above or below it, else it stays in the page.
+  const longWaitRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = longWaitRef.current;
+    if (!showLongWait || !el) return undefined;
+    const place = () => {
+      const view = { w: window.innerWidth, h: window.innerHeight };
+      const heightAt = (width: number) => {
+        Object.assign(el.style, { position: 'fixed', visibility: 'hidden', top: '0', left: '0', width: `${width}px` });
+        return el.offsetHeight;
+      };
+      const spot = noticeSpot(view, bankWindowBox(view), heightAt);
+      if (spot) {
+        Object.assign(el.style, { position: 'fixed', visibility: '', top: `${spot.top}px`, left: `${spot.left}px`, width: `${spot.width}px`, zIndex: 'var(--z-overlay)' });
+      } else {
+        Object.assign(el.style, { position: '', visibility: '', top: '', left: '', width: '', zIndex: '' });
+      }
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [showLongWait]);
 
   // Every Banorte result this browser still holds goes to the server on load
   // (also from PortalLayout; one delivery per result either way).
@@ -956,11 +980,11 @@ export default function CafeteriaPage() {
         );
       })()}
 
-      {/* Banorte's window open 10 minutes: in the page on phones (never over
-          Banorte's window), in a corner beside it on wide screens. */}
+      {/* Banorte's window open 10 minutes: beside, above or below Banorte's
+          window when there is room, else in the page. Never over it. */}
       {showLongWait && (
-        <div role="status"
-          className="rounded-md border border-line bg-white p-4 text-sm text-ink shadow-card lg:fixed lg:right-4 lg:top-4 lg:z-overlay lg:max-w-xs print:hidden">
+        <div ref={longWaitRef} role="status"
+          className="rounded-md border border-line bg-white p-4 text-sm text-ink shadow-card print:hidden">
           <div className="flex items-start justify-between gap-2">
             <p className="font-semibold">¿Sigue en la ventana de pago?</p>
             <button type="button" onClick={() => setLongWaitDismissed(payingId)} aria-label="Ocultar este aviso"

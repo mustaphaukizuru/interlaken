@@ -69,6 +69,8 @@ MIDDLEWARE = [
     # CSP + Permissions-Policy on every response (apps/core/security_headers.py).
     'apps.core.security_headers.SecurityHeadersMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
+    # A HEAD request gets the GET's headers and no body (apps/core/head_requests.py).
+    'apps.core.head_requests.HeadWithoutBodyMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',

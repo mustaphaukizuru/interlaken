@@ -514,8 +514,23 @@ describe('«Reintento seguro» in Cafetería (2026-12-07)', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     const notice = screen.getByText('¿Sigue en la ventana de pago?').closest('[role="status"]') as HTMLElement;
     expect(notice).toHaveTextContent('puede cerrarla y pagar de nuevo sin riesgo: no se hace ningún cargo hasta que usted lo confirme.');
-    // Beside Banorte's window on wide screens, in the page on phones: never a dialog over it.
-    expect(notice.className).toContain('lg:fixed');
+    // Never over Banorte's window (lib/besideBankWindow): in the margin beside it on a laptop…
+    const resizeTo = (w: number, h: number) => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: h });
+      act(() => { window.dispatchEvent(new Event('resize')); });
+    };
+    resizeTo(1366, 650);
+    expect(notice.style.position).toBe('fixed');
+    expect(notice.style.left).toBe('1069px');
+    expect(notice.style.width).toBe('281px');
+    expect(notice.style.top).toBe('16px');
+    // …and left in the page on a phone, where no free band is tall enough for it.
+    Object.defineProperty(notice, 'offsetHeight', { configurable: true, value: 150 });
+    resizeTo(390, 667);
+    expect(notice.style.position).toBe('');
+    expect(notice.style.visibility).toBe('');
+    resizeTo(1024, 768);
     await u.click(within(notice).getByRole('button', { name: 'Ocultar este aviso' }));
     expect(screen.queryByText('¿Sigue en la ventana de pago?')).toBeNull();
   });

@@ -123,9 +123,43 @@ class TestExport:
         )
         assert resp.status_code == 200
         lines = b"".join(resp.streaming_content).decode("utf-8-sig").strip().split("\r\n")
-        assert lines[0] == "Fecha,Actor,Acción,Objeto,ID,Contexto,Cambios"
+        assert lines[0] == "Fecha,Usuario,Acción,Registro,Contexto,Detalle,Referencia técnica"
         assert len(lines) == 3
         assert "ada@test.mx" in lines[1] and "zed@test.mx" in lines[2]
+        # In words, as on the page; the stored codes only in the last column.
+        assert ",Modificación,Registro #8,,Motivo: x,demo.thing#8 · demo.beta" in lines[1]
+        assert ",Modificación,Registro #7,,Estado: a → b,demo.thing#7 · demo.alpha" in lines[2]
+
+    def test_csv_reads_like_the_page(self, admin_client):
+        """«Alumno #12 · Monedero de cafetería · Motivo: … · Monto: $150.00», not codes and JSON."""
+        admin = AdminFactory(email="caja@test.mx")
+        record(
+            "update",
+            object_type="cafeteria.cafeteriabalance",
+            object_id="12",
+            changes={
+                "reason": "Pago en caja",
+                "amount": [None, "150.00"],
+                "balance_after": ["20.00", "170.00"],
+            },
+            actor=admin,
+            context="cafeteria.wallet",
+        )
+        record(
+            "create",
+            object_type="accounts.studentprofile",
+            object_id="5",
+            actor_label="system:cron",
+            context="import:students",
+        )
+        resp = admin_client.get(EXPORT, {"fmt": "csv", "q": "cafeteria.wallet"})
+        text = b"".join(resp.streaming_content).decode("utf-8-sig")
+        assert "caja@test.mx,Modificación,Saldo de cafetería #12,Monedero de cafetería," in text
+        assert ",Motivo: Pago en caja · Monto: $150.00 · Saldo después: $20.00 → $170.00," in text
+        assert "cafeteria.cafeteriabalance#12 · cafeteria.wallet" in text
+        resp = admin_client.get(EXPORT, {"fmt": "csv", "q": "import:students"})
+        text = b"".join(resp.streaming_content).decode("utf-8-sig")
+        assert ",Sistema,Creación,Alumno #5,Importación de alumnos," in text
 
     def test_xlsx_and_pdf(self, admin_client, entries):
         from openpyxl import load_workbook
