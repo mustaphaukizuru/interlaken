@@ -8,6 +8,7 @@ import { StatCard } from '@/components/ui/StatCard';
 import { ExportMenu } from '@/components/admin/ExportMenu';
 import { FilterBar } from '@/components/admin/FilterBar';
 import { BulkActionBar } from '@/components/admin/BulkActionBar';
+import { PaymentsHealthPanel } from '@/components/admin/PaymentsHealthPanel';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { parseSort, serializeSort, type SortState } from '@/components/ui/SortableTh';
 import { formatMXN } from '@/lib/format';
@@ -137,6 +138,9 @@ export default function AdminPayments() {
         subtitle="Registro de pagos: recargas de cafetería pagadas con tarjeta. Reembolsos y pagos en caja se gestionan en Cafetería."
         secondary={<ExportMenu filenamePrefix="pagos" selectedCount={selection.count} fetch={fetchExport} />}
       />
+
+      {/* «Salud de pagos» first: are card payments healthy right now? */}
+      <PaymentsHealthPanel />
 
       {summary.isError ? (
         <Card className="mb-6">

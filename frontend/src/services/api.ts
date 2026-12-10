@@ -115,6 +115,60 @@ export interface AdminPaymentsSummary {
   stuck_pending: number;
 }
 
+/** One period of «Salud de pagos» (backend `payments/health.py` `summarize`). */
+export interface PaymentsHealthWindow {
+  attempts: number;
+  approved: number;
+  /** Ended with a real «no»: declined, 3-D Secure, set-up error, Banorte unavailable. */
+  failed: number;
+  /** The family never finished: cancelled, expired, replaced, or closed as not charged. */
+  abandoned: number;
+  /** Still pending: not a result yet. */
+  open: number;
+  approved_amount: string;
+  /** Whole percent of the payments that got an answer; null when none did. */
+  approval_rate: number | null;
+  reasons: { reason: string; label: string; count: number; group: 'failed' | 'abandoned' }[];
+  auto_retries: number;
+  auto_retries_approved: number;
+}
+
+/** A daily job's last run (`probe_banorte`, `check_banorte`). */
+export interface PaymentsHealthJob {
+  state: 'never' | 'ok' | 'failed';
+  at: string | null;
+  /** Its last run is more than a day and a half old. */
+  stale: boolean;
+}
+
+export interface PaymentsHealthIssue {
+  key: string;
+  level: 'warning' | 'problem';
+  /** What is wrong. */
+  text: string;
+  /** What to do. */
+  action: string;
+}
+
+/** `GET /payments/admin/health/`: are card payments healthy right now? */
+export interface PaymentsHealth {
+  generated_at: string;
+  /** false before go-live: every payment is a simulation, no card is charged. */
+  live: boolean;
+  configured: boolean;
+  windows: { day: PaymentsHealthWindow; week: PaymentsHealthWindow };
+  last_approved_at: string | null;
+  open_over_hour: { count: number; oldest_at: string | null };
+  certificate: {
+    state: 'missing' | 'unreadable' | 'expired' | 'expiring' | 'ok';
+    days_left: number | null;
+    expires_at: string | null;
+  };
+  probe: PaymentsHealthJob & { failed: { key: string; label: string; detail: string }[]; network_only: boolean };
+  config_check: PaymentsHealthJob & { problems: string[] };
+  verdict: { level: 'ok' | 'warning' | 'problem'; title: string; issues: PaymentsHealthIssue[] };
+}
+
 export interface DocumentsListing {
   registration: number;
   child_name: string;
@@ -1032,6 +1086,8 @@ export const paymentsApi = {
   adminList: (params?: { page?: number; q?: string; status?: string; gateway?: string; type?: string; student?: string; from?: string; to?: string; ordering?: string }) =>
     api.get('/payments/admin/', { params }),
   adminSummary: (days = 30) => api.get<AdminPaymentsSummary>('/payments/admin/summary/', { params: { days } }),
+  /** «Salud de pagos»: read-only counts, checks and one verdict. */
+  adminHealth: () => api.get<PaymentsHealth>('/payments/admin/health/'),
   /**
    * Admin export of the current ledger view (Data Ops C3): honours `q`,
    * `status`, `gateway`, `student`, `from`, `to`, `ordering`, `fmt` and `ids`.

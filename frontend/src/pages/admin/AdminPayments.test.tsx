@@ -6,17 +6,19 @@ vi.mock('react-hot-toast', () => ({ default: { loading: vi.fn(() => 't1'), succe
 vi.mock('@/services/api', async () => ({
   ...(await vi.importActual<typeof import('@/services/dataOps')>('@/services/dataOps')),
   downloadBlob: vi.fn(),
-  paymentsApi: { adminList: vi.fn(), adminSummary: vi.fn(), adminExport: vi.fn() },
+  paymentsApi: { adminList: vi.fn(), adminSummary: vi.fn(), adminExport: vi.fn(), adminHealth: vi.fn() },
 }));
 
 import { paymentsApi, downloadBlob } from '@/services/api';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { paymentsHealth } from '@/test/paymentsHealth';
 import { stubViewport } from '@/test/viewport';
 import AdminPayments from './AdminPayments';
 
 const adminList = vi.mocked(paymentsApi.adminList);
 const adminSummary = vi.mocked(paymentsApi.adminSummary);
 const adminExport = vi.mocked(paymentsApi.adminExport);
+const adminHealth = vi.mocked(paymentsApi.adminHealth);
 
 const payments = [
   { id: 11, payment_type: 'cafeteria', amount: '150.00', currency: 'MXN', description: 'Ana Tutor', status: 'success', gateway: 'banorte', gateway_label: 'Banorte', gateway_tx_id: 'TX-1', student_id: 5, student_name: 'Emma Quintana', created_at: '2026-09-20T10:00:00Z', updated_at: '2026-09-20T10:00:00Z' },
@@ -29,6 +31,7 @@ beforeEach(() => {
   adminList.mockResolvedValue({ data: { count: 2, next: null, previous: null, results: payments } } as never);
   adminSummary.mockResolvedValue({ data: { days: 30, since: '2026-08-22', by_status: { success: { count: 1, total: '150.00' } }, stuck_pending: 0, series: [] } } as never);
   adminExport.mockResolvedValue({ data: new Blob(['x']) } as never);
+  adminHealth.mockResolvedValue({ data: paymentsHealth() } as never);
 });
 
 const ROUTE = '/admin/pagos?q=ana&estado=success&pasarela=banorte&alumno=5&desde=2026-09-01&hasta=2026-09-24&orden=-amount&page=2';
@@ -105,6 +108,25 @@ describe('AdminPayments (reference page)', () => {
     } } as never);
     renderWithProviders(<AdminPayments />, { route: '/admin/pagos' });
     expect(await screen.findByText('4 cancelados, expirados o reemplazados (no cuentan)')).toBeInTheDocument();
+  });
+
+  it('opens with «Salud de pagos» above the totals and the ledger', async () => {
+    renderWithProviders(<AdminPayments />, { route: '/admin/pagos' });
+    const health = await screen.findByRole('region', { name: 'Salud de pagos' });
+    expect(await screen.findByRole('status')).toHaveTextContent('Los pagos con tarjeta funcionan con normalidad');
+    const totals = await screen.findByText('Cobrado (30 días)');
+    const ledger = await screen.findByRole('table', { name: 'Pagos en línea' });
+    const FOLLOWING = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(health.compareDocumentPosition(totals) & FOLLOWING).toBeTruthy();
+    expect(health.compareDocumentPosition(ledger) & FOLLOWING).toBeTruthy();
+  });
+
+  it('a health panel that cannot load does not take the ledger down with it', async () => {
+    adminHealth.mockRejectedValue(new Error('boom'));
+    renderWithProviders(<AdminPayments />, { route: '/admin/pagos' });
+    expect(await screen.findByText('No se pudo consultar la salud de pagos')).toBeInTheDocument();
+    expect(await screen.findByText('Emma Quintana')).toBeInTheDocument();
+    expect(screen.getByText('Pagos completados')).toBeInTheDocument();
   });
 
   it('shows an error with retry instead of zeros when the summary fails', async () => {
