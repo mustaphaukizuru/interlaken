@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink, useLocation, Link } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
@@ -37,6 +37,20 @@ function readCollapsed(): boolean {
  * collapsible icon rail on desktop (E1) and a user card that opens the account
  * actions (E5). On phones it is the off-canvas drawer (swipe-left closes).
  */
+
+/** On screen: not inside a folded group, nor hidden at this window size. */
+function isShown(el: HTMLElement): boolean {
+  return typeof el.checkVisibility === 'function' ? el.checkVisibility() : el.getClientRects().length > 0;
+}
+
+/** Scrolls `nav` just enough to show `el`, clear of the fades at its edges. */
+function keepInView(nav: HTMLElement, el: HTMLElement): void {
+  const top = el.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop;
+  const bottom = top + el.offsetHeight;
+  if (top < nav.scrollTop + 8) nav.scrollTop = Math.max(0, top - 32);
+  else if (bottom > nav.scrollTop + nav.clientHeight - 44) nav.scrollTop = bottom - nav.clientHeight + 56;
+}
+
 export default function Sidebar({ role, open = false, onNavigate }: SidebarProps) {
   const { user } = useAuthStore();
   const badges = useBadges();
@@ -171,12 +185,86 @@ export default function Sidebar({ role, open = false, onNavigate }: SidebarProps
   useLayoutEffect(() => {
     const nav = navRef.current;
     const current = nav?.querySelector<HTMLElement>('a[aria-current="page"]');
-    if (!nav || !current) return;
-    const top = current.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop;
-    const bottom = top + current.offsetHeight;
-    if (top < nav.scrollTop + 8) nav.scrollTop = Math.max(0, top - 32);
-    else if (bottom > nav.scrollTop + nav.clientHeight - 44) nav.scrollTop = bottom - nav.clientHeight + 56;
+    if (nav && current) keepInView(nav, current);
   }, [pathname, rail, open, folded]);
+
+  // The wheel scrolls the menu from anywhere on the sidebar. Only the list
+  // scrolls, so with the pointer on the logo, the role badge or the account
+  // card the wheel did nothing (owner, 2026-12-09).
+  useEffect(() => {
+    const aside = asideRef.current;
+    const nav = navRef.current;
+    if (!aside || !nav) return undefined;
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || !e.deltaY) return; // pinch zoom, sideways
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target || nav.contains(target) || target.closest('[role="menu"]')) return; // the list scrolls by itself
+      const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? nav.clientHeight : 1;
+      nav.scrollTop += e.deltaY * unit;
+    };
+    aside.addEventListener('wheel', onWheel, { passive: true });
+    return () => aside.removeEventListener('wheel', onWheel);
+  }, []);
+
+  // ↑ ↓ move through the sidebar's entries (the logo, the menu, the account
+  // card), Home and End reach its ends, → and ← open and fold a group from its
+  // heading. Tab works as before.
+  useEffect(() => {
+    const aside = asideRef.current;
+    const nav = navRef.current;
+    if (!aside || !nav) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const from = document.activeElement as HTMLElement | null;
+      if (!from || !aside.contains(from) || from.closest('[role="menu"]')) return; // the account menu has its own keys
+      const entries = [...aside.querySelectorAll<HTMLElement>('a[href], button')].filter((el) => !el.closest('[role="menu"]') && isShown(el));
+      const at = entries.indexOf(from);
+      if (at < 0) return;
+      let to: HTMLElement | undefined;
+      if (e.key === 'ArrowDown') to = entries[Math.min(entries.length - 1, at + 1)];
+      else if (e.key === 'ArrowUp') to = entries[Math.max(0, at - 1)];
+      else if (e.key === 'Home') [to] = entries;
+      else if (e.key === 'End') to = entries[entries.length - 1];
+      else if (nav.contains(from) && ((e.key === 'ArrowRight' && from.getAttribute('aria-expanded') === 'false') || (e.key === 'ArrowLeft' && from.getAttribute('aria-expanded') === 'true'))) {
+        e.preventDefault();
+        from.click();
+        return;
+      } else return;
+      e.preventDefault();
+      if (!to || to === from) return;
+      to.focus({ preventScroll: true });
+      if (nav.contains(to)) keepInView(nav, to);
+    };
+    aside.addEventListener('keydown', onKeyDown);
+    return () => aside.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // The account menu: the first entry takes the focus, ↑ ↓ Home End move in
+  // it, Escape or a click elsewhere closes it and the focus goes back.
+  const accountRef = useRef<HTMLDivElement>(null);
+  const accountButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    accountRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const onDown = (e: MouseEvent) => {
+      if (!accountRef.current?.parentElement?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [menuOpen]);
+  const onAccountKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const items = [...(accountRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setMenuOpen(false);
+      accountButtonRef.current?.focus();
+    } else if (e.key === 'ArrowDown') { e.preventDefault(); items[(at + 1) % items.length]?.focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(at - 1 + items.length) % items.length]?.focus(); }
+    else if (e.key === 'Home') { e.preventDefault(); items[0]?.focus(); }
+    else if (e.key === 'End') { e.preventDefault(); items[items.length - 1]?.focus(); }
+    else if (e.key === 'Tab') setMenuOpen(false);
+  };
 
   return (
     <aside
@@ -337,7 +425,7 @@ export default function Sidebar({ role, open = false, onNavigate }: SidebarProps
       <div className="relative">
         {menuOpen && (
           // The same entries as the header's account menu (navConfig.accountEntries).
-          <div role="menu" className="absolute bottom-full left-0 right-0 z-10 mb-2 overflow-hidden rounded-md bg-white p-1.5 shadow-raised">
+          <div ref={accountRef} role="menu" tabIndex={-1} aria-label="Opciones de la cuenta" onKeyDown={onAccountKeyDown} className="absolute bottom-full left-0 right-0 z-10 mb-2 overflow-hidden rounded-md bg-white p-1.5 shadow-raised">
             {accountEntries(user?.role, homePath(user)).map(({ icon: Icon, label, to }) => (
               <Link key={to} role="menuitem" to={to} onClick={() => { setMenuOpen(false); onNavigate?.(); }} className="flex min-h-[44px] items-center gap-3 rounded-sm px-3 text-sm font-medium text-ink hover:bg-cream focus-visible:bg-cream focus-visible:outline-none">
                 <Icon size={20} className="text-muted" aria-hidden="true" /> {label}
@@ -349,6 +437,7 @@ export default function Sidebar({ role, open = false, onNavigate }: SidebarProps
           </div>
         )}
         <button
+          ref={accountButtonRef}
           type="button"
           onClick={() => setMenuOpen((v) => !v)}
           aria-haspopup="menu"

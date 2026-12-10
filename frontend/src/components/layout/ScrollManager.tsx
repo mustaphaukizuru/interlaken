@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
-import { hashTarget, isRootScroll, scrollTop, scrollToY, targetY } from '@/lib/scrollRoot';
+import { hashTarget, isRootScroll, reducedMotion, scrollRoot, scrollTop, scrollToY, targetY } from '@/lib/scrollRoot';
+import { scrollStepFor, shouldForwardScrollKey } from '@/lib/keyboardScroll';
 import { updateReady } from '@/lib/appUpdate';
 
 /**
@@ -13,7 +14,10 @@ import { updateReady } from '@/lib/appUpdate';
  *  - clicking a link to the page already open scrolls back to its top;
  *  - after a page change the new page's title takes the focus, so screen
  *    readers announce it (never from a field the page focused by itself);
- *  - when a new version of the app is installed, the next page change loads it.
+ *  - when a new version of the app is installed, the next page change loads it;
+ *  - in the portal and the console, where a content column scrolls and not the
+ *    page, the scroll keys (↑ ↓, Page Up/Down, Space, Home, End) reach that
+ *    column also when nothing inside it has the focus (lib/keyboardScroll).
  * Pages load their code and data after the route changes, so restoring and
  * section jumps keep trying for a moment until the content is tall enough,
  * and stop as soon as the person scrolls, taps or types.
@@ -160,14 +164,28 @@ export function ScrollManager() {
       if (!url.hash) window.setTimeout(() => { stopActive?.(); scrollToY(0, true); }, 0);
       else if (url.hash === here.hash) window.setTimeout(() => run({ kind: 'hash', hash: url.hash, smooth: true }), 0);
     };
+    // On the window, after every control had its turn with the key.
+    const onKey = (e: KeyboardEvent) => {
+      const root = scrollRoot();
+      if (!root || !shouldForwardScrollKey(e, root)) return;
+      const step = scrollStepFor(e.key, e.shiftKey, root.clientHeight, root.scrollHeight - root.clientHeight);
+      if (!step) return;
+      e.preventDefault();
+      // A held key repeats faster than a smooth scroll can follow.
+      const behavior: ScrollBehavior = e.repeat || 'by' in step && Math.abs(step.by) < 100 || reducedMotion() ? 'auto' : 'smooth';
+      if ('to' in step) root.scrollTo?.({ top: step.to, behavior });
+      else root.scrollBy?.({ top: step.by, behavior });
+    };
     document.addEventListener('scroll', onScroll, { capture: true, passive: true });
     window.addEventListener('pagehide', onHide);
     document.addEventListener('click', onClick, true);
+    window.addEventListener('keydown', onKey);
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('pagehide', onHide);
       document.removeEventListener('click', onClick, true);
+      window.removeEventListener('keydown', onKey);
     };
   }, []);
 
