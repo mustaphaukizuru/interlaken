@@ -19,12 +19,34 @@ os.environ.setdefault("GOOGLE_CLIENT_SECRET", "test-client-secret")
 # Ensure no test can accidentally reach a real Sentry project.
 os.environ.pop("SENTRY_DSN", None)
 
+import time
+
 import pytest
 from rest_framework.test import APIClient
 
 
+class _FrozenLimiterClock:
+    """Stand-in for the ``time`` module inside django_ratelimit.core.
+
+    The limiter counts in wall-clock windows (a minute, an hour), each ending
+    at its own second. A window that ends while a test runs resets the counter
+    and the request the test expects to be refused goes through. It happened
+    in CI on 2026-12-09 (apps/core/test_client_errors.py: seven requests before
+    the hour's boundary, 25 after, none refused). Six test files switched the
+    limiter on without this guard; now every test gets it. A test that needs
+    the window to move patches ``django_ratelimit.core.time`` itself, as
+    apps/accounts/test_throttle.py does.
+    """
+
+    _now = time.time()
+
+    @staticmethod
+    def time():
+        return _FrozenLimiterClock._now
+
+
 @pytest.fixture(autouse=True)
-def _test_settings(settings):
+def _test_settings(settings, monkeypatch):
     """Neutralise environment-specific settings that would make tests flaky:
 
     * Rate limiting shares a process-wide cache across tests → disable it so
@@ -38,6 +60,8 @@ def _test_settings(settings):
       re-enable it with override_settings.
     * The manifest static-files storage raises on any missing asset; use the
       plain storage so views that render templates don't blow up in CI.
+    * The rate limiter's clock is frozen (``_FrozenLimiterClock``), so a test
+      that switches the limiter on never straddles the end of a window.
     * A developer's ``.env`` carries the REAL Loyverse token. Blank it so an
       unmocked call raises LoyverseError here exactly as it does in CI, instead
       of silently succeeding against the school's live POS account (which is
@@ -46,6 +70,7 @@ def _test_settings(settings):
     from django.core.cache import cache
 
     cache.clear()
+    monkeypatch.setattr("django_ratelimit.core.time", _FrozenLimiterClock)
     settings.LOYVERSE_API_TOKEN = ""
     # Same for the Banorte merchant credentials: tests that need them set their
     # own fake ones; nothing may ever build a checkout with the real afiliación.

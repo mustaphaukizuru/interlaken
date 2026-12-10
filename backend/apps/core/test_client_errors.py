@@ -2,6 +2,7 @@
 
 import json
 import logging
+import time
 
 import pytest
 from django.core import mail
@@ -177,6 +178,8 @@ def test_says_whether_the_tab_runs_the_version_being_served(client, records, mon
 
 @pytest.mark.django_db
 def test_is_rate_limited_per_address(client, records, settings):
+    # The limiter's clock is frozen for every test (conftest.py): without that
+    # this failed in CI on 2026-12-09, when the hour's window ended mid-test.
     settings.RATELIMIT_ENABLE = True
     statuses = [_post(client, {**REPORT, "message": f"Error {i}"}).status_code for i in range(32)]
     assert statuses[:30] == [204] * 30
@@ -276,3 +279,13 @@ def test_production_gives_the_reports_their_own_alert_handler():
     assert "'max_per_hour': 4" in source
     assert "LOGGING['loggers']['apps.core.client_errors']" in source
     assert "'propagate': False" in source
+
+
+def test_the_limiter_clock_does_not_move_during_a_test():
+    """The guard itself: a window cannot end between two requests of one test."""
+    import django_ratelimit.core as limiter
+
+    first = limiter.time.time()
+    time.sleep(0.01)
+    assert limiter.time.time() == first
+    assert limiter._get_window("127.0.0.1", 3600) == limiter._get_window("127.0.0.1", 3600)
