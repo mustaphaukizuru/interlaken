@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink, useLocation, Link } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
@@ -11,6 +11,7 @@ import { useBadges } from '@/hooks/useBadges';
 import { Avatar } from '@/components/ui/Avatar';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useMobileNav } from './PortalLayout';
+import { setPointerScrollTarget } from '@/lib/keyboardScroll';
 
 interface SidebarProps {
   role: Role;
@@ -121,14 +122,52 @@ export default function Sidebar({ role, open = false, onNavigate }: SidebarProps
   // card stay put), and a soft fade at an edge says there is more that way.
   const navRef = useRef<HTMLElement>(null);
   const [edges, setEdges] = useState({ top: false, bottom: false });
+  // The list has no scroll bar of its own (it would take 7 px from every
+  // entry): a thin handle in the sidebar's margin shows where the list is and
+  // can be dragged. It appears with the pointer on the sidebar or the focus
+  // in it, and only when there is more menu than fits.
+  const thumbRef = useRef<HTMLDivElement>(null);
+  const dragThumb = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const nav = navRef.current;
+    const thumb = thumbRef.current;
+    if (!nav || !thumb || e.button !== 0) return;
+    e.preventDefault();
+    const startY = e.clientY;
+    const startTop = nav.scrollTop;
+    const track = nav.clientHeight - thumb.offsetHeight;
+    const max = nav.scrollHeight - nav.clientHeight;
+    thumb.setPointerCapture?.(e.pointerId);
+    thumb.dataset.dragging = '';
+    const onMove = (ev: PointerEvent) => { if (track > 0) nav.scrollTop = startTop + ((ev.clientY - startY) / track) * max; };
+    const onUp = () => {
+      delete thumb.dataset.dragging;
+      thumb.removeEventListener('pointermove', onMove);
+      thumb.removeEventListener('pointerup', onUp);
+      thumb.removeEventListener('pointercancel', onUp);
+    };
+    thumb.addEventListener('pointermove', onMove);
+    thumb.addEventListener('pointerup', onUp);
+    thumb.addEventListener('pointercancel', onUp);
+  };
   useEffect(() => {
     const nav = navRef.current;
     if (!nav) return;
-    const measure = () => setEdges((prev) => {
-      const top = nav.scrollTop > 4;
-      const bottom = nav.scrollTop + nav.clientHeight < nav.scrollHeight - 4;
-      return prev.top === top && prev.bottom === bottom ? prev : { top, bottom };
-    });
+    const measure = () => {
+      setEdges((prev) => {
+        const top = nav.scrollTop > 4;
+        const bottom = nav.scrollTop + nav.clientHeight < nav.scrollHeight - 4;
+        return prev.top === top && prev.bottom === bottom ? prev : { top, bottom };
+      });
+      // The scroll bar's handle, moved on the node itself (no render per scroll step).
+      const thumb = thumbRef.current;
+      if (!thumb) return;
+      const max = nav.scrollHeight - nav.clientHeight;
+      if (max <= 1 || nav.clientHeight <= 0) { thumb.style.display = 'none'; return; }
+      const height = Math.max(32, Math.round((nav.clientHeight * nav.clientHeight) / nav.scrollHeight));
+      thumb.style.display = '';
+      thumb.style.height = `${height}px`;
+      thumb.style.transform = `translateY(${Math.round((nav.scrollTop / max) * (nav.clientHeight - height))}px)`;
+    };
     measure();
     nav.addEventListener('scroll', measure, { passive: true });
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
@@ -206,6 +245,41 @@ export default function Sidebar({ role, open = false, onNavigate }: SidebarProps
     return () => aside.removeEventListener('wheel', onWheel);
   }, []);
 
+  // With the mouse pointer moving over the sidebar, the scroll keys move the
+  // menu, as the wheel does (lib/keyboardScroll). Moving is what counts: a
+  // click drops it, so after opening a page from the menu the keys read that
+  // page even though the pointer still rests on the menu; moving it again
+  // (more than a jitter) or coming back in picks the menu up again.
+  useEffect(() => {
+    const aside = asideRef.current;
+    const nav = navRef.current;
+    if (!aside || !nav) return undefined;
+    let armed = false;
+    let from: { x: number; y: number } | null = null;
+    const arm = (on: boolean) => { if (armed !== on) { armed = on; setPointerScrollTarget(on ? nav : null); } };
+    const onEnter = (e: PointerEvent) => { if (e.pointerType !== 'touch') arm(true); };
+    const onLeave = () => { from = null; arm(false); };
+    const onDown = (e: PointerEvent) => { from = { x: e.clientX, y: e.clientY }; arm(false); };
+    const onMove = (e: PointerEvent) => {
+      if (armed || e.pointerType === 'touch' || e.buttons) return;
+      if (!from || Math.hypot(e.clientX - from.x, e.clientY - from.y) > 12) arm(true);
+    };
+    const onDocDown = (e: PointerEvent) => { if (!aside.contains(e.target as Node)) arm(false); };
+    aside.addEventListener('pointerenter', onEnter);
+    aside.addEventListener('pointerleave', onLeave);
+    aside.addEventListener('pointerdown', onDown);
+    aside.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerdown', onDocDown);
+    return () => {
+      aside.removeEventListener('pointerenter', onEnter);
+      aside.removeEventListener('pointerleave', onLeave);
+      aside.removeEventListener('pointerdown', onDown);
+      aside.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerdown', onDocDown);
+      setPointerScrollTarget(null);
+    };
+  }, []);
+
   // ↑ ↓ move through the sidebar's entries (the logo, the menu, the account
   // card), Home and End reach its ends, → and ← open and fold a group from its
   // heading. Tab works as before.
@@ -273,7 +347,7 @@ export default function Sidebar({ role, open = false, onNavigate }: SidebarProps
       onTouchEnd={onTouchEnd}
       aria-label="Navegación del portal"
       data-collapsed={rail || undefined}
-      className={`fixed inset-y-0 left-0 z-drawer flex h-[100dvh] flex-shrink-0 flex-col gap-3 overflow-hidden border-r border-line bg-white pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] transition-[transform,width] duration-300 ease-out print:hidden lg:static lg:h-auto lg:translate-x-0 ${
+      className={`group/side fixed inset-y-0 left-0 z-drawer flex h-[100dvh] flex-shrink-0 flex-col gap-3 overflow-hidden border-r border-line bg-white pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] transition-[transform,width] duration-300 ease-out print:hidden lg:static lg:h-auto lg:translate-x-0 ${
         open || tabletRail ? 'translate-x-0' : '-translate-x-full'
       } ${rail ? 'w-[76px] px-2.5 [padding-left:max(0.625rem,env(safe-area-inset-left))]' : 'w-[264px] px-4 [padding-left:max(1rem,env(safe-area-inset-left))]'} ${
         tabletRail && open ? 'shadow-raised' : ''
@@ -416,6 +490,14 @@ export default function Sidebar({ role, open = false, onNavigate }: SidebarProps
           );
         })}
       </nav>
+        {/* The list's scroll bar: a handle in the margin, shown with the pointer on the sidebar or the focus in it. */}
+        <div
+          ref={thumbRef}
+          aria-hidden="true"
+          onPointerDown={dragThumb}
+          style={{ display: 'none' }}
+          className="absolute -right-2 top-0 z-10 w-1.5 cursor-grab touch-none rounded-full bg-purple/30 opacity-0 transition-opacity duration-200 hover:bg-purple/50 data-[dragging]:cursor-grabbing data-[dragging]:bg-purple/60 data-[dragging]:opacity-100 group-hover/side:opacity-100 group-focus-within/side:opacity-100"
+        />
         {/* Scroll cues (decorative): fade where more of the menu is hidden. */}
         <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-white to-transparent transition-opacity duration-200 ${edges.top ? 'opacity-100' : 'opacity-0'}`} />
         <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white to-transparent transition-opacity duration-200 ${edges.bottom ? 'opacity-100' : 'opacity-0'}`} />

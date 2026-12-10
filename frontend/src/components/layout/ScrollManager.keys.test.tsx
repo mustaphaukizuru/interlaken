@@ -8,6 +8,7 @@ import { fireEvent, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { entryKey, ScrollManager } from './ScrollManager';
 import { releaseScrollRoot, setScrollRoot } from '@/lib/scrollRoot';
+import { setPointerScrollTarget } from '@/lib/keyboardScroll';
 
 let column: HTMLDivElement;
 let scrollBy: ReturnType<typeof vi.fn>;
@@ -78,6 +79,58 @@ describe('ScrollManager: scroll keys', () => {
     releaseScrollRoot(column);
     expect(fireEvent.keyDown(document.body, { key: 'ArrowDown' })).toBe(true);
     expect(scrollBy).not.toHaveBeenCalled();
+  });
+});
+
+describe('ScrollManager: the list under the pointer', () => {
+  let menu: HTMLElement;
+  let menuBy: ReturnType<typeof vi.fn>;
+  let menuTo: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    menu = document.createElement('nav');
+    Object.defineProperty(menu, 'clientHeight', { configurable: true, value: 500 });
+    Object.defineProperty(menu, 'scrollHeight', { configurable: true, value: 1700 });
+    menuBy = vi.fn();
+    menuTo = vi.fn();
+    menu.scrollBy = menuBy as unknown as typeof menu.scrollBy;
+    menu.scrollTo = menuTo as unknown as typeof menu.scrollTo;
+    document.body.appendChild(menu);
+    setPointerScrollTarget(menu);
+  });
+  afterEach(() => {
+    setPointerScrollTarget(null);
+    menu.remove();
+  });
+
+  it('takes the scroll keys, also when the focus is inside the page', () => {
+    const h1 = column.querySelector('h1')!;
+    h1.focus();
+    expect(fireEvent.keyDown(h1, { key: 'ArrowDown' })).toBe(false);
+    expect(menuBy).toHaveBeenLastCalledWith({ top: 40, behavior: 'auto' });
+    fireEvent.keyDown(document.body, { key: 'End' });
+    expect(menuTo).toHaveBeenLastCalledWith({ top: 1200, behavior: 'smooth' });
+    expect(scrollBy).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('never from a field, and the page takes the keys again once the pointer has left', () => {
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    expect(fireEvent.keyDown(input, { key: 'Home' })).toBe(true);
+    expect(menuTo).not.toHaveBeenCalled();
+    input.remove();
+    setPointerScrollTarget(null);
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+    expect(menuBy).not.toHaveBeenCalled();
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: 40, behavior: 'auto' });
+  });
+
+  it('a list that left the page is forgotten', () => {
+    menu.remove();
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+    expect(menuBy).not.toHaveBeenCalled();
+    expect(scrollBy).toHaveBeenCalled();
   });
 });
 

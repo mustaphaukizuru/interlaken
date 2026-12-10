@@ -55,16 +55,22 @@ export interface ScrollKeyEvent {
   target: EventTarget | null;
 }
 
+/** A scroll key nothing else has a use for: no shortcut, no dialog, no field, no control that moves with it. */
+export function isFreeScrollKey(e: ScrollKeyEvent): boolean {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return false;
+  if (document.querySelector('[aria-modal="true"]')) return false;
+  const target = e.target instanceof Element ? e.target : document.body;
+  if (target.closest(FIELDS) || target.closest(WIDGETS)) return false;
+  return !(e.key === ' ' && target.closest(PRESSABLE));
+}
+
 /**
  * True when `root` (the content column) should take this key: the browser
  * would scroll nothing for it and no control uses it.
  */
 export function shouldForwardScrollKey(e: ScrollKeyEvent, root: HTMLElement): boolean {
-  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return false;
-  if (document.querySelector('[aria-modal="true"]')) return false;
+  if (!isFreeScrollKey(e)) return false;
   const target = e.target instanceof Element ? e.target : document.body;
-  if (target.closest(FIELDS) || target.closest(WIDGETS)) return false;
-  if (e.key === ' ' && target.closest(PRESSABLE)) return false;
   // The browser scrolls the nearest thing that scrolls around the focus: the
   // content column itself (focus inside it), the menu's list, a long panel.
   for (let el: Element | null = target; el && el !== document.documentElement; el = el.parentElement) {
@@ -72,4 +78,22 @@ export function shouldForwardScrollKey(e: ScrollKeyEvent, root: HTMLElement): bo
     if (el !== document.body && scrollsVertically(el)) return false;
   }
   return true;
+}
+
+/**
+ * A list the mouse pointer is browsing (the sidebar's menu). While it is set,
+ * the scroll keys move that list, as the wheel does: the pointer says where
+ * the person is looking. The sidebar arms it only when the pointer MOVES over
+ * it, and drops it on any click and when the pointer leaves, so after opening
+ * a page from the menu the keys read the page, not the menu the pointer was
+ * left on.
+ */
+let pointerList: HTMLElement | null = null;
+
+export function setPointerScrollTarget(el: HTMLElement | null): void {
+  pointerList = el;
+}
+
+export function pointerScrollTarget(): HTMLElement | null {
+  return pointerList && pointerList.isConnected ? pointerList : null;
 }
