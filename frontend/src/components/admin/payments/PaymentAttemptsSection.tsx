@@ -25,7 +25,7 @@ const Trend = lazyWithRetry(() => import('./PaymentAttemptsTrend'));
  *  - every number again in a table, for whoever prefers it or cannot use a chart.
  */
 
-export const ATTEMPT_PERIODS = [30, 45, 90] as const;
+const ATTEMPT_PERIODS = [30, 45, 90] as const;
 
 const share = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 const minutes = (value: number | null) => (value == null ? null : value < 10 ? `${value.toLocaleString('es-MX', { maximumFractionDigits: 1 })} min` : `${Math.round(value)} min`);
@@ -174,7 +174,7 @@ export function PaymentAttemptsSection({ report, days, onDays, isLoading, isErro
           {timing && <p>Tiempo en la ventana de pago (mediana): {timing.charAt(0).toLowerCase() + timing.slice(1)}.</p>}
           {r.left_out.count > 0 && (
             <p>
-              No incluye {fmtInt(r.left_out.count)} {r.left_out.count === 1 ? 'intento' : 'intentos'} de {r.left_out.periods.join(' y de ')}.
+              No incluye {fmtInt(r.left_out.count)} {r.left_out.count === 1 ? 'intento' : 'intentos'} {r.left_out.periods.join(', ni ')}.
             </p>
           )}
         </div>

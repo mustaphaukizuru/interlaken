@@ -31,7 +31,7 @@ export const REPORT: PaymentAttemptsReport = {
     { week: '2026-12-07', attempts: 22, approved: 11 },
   ],
   median_minutes: { approved: 1.8, cancelled: 1.9, expired: 50.2 },
-  left_out: { count: 43, periods: ['el 3 y 4 de diciembre de 2026, cuando una falla del sistema impedía pagar'] },
+  left_out: { count: 43, periods: ['del 3 y 4 de diciembre de 2026, cuando una falla del sistema impedía pagar'] },
 };
 
 const show = (props: Partial<Parameters<typeof PaymentAttemptsSection>[0]> = {}) =>
@@ -82,7 +82,7 @@ describe('PaymentAttemptsSection', () => {
   it('says how long people stay in the window and what was left out', () => {
     show();
     expect(screen.getByText(/quien paga tarda 1.8 min; quien cancela lo hace a los 1.9 min; una ventana sin terminar queda abierta 50 min\./)).toBeInTheDocument();
-    expect(screen.getByText(/No incluye 43 intentos de el 3 y 4 de diciembre de 2026, cuando una falla del sistema impedía pagar\./)).toBeInTheDocument();
+    expect(screen.getByText(/No incluye 43 intentos del 3 y 4 de diciembre de 2026, cuando una falla del sistema impedía pagar\./)).toBeInTheDocument();
   });
 
   it('gives every number again in a table', async () => {

@@ -26,7 +26,7 @@ const MARGIN = { top: 12, right: 76, bottom: 0, left: 0 };
 type Week = PaymentAttemptsReport['weekly'][number];
 
 /** A round top for the scale and its ticks: 26 -> 0, 10, 20, 30. */
-export function roundScale(max: number): { top: number; ticks: number[] } {
+function roundScale(max: number): { top: number; ticks: number[] } {
   const steps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
   const step = steps.find((s) => Math.max(1, max) / s <= 5) ?? Math.ceil(max / 5);
   const top = Math.max(step, Math.ceil(Math.max(1, max) / step) * step);

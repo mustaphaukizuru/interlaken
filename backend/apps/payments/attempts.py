@@ -40,7 +40,7 @@ KNOWN_OUTAGES = (
     (
         datetime(2026, 12, 3, 6, 0, tzinfo=dt_timezone.utc),
         datetime(2026, 12, 4, 23, 0, tzinfo=dt_timezone.utc),
-        "el 3 y 4 de diciembre de 2026, cuando una falla del sistema impedía pagar",
+        "del 3 y 4 de diciembre de 2026, cuando una falla del sistema impedía pagar",
     ),
 )
 
