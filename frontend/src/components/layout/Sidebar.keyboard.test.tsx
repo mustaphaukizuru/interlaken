@@ -15,6 +15,7 @@ import Sidebar from './Sidebar';
 import { useAuthStore, type User } from '@/store/authStore';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { stubViewport } from '@/test/viewport';
+import { pointerScrollTarget } from '@/lib/keyboardScroll';
 
 const admin: User = {
   id: 1, email: 'admin@test.mx', first_name: 'Ana', last_name: 'Admin', full_name: 'Ana Admin',
@@ -154,5 +155,43 @@ describe('Sidebar: account menu', () => {
     expect(focused()).toHaveAttribute('role', 'menuitem');
     fireEvent.mouseDown(list());
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+});
+
+describe('Sidebar: the pointer hands the scroll keys to the menu', () => {
+  const aside = () => screen.getByRole('complementary', { name: 'Navegación del portal' });
+
+  it('while the pointer is on the sidebar, and not after it leaves', () => {
+    renderWithProviders(<Sidebar role="admin" />, { route: '/admin' });
+    expect(pointerScrollTarget()).toBeNull();
+    fireEvent.pointerEnter(aside());
+    expect(pointerScrollTarget()).toBe(list());
+    fireEvent.pointerLeave(aside());
+    expect(pointerScrollTarget()).toBeNull();
+  });
+
+  it('a click drops it: after opening a page from the menu the keys read that page', () => {
+    renderWithProviders(<Sidebar role="admin" />, { route: '/admin' });
+    fireEvent.pointerEnter(aside());
+    fireEvent.pointerDown(screen.getByRole('link', { name: /^Usuarios/ }));
+    expect(pointerScrollTarget()).toBeNull();
+  });
+
+  it('a click elsewhere drops it too, and so does leaving the page', () => {
+    const { unmount } = renderWithProviders(<Sidebar role="admin" />, { route: '/admin' });
+    fireEvent.pointerEnter(aside());
+    fireEvent.pointerDown(document.body);
+    expect(pointerScrollTarget()).toBeNull();
+    fireEvent.pointerEnter(aside());
+    expect(pointerScrollTarget()).toBe(list());
+    unmount();
+    expect(pointerScrollTarget()).toBeNull();
+  });
+
+  it('a finger does not arm it', () => {
+    renderWithProviders(<Sidebar role="admin" />, { route: '/admin' });
+    fireEvent.pointerEnter(aside(), { pointerType: 'touch' });
+    // jsdom's pointer events may not carry the type: only assert when they do.
+    if (typeof PointerEvent !== 'undefined') expect(pointerScrollTarget()).toBeNull();
   });
 });

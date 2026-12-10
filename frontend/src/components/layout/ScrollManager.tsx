@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 import { hashTarget, isRootScroll, reducedMotion, scrollRoot, scrollTop, scrollToY, targetY } from '@/lib/scrollRoot';
-import { scrollStepFor, shouldForwardScrollKey } from '@/lib/keyboardScroll';
+import { isFreeScrollKey, pointerScrollTarget, scrollStepFor, shouldForwardScrollKey } from '@/lib/keyboardScroll';
 import { updateReady } from '@/lib/appUpdate';
 
 /**
@@ -177,15 +177,19 @@ export function ScrollManager() {
     };
     // On the window, after every control had its turn with the key.
     const onKey = (e: KeyboardEvent) => {
+      // The list the pointer is browsing (the sidebar's menu) takes the keys
+      // first; otherwise the content column, when the browser would scroll nothing.
+      const list = pointerScrollTarget();
       const root = scrollRoot();
-      if (!root || !shouldForwardScrollKey(e, root)) return;
-      const step = scrollStepFor(e.key, e.shiftKey, root.clientHeight, root.scrollHeight - root.clientHeight);
+      const box = list && isFreeScrollKey(e) ? list : root && shouldForwardScrollKey(e, root) ? root : null;
+      if (!box) return;
+      const step = scrollStepFor(e.key, e.shiftKey, box.clientHeight, box.scrollHeight - box.clientHeight);
       if (!step) return;
       e.preventDefault();
       // A held key repeats faster than a smooth scroll can follow.
       const behavior: ScrollBehavior = e.repeat || 'by' in step && Math.abs(step.by) < 100 || reducedMotion() ? 'auto' : 'smooth';
-      if ('to' in step) root.scrollTo?.({ top: step.to, behavior });
-      else root.scrollBy?.({ top: step.by, behavior });
+      if ('to' in step) box.scrollTo?.({ top: step.to, behavior });
+      else box.scrollBy?.({ top: step.by, behavior });
     };
     document.addEventListener('scroll', onScroll, { capture: true, passive: true });
     window.addEventListener('pagehide', onHide);
