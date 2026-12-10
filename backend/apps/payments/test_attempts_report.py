@@ -59,6 +59,29 @@ def test_each_way_an_attempt_can_end(families):
     assert outcome_of(attempt(a, stage="expire")) == "expired"
     assert outcome_of(attempt(a)) == "refused"  # a bank answer with no local stage is a decline
     assert outcome_of(attempt(a, stage="bank_unavailable")) == "unavailable"
+    # Staff found no charge in MultiCobros: the family did not finish. Not a refusal.
+    assert outcome_of(attempt(a, stage="not_found")) == "not_charged"
+
+
+def test_every_failure_reason_has_a_group_chosen_for_it():
+    """A new reason must be placed on purpose: the fallback group is «refused»,
+    and a reason that lands there by default would blame the bank wrongly (as
+    «not_found» did on 2026-12-10)."""
+    from apps.payments.attempts import _REASON_TO_OUTCOME, OUTCOMES, WALKED_AWAY
+
+    assert set(Payment.FAILURE_LABELS) <= set(_REASON_TO_OUTCOME)
+    groups = {key for key, _label in OUTCOMES}
+    assert set(_REASON_TO_OUTCOME.values()) <= groups and set(WALKED_AWAY) <= groups
+
+
+def test_an_attempt_verified_as_not_charged_counts_as_the_family_leaving(families):
+    a, b = families[:2]
+    attempt(a, status="success", days_ago=3)
+    attempt(b, stage="not_found", days_ago=2)
+    attempt(b, stage="expire", days_ago=1)
+    report = attempts_report(45, now=NOW)
+    assert report["refused"] == 0 and report["walked_away"] == 2
+    assert ("not_charged", 1) in [(o["key"], o["count"]) for o in report["outcomes"]]
 
 
 def test_the_report_counts_ranks_and_keeps_families_apart(families):
