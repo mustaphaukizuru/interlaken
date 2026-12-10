@@ -337,3 +337,25 @@ export function changesSummary(changes: unknown): string {
   }
   return parts.length ? parts.join(' · ') : '—';
 }
+
+// ── the same words on the server ─────────────────────────────────────────────
+
+/**
+ * The tables above as plain data. The server's Auditoría export
+ * (backend/apps/core/audit_labels.py) writes the same words as this page, from
+ * a copy of this object in backend/apps/core/audit_labels.json.
+ * auditLabels.shared.test.ts fails when the copy is out of date and says how
+ * to refresh it; the server's tests replay the examples stored with it.
+ */
+export const AUDIT_LABEL_DATA = {
+  action: ACTION_LABEL,
+  model: MODEL,
+  dataset: DATASET,
+  context: CONTEXT.map(([pattern, label]) => [pattern.source, label] as [string, string]),
+  field: FIELD_LABEL,
+  section: SECTION,
+  subfield: SUBFIELD,
+  moneyKeys: [...MONEY_KEYS],
+  value: VALUE_LABEL,
+  txType: Object.fromEntries(Object.entries(TX_TYPE).map(([key, v]) => [key, v.label])),
+};

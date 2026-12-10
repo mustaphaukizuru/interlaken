@@ -1,0 +1,4265 @@
+{
+ "data": {
+  "action": {
+   "create": "Creación",
+   "update": "Modificación",
+   "delete": "Eliminación",
+   "permission": "Permisos",
+   "export": "Exportación",
+   "import": "Importación"
+  },
+  "model": {
+   "studentprofile": [
+    "alumno",
+    "alumnos",
+    "un"
+   ],
+   "parentprofile": [
+    "tutor",
+    "tutores",
+    "un"
+   ],
+   "user": [
+    "usuario",
+    "usuarios",
+    "un"
+   ],
+   "family": [
+    "familia",
+    "familias",
+    "una"
+   ],
+   "passwordrequest": [
+    "solicitud de contraseña",
+    "solicitudes de contraseña",
+    "una"
+   ],
+   "preregistration": [
+    "pre-registro",
+    "pre-registros",
+    "un"
+   ],
+   "registration": [
+    "inscripción",
+    "inscripciones",
+    "una"
+   ],
+   "registrationdocument": [
+    "documento",
+    "documentos",
+    "un"
+   ],
+   "registrationdocumentstate": [
+    "estado de documentos",
+    "estados de documentos",
+    "un"
+   ],
+   "requireddocument": [
+    "documento requerido",
+    "documentos requeridos",
+    "un"
+   ],
+   "admissiondiscount": [
+    "beca o descuento",
+    "becas o descuentos",
+    "una"
+   ],
+   "enrollmentpayment": [
+    "pago de inscripción",
+    "pagos de inscripción",
+    "un"
+   ],
+   "booking": [
+    "visita",
+    "visitas",
+    "una"
+   ],
+   "availabilityslot": [
+    "horario de visita",
+    "horarios de visita",
+    "un"
+   ],
+   "payment": [
+    "pago",
+    "pagos",
+    "un"
+   ],
+   "cafeteriabalance": [
+    "saldo de cafetería",
+    "saldos de cafetería",
+    "un"
+   ],
+   "cafeteriatransaction": [
+    "movimiento de cafetería",
+    "movimientos de cafetería",
+    "un"
+   ],
+   "topuprequest": [
+    "recarga",
+    "recargas",
+    "una"
+   ],
+   "balanceadjustment": [
+    "ajuste de saldo",
+    "ajustes de saldo",
+    "un"
+   ],
+   "loyversesyncstate": [
+    "sincronización con Loyverse",
+    "sincronizaciones con Loyverse",
+    "una"
+   ],
+   "contactmessage": [
+    "mensaje",
+    "mensajes",
+    "un"
+   ],
+   "arcorequest": [
+    "solicitud ARCO",
+    "solicitudes ARCO",
+    "una"
+   ],
+   "announcement": [
+    "comunicado",
+    "comunicados",
+    "un"
+   ],
+   "page": [
+    "página del sitio",
+    "páginas del sitio",
+    "una"
+   ],
+   "form": [
+    "formulario",
+    "formularios",
+    "un"
+   ],
+   "formsubmission": [
+    "respuesta de formulario",
+    "respuestas de formulario",
+    "una"
+   ],
+   "media": [
+    "archivo",
+    "archivos",
+    "un"
+   ],
+   "testimonial": [
+    "testimonio",
+    "testimonios",
+    "un"
+   ],
+   "sitesettings": [
+    "ajustes del sitio",
+    "ajustes del sitio",
+    "un"
+   ]
+  },
+  "dataset": {
+   "students": "alumnos",
+   "personal": "personal",
+   "ficha": "ficha de inscripción",
+   "payments": "pagos",
+   "payments.family": "pagos de la familia",
+   "multicobros": "MultiCobros",
+   "loyverse": "Loyverse",
+   "cafeteria.balances": "saldos de cafetería",
+   "cafeteria.topups": "recargas",
+   "cafeteria.reconcile": "conciliación con Loyverse",
+   "cafeteria.family_transactions": "movimientos de la familia"
+  },
+  "context": [
+   [
+    "^import:loyverse",
+    "Importación desde Loyverse"
+   ],
+   [
+    "^import:personal",
+    "Importación de personal"
+   ],
+   [
+    "^import:students",
+    "Importación de alumnos"
+   ],
+   [
+    "^import:",
+    "Importación de archivo"
+   ],
+   [
+    "^export:",
+    "Exportación"
+   ],
+   [
+    "^system:sync_roster",
+    "Sincronización con Loyverse"
+   ],
+   [
+    "^student\\.personal$",
+    "Ficha del alumno"
+   ],
+   [
+    "^student\\.medical$",
+    "Datos médicos"
+   ],
+   [
+    "^account\\.permission$",
+    "Acceso al portal"
+   ],
+   [
+    "^accounts\\.(staff_)?set_password$",
+    "Contraseña"
+   ],
+   [
+    "^accounts\\.change_own_password$",
+    "Cambio de la propia contraseña"
+   ],
+   [
+    "^accounts\\.temporary_password_retired$",
+    "Contraseña temporal retirada"
+   ],
+   [
+    "^accounts\\.notify_email$",
+    "Correo para avisos"
+   ],
+   [
+    "^cafeteria\\.wallet$",
+    "Monedero de cafetería"
+   ],
+   [
+    "^cafeteria\\.adjust$",
+    "Ajuste de saldo"
+   ],
+   [
+    "^cafeteria\\.caja\\.corte$",
+    "Corte de caja"
+   ],
+   [
+    "^cafeteria\\.caja",
+    "Caja de recepción"
+   ],
+   [
+    "^cafeteria\\.topup\\.loyverse_push$",
+    "Recarga cargada en Loyverse"
+   ],
+   [
+    "^cafeteria\\.topup",
+    "Recarga de cafetería"
+   ],
+   [
+    "^cafeteria\\.refund",
+    "Devolución en cafetería"
+   ],
+   [
+    "^cafeteria\\.phantom_reversal$",
+    "Corrección de una recarga duplicada"
+   ],
+   [
+    "^cafeteria\\.(relink|reseed)$",
+    "Vínculo con Loyverse"
+   ],
+   [
+    "^payments\\.banorte\\.multicobros_upload$",
+    "Archivo de MultiCobros"
+   ],
+   [
+    "^payments\\.banorte\\.(verify|reconcile)$",
+    "Verificación con Banorte"
+   ],
+   [
+    "^payments",
+    "Pagos"
+   ],
+   [
+    "^guardian\\.merge$",
+    "Fusión de tutores"
+   ],
+   [
+    "^school-year\\.rollover$",
+    "Cambio de ciclo escolar"
+   ],
+   [
+    "^retention\\.purge$",
+    "Depuración de datos"
+   ],
+   [
+    "^(cms\\.|content\\.settings$|header-v3)",
+    "Contenido del sitio"
+   ],
+   [
+    "^portal\\.announcement$",
+    "Comunicados"
+   ],
+   [
+    "^contact\\.handled$",
+    "Mensaje atendido"
+   ],
+   [
+    "^contact\\.facturacion_confirmada$",
+    "Facturación confirmada"
+   ],
+   [
+    "^legal\\.arco",
+    "Solicitud ARCO"
+   ],
+   [
+    "^legal\\.notice",
+    "Aviso de privacidad"
+   ],
+   [
+    "^notifications\\.",
+    "Avisos"
+   ],
+   [
+    "^portal$",
+    "Portal"
+   ]
+  ],
+  "field": {
+   "reason": "Motivo",
+   "note": "Nota",
+   "amount": "Monto",
+   "balance": "Saldo",
+   "balance_after": "Saldo después",
+   "transaction_type": "Tipo de movimiento",
+   "status": "Estado",
+   "state": "Estado",
+   "bulk": "Acción masiva",
+   "deleted": "Eliminados",
+   "is_active": "Puede entrar",
+   "archived": "Archivado",
+   "via": "Vía",
+   "outcome": "Resultado",
+   "first_name": "Nombre",
+   "last_name": "Apellidos",
+   "name": "Nombre",
+   "email": "Correo",
+   "role": "Rol",
+   "is_staff": "Consola",
+   "is_superuser": "Superusuario",
+   "staff_areas": "Áreas",
+   "staff_title": "Puesto",
+   "puesto": "Puesto",
+   "tipo": "Tipo",
+   "password": "Contraseña",
+   "sessions_revoked": "Sesiones cerradas",
+   "notify_email": "Correo para avisos",
+   "attached_login": "Acceso vinculado",
+   "student_id": "Matrícula",
+   "loyverse_id": "Loyverse",
+   "grade": "Grado",
+   "group": "Grupo",
+   "family": "Familia",
+   "student": "Alumno",
+   "students": "Alumnos",
+   "birth_date": "Nacimiento",
+   "curp": "CURP",
+   "emergency_phone": "Tel. de emergencia",
+   "enrollment_date": "Ingreso",
+   "blood_type": "Tipo de sangre",
+   "allergies": "Alergias",
+   "has_allergies": "Tiene alergias",
+   "medical_notes": "Notas médicas",
+   "chronic_conditions": "Condiciones crónicas",
+   "peso": "Peso",
+   "estatura": "Estatura",
+   "payment": "Pago",
+   "gateway_tx_id": "Referencia de la pasarela",
+   "referencia": "Referencia",
+   "reference": "Referencia",
+   "folio": "Folio",
+   "banorte_verified": "Verificada en Banorte",
+   "verified": "Verificada",
+   "applied_via": "Aplicada por",
+   "desk_method": "Forma de pago",
+   "loyverse_before": "Loyverse antes",
+   "loyverse_after": "Loyverse después",
+   "loyverse_points": "Puntos en Loyverse",
+   "loyverse_gap": "Diferencia con Loyverse",
+   "source_transaction": "Movimiento revertido",
+   "found_by": "Encontrada por",
+   "errors": "Errores",
+   "linked": "Vinculados",
+   "created": "Creados",
+   "renamed": "Renombrados",
+   "skipped": "Omitidos",
+   "updated": "Actualizados",
+   "unchanged": "Sin cambios",
+   "absorbed": "Absorbidos",
+   "replayed": "Reaplicados",
+   "conflicts": "Conflictos",
+   "stale_links": "Vínculos caducos",
+   "pending": "Pendientes",
+   "credited": "Acreditados",
+   "failed": "Fallidos",
+   "pushed": "Cargados",
+   "waiting": "En espera",
+   "ok": "Correctos",
+   "requested": "Solicitados",
+   "added": "Agregados",
+   "merged": "Unificados",
+   "duplicates": "Duplicados",
+   "rows": "Filas",
+   "counts": "Conteos",
+   "possible_leavers": "Posibles bajas",
+   "unlinked_customers": "Clientes sin vincular",
+   "unmatched_students": "Alumnos sin cliente",
+   "last_roster_sync_at": "Última sincronización",
+   "draft_blocks": "Bloques en borrador",
+   "dry_run": "Prueba sin guardar",
+   "sent": "Envío",
+   "channel": "Canal",
+   "email_sent": "Correo enviado",
+   "to": "Para",
+   "confirmation_sent_to": "Confirmación enviada a",
+   "family_code_sent": "Código de familia enviado",
+   "family_notified": "Familia avisada",
+   "invite": "Invitación",
+   "template": "Plantilla",
+   "stage": "Etapa",
+   "registration": "Inscripción",
+   "pre_registration": "Pre-registro",
+   "case": "Expediente",
+   "case_created": "Expediente creado",
+   "document": "Documento",
+   "visit_outcome": "Resultado de la visita",
+   "informes_outcome": "Resultado de informes",
+   "exam_at": "Fecha del examen",
+   "exam_results_at": "Entrega de resultados",
+   "exam_result": "Resultado del examen",
+   "exam_notes": "Notas del examen",
+   "summary": "Resumen",
+   "booking": "Visita",
+   "reschedule": "Reprogramación",
+   "visit_type": "Tipo de visita",
+   "capacity": "Cupo",
+   "location": "Lugar",
+   "weekdays": "Días",
+   "start_date": "Fecha inicial",
+   "end_date": "Fecha final",
+   "interval_minutes": "Minutos entre horarios",
+   "window": "Periodo",
+   "windows_days": "Días de retención",
+   "retention_purge": "Depuración",
+   "title": "Título",
+   "slug": "Dirección",
+   "seo": "SEO",
+   "published_version": "Versión publicada",
+   "order": "Orden",
+   "is_handled": "Atendido",
+   "fmt": "Formato",
+   "filters": "Filtros",
+   "payload": "Datos",
+   "code": "Código",
+   "level": "Nivel",
+   "grade_applying": "Grado solicitado"
+  },
+  "section": {
+   "alumno": "Alumno",
+   "madre": "Madre",
+   "padre": "Padre",
+   "salud": "Salud",
+   "domicilio": "Domicilio",
+   "emergencia": "Emergencia"
+  },
+  "subfield": {
+   "given_names": "nombre(s)",
+   "paternal_surname": "apellido paterno",
+   "maternal_surname": "apellido materno",
+   "dob": "nacimiento",
+   "sex": "sexo",
+   "curp": "CURP",
+   "email": "correo",
+   "mobile": "celular",
+   "occupation": "ocupación",
+   "birth_state": "estado de nacimiento",
+   "birth_country": "país de nacimiento",
+   "marital_status": "estado civil",
+   "education_level": "escolaridad",
+   "not_applicable": "no aplica",
+   "address_street": "calle",
+   "address_ext_number": "número exterior",
+   "address_postal_code": "código postal",
+   "address_municipality": "municipio",
+   "address_neighborhood": "colonia",
+   "address_state": "estado",
+   "emergency_rel": "parentesco",
+   "emergency_mobile": "celular",
+   "emergency_surnames": "apellidos",
+   "emergency_given_names": "nombre(s)",
+   "child_sex": "sexo",
+   "child_birth_state": "estado de nacimiento",
+   "child_dob": "nacimiento",
+   "child_curp": "CURP",
+   "child_birth_country": "país de nacimiento",
+   "grade_applying": "grado solicitado",
+   "blood_type": "tipo de sangre",
+   "has_allergies": "tiene alergias",
+   "consent_medical_data": "consentimiento de datos médicos"
+  },
+  "moneyKeys": [
+   "amount",
+   "balance",
+   "balance_after",
+   "loyverse_before",
+   "loyverse_after",
+   "loyverse_points",
+   "loyverse_gap"
+  ],
+  "value": {
+   "active": "Activo",
+   "on_leave": "Baja temporal",
+   "graduated": "Egresado",
+   "withdrawn": "Baja definitiva",
+   "admin": "Administrador",
+   "staff": "Personal",
+   "student": "Alumno",
+   "parent": "Tutor",
+   "success": "Pagado",
+   "refunded": "Devuelto",
+   "pending": "Pendiente",
+   "failed": "Fallido",
+   "completed": "Completado",
+   "cancelled": "Cancelado",
+   "paid": "Pagada",
+   "erased": "Eliminado",
+   "restored": "Restaurado",
+   "cash": "Efectivo",
+   "card": "Tarjeta",
+   "link": "Liga de pago",
+   "transfer": "Transferencia",
+   "email": "Correo",
+   "whatsapp": "WhatsApp"
+  },
+  "txType": {
+   "purchase": "Compra",
+   "topup": "Recarga",
+   "refund": "Devolución",
+   "adjustment": "Ajuste"
+  }
+ },
+ "cases": [
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.studentprofile"
+   ],
+   "out": "Alumno"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.studentprofile",
+    12
+   ],
+   "out": "Alumno #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.studentprofile",
+    ""
+   ],
+   "out": "Acción masiva: alumnos"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.parentprofile"
+   ],
+   "out": "Tutor"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.parentprofile",
+    12
+   ],
+   "out": "Tutor #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.parentprofile",
+    ""
+   ],
+   "out": "Acción masiva: tutores"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.user"
+   ],
+   "out": "Usuario"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.user",
+    12
+   ],
+   "out": "Usuario #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.user",
+    ""
+   ],
+   "out": "Acción masiva: usuarios"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.family"
+   ],
+   "out": "Familia"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.family",
+    12
+   ],
+   "out": "Familia #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.family",
+    ""
+   ],
+   "out": "Acción masiva: familias"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.passwordrequest"
+   ],
+   "out": "Solicitud de contraseña"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.passwordrequest",
+    12
+   ],
+   "out": "Solicitud de contraseña #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.passwordrequest",
+    ""
+   ],
+   "out": "Acción masiva: solicitudes de contraseña"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.preregistration"
+   ],
+   "out": "Pre-registro"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.preregistration",
+    12
+   ],
+   "out": "Pre-registro #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.preregistration",
+    ""
+   ],
+   "out": "Acción masiva: pre-registros"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.registration"
+   ],
+   "out": "Inscripción"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.registration",
+    12
+   ],
+   "out": "Inscripción #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.registration",
+    ""
+   ],
+   "out": "Acción masiva: inscripciones"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.registrationdocument"
+   ],
+   "out": "Documento"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.registrationdocument",
+    12
+   ],
+   "out": "Documento #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.registrationdocument",
+    ""
+   ],
+   "out": "Acción masiva: documentos"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.registrationdocumentstate"
+   ],
+   "out": "Estado de documentos"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.registrationdocumentstate",
+    12
+   ],
+   "out": "Estado de documentos #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.registrationdocumentstate",
+    ""
+   ],
+   "out": "Acción masiva: estados de documentos"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.requireddocument"
+   ],
+   "out": "Documento requerido"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.requireddocument",
+    12
+   ],
+   "out": "Documento requerido #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.requireddocument",
+    ""
+   ],
+   "out": "Acción masiva: documentos requeridos"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.admissiondiscount"
+   ],
+   "out": "Beca o descuento"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.admissiondiscount",
+    12
+   ],
+   "out": "Beca o descuento #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.admissiondiscount",
+    ""
+   ],
+   "out": "Acción masiva: becas o descuentos"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.enrollmentpayment"
+   ],
+   "out": "Pago de inscripción"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.enrollmentpayment",
+    12
+   ],
+   "out": "Pago de inscripción #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.enrollmentpayment",
+    ""
+   ],
+   "out": "Acción masiva: pagos de inscripción"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.booking"
+   ],
+   "out": "Visita"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.booking",
+    12
+   ],
+   "out": "Visita #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.booking",
+    ""
+   ],
+   "out": "Acción masiva: visitas"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.availabilityslot"
+   ],
+   "out": "Horario de visita"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.availabilityslot",
+    12
+   ],
+   "out": "Horario de visita #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.availabilityslot",
+    ""
+   ],
+   "out": "Acción masiva: horarios de visita"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.payment"
+   ],
+   "out": "Pago"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.payment",
+    12
+   ],
+   "out": "Pago #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.payment",
+    ""
+   ],
+   "out": "Acción masiva: pagos"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.cafeteriabalance"
+   ],
+   "out": "Saldo de cafetería"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.cafeteriabalance",
+    12
+   ],
+   "out": "Saldo de cafetería #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.cafeteriabalance",
+    ""
+   ],
+   "out": "Acción masiva: saldos de cafetería"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.cafeteriatransaction"
+   ],
+   "out": "Movimiento de cafetería"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.cafeteriatransaction",
+    12
+   ],
+   "out": "Movimiento de cafetería #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.cafeteriatransaction",
+    ""
+   ],
+   "out": "Acción masiva: movimientos de cafetería"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.topuprequest"
+   ],
+   "out": "Recarga"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.topuprequest",
+    12
+   ],
+   "out": "Recarga #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.topuprequest",
+    ""
+   ],
+   "out": "Acción masiva: recargas"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.balanceadjustment"
+   ],
+   "out": "Ajuste de saldo"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.balanceadjustment",
+    12
+   ],
+   "out": "Ajuste de saldo #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.balanceadjustment",
+    ""
+   ],
+   "out": "Acción masiva: ajustes de saldo"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.loyversesyncstate"
+   ],
+   "out": "Sincronización con Loyverse"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.loyversesyncstate",
+    12
+   ],
+   "out": "Sincronización con Loyverse #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.loyversesyncstate",
+    ""
+   ],
+   "out": "Acción masiva: sincronizaciones con Loyverse"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.contactmessage"
+   ],
+   "out": "Mensaje"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.contactmessage",
+    12
+   ],
+   "out": "Mensaje #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.contactmessage",
+    ""
+   ],
+   "out": "Acción masiva: mensajes"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.arcorequest"
+   ],
+   "out": "Solicitud ARCO"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.arcorequest",
+    12
+   ],
+   "out": "Solicitud ARCO #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.arcorequest",
+    ""
+   ],
+   "out": "Acción masiva: solicitudes ARCO"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.announcement"
+   ],
+   "out": "Comunicado"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.announcement",
+    12
+   ],
+   "out": "Comunicado #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.announcement",
+    ""
+   ],
+   "out": "Acción masiva: comunicados"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.page"
+   ],
+   "out": "Página del sitio"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.page",
+    12
+   ],
+   "out": "Página del sitio #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.page",
+    ""
+   ],
+   "out": "Acción masiva: páginas del sitio"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.form"
+   ],
+   "out": "Formulario"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.form",
+    12
+   ],
+   "out": "Formulario #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.form",
+    ""
+   ],
+   "out": "Acción masiva: formularios"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.formsubmission"
+   ],
+   "out": "Respuesta de formulario"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.formsubmission",
+    12
+   ],
+   "out": "Respuesta de formulario #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.formsubmission",
+    ""
+   ],
+   "out": "Acción masiva: respuestas de formulario"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.media"
+   ],
+   "out": "Archivo"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.media",
+    12
+   ],
+   "out": "Archivo #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.media",
+    ""
+   ],
+   "out": "Acción masiva: archivos"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.testimonial"
+   ],
+   "out": "Testimonio"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.testimonial",
+    12
+   ],
+   "out": "Testimonio #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.testimonial",
+    ""
+   ],
+   "out": "Acción masiva: testimonios"
+  },
+  {
+   "fn": "objectTypeLabel",
+   "args": [
+    "app.sitesettings"
+   ],
+   "out": "Ajustes del sitio"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "app.sitesettings",
+    12
+   ],
+   "out": "Ajustes del sitio #12"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:app.sitesettings",
+    ""
+   ],
+   "out": "Acción masiva: ajustes del sitio"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "export:students csv",
+    null
+   ],
+   "out": "Exportación: alumnos"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "import:students",
+    "3"
+   ],
+   "out": "Importación: alumnos"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "export:personal csv",
+    null
+   ],
+   "out": "Exportación: personal"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "import:personal",
+    "3"
+   ],
+   "out": "Importación: personal"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "export:ficha csv",
+    null
+   ],
+   "out": "Exportación: ficha de inscripción"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "import:ficha",
+    "3"
+   ],
+   "out": "Importación: ficha de inscripción"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "export:payments csv",
+    null
+   ],
+   "out": "Exportación: pagos"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "import:payments",
+    "3"
+   ],
+   "out": "Importación: pagos"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "export:payments.family csv",
+    null
+   ],
+   "out": "Exportación: pagos de la familia"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "import:payments.family",
+    "3"
+   ],
+   "out": "Importación: pagos de la familia"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "export:multicobros csv",
+    null
+   ],
+   "out": "Exportación: MultiCobros"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "import:multicobros",
+    "3"
+   ],
+   "out": "Importación: MultiCobros"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "export:loyverse csv",
+    null
+   ],
+   "out": "Exportación: Loyverse"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "import:loyverse",
+    "3"
+   ],
+   "out": "Importación: Loyverse"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "export:cafeteria.balances csv",
+    null
+   ],
+   "out": "Exportación: saldos de cafetería"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "import:cafeteria.balances",
+    "3"
+   ],
+   "out": "Importación: saldos de cafetería"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "export:cafeteria.topups csv",
+    null
+   ],
+   "out": "Exportación: recargas"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "import:cafeteria.topups",
+    "3"
+   ],
+   "out": "Importación: recargas"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "export:cafeteria.reconcile csv",
+    null
+   ],
+   "out": "Exportación: conciliación con Loyverse"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "import:cafeteria.reconcile",
+    "3"
+   ],
+   "out": "Importación: conciliación con Loyverse"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "export:cafeteria.family_transactions csv",
+    null
+   ],
+   "out": "Exportación: movimientos de la familia"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "import:cafeteria.family_transactions",
+    "3"
+   ],
+   "out": "Importación: movimientos de la familia"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "demo.thing",
+    7
+   ],
+   "out": "Registro #7"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "demo.thing",
+    null
+   ],
+   "out": "Registro"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "demo.thing",
+    "  "
+   ],
+   "out": "Registro"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "studentprofile",
+    7
+   ],
+   "out": "Alumno #7"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "studentprofile",
+    null
+   ],
+   "out": "Alumno"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "studentprofile",
+    "  "
+   ],
+   "out": "Alumno"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "",
+    7
+   ],
+   "out": "Registro #7"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "",
+    null
+   ],
+   "out": "Registro"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "",
+    "  "
+   ],
+   "out": "Registro"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:nope",
+    7
+   ],
+   "out": "Acción masiva"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:nope",
+    null
+   ],
+   "out": "Acción masiva"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "bulk:nope",
+    "  "
+   ],
+   "out": "Acción masiva"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "export:",
+    7
+   ],
+   "out": "Exportación"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "export:",
+    null
+   ],
+   "out": "Exportación"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "export:",
+    "  "
+   ],
+   "out": "Exportación"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "import:unknown x",
+    7
+   ],
+   "out": "Importación"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "import:unknown x",
+    null
+   ],
+   "out": "Importación"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "import:unknown x",
+    "  "
+   ],
+   "out": "Importación"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "accounts.User",
+    7
+   ],
+   "out": "Usuario #7"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "accounts.User",
+    null
+   ],
+   "out": "Usuario"
+  },
+  {
+   "fn": "objectRef",
+   "args": [
+    "accounts.User",
+    "  "
+   ],
+   "out": "Usuario"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "import:loyverse"
+   ],
+   "out": "Importación desde Loyverse"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "import:personal file.xlsx"
+   ],
+   "out": "Importación de personal"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "import:students"
+   ],
+   "out": "Importación de alumnos"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "import:other"
+   ],
+   "out": "Importación de archivo"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "export:payments"
+   ],
+   "out": "Exportación"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "system:sync_roster"
+   ],
+   "out": "Sincronización con Loyverse"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "student.personal"
+   ],
+   "out": "Ficha del alumno"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "student.medical"
+   ],
+   "out": "Datos médicos"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "account.permission"
+   ],
+   "out": "Acceso al portal"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "accounts.set_password"
+   ],
+   "out": "Contraseña"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "accounts.staff_set_password"
+   ],
+   "out": "Contraseña"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "accounts.change_own_password"
+   ],
+   "out": "Cambio de la propia contraseña"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "accounts.temporary_password_retired"
+   ],
+   "out": "Contraseña temporal retirada"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "accounts.notify_email"
+   ],
+   "out": "Correo para avisos"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "cafeteria.wallet"
+   ],
+   "out": "Monedero de cafetería"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "cafeteria.adjust"
+   ],
+   "out": "Ajuste de saldo"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "cafeteria.caja.corte"
+   ],
+   "out": "Corte de caja"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "cafeteria.caja.topup"
+   ],
+   "out": "Caja de recepción"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "cafeteria.topup.loyverse_push"
+   ],
+   "out": "Recarga cargada en Loyverse"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "cafeteria.topup.apply"
+   ],
+   "out": "Recarga de cafetería"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "cafeteria.refund.desk"
+   ],
+   "out": "Devolución en cafetería"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "cafeteria.phantom_reversal"
+   ],
+   "out": "Corrección de una recarga duplicada"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "cafeteria.relink"
+   ],
+   "out": "Vínculo con Loyverse"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "cafeteria.reseed"
+   ],
+   "out": "Vínculo con Loyverse"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "payments.banorte.multicobros_upload"
+   ],
+   "out": "Archivo de MultiCobros"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "payments.banorte.verify"
+   ],
+   "out": "Verificación con Banorte"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "payments.banorte.reconcile"
+   ],
+   "out": "Verificación con Banorte"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "payments.retry"
+   ],
+   "out": "Pagos"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "guardian.merge"
+   ],
+   "out": "Fusión de tutores"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "school-year.rollover"
+   ],
+   "out": "Cambio de ciclo escolar"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "retention.purge"
+   ],
+   "out": "Depuración de datos"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "cms.publish"
+   ],
+   "out": "Contenido del sitio"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "content.settings"
+   ],
+   "out": "Contenido del sitio"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "header-v3"
+   ],
+   "out": "Contenido del sitio"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "portal.announcement"
+   ],
+   "out": "Comunicados"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "contact.handled"
+   ],
+   "out": "Mensaje atendido"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "contact.facturacion_confirmada"
+   ],
+   "out": "Facturación confirmada"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "legal.arco.resolve"
+   ],
+   "out": "Solicitud ARCO"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "legal.notice.publish"
+   ],
+   "out": "Aviso de privacidad"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "notifications.dispatch"
+   ],
+   "out": "Avisos"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "portal"
+   ],
+   "out": "Portal"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "bulk:accounts.studentprofile:archive"
+   ],
+   "out": "Acción masiva: alumnos"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "bulk:nope:delete"
+   ],
+   "out": "Acción masiva"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "portal: edición de alumno"
+   ],
+   "out": "Edición de alumno"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "admissions: expediente: examen"
+   ],
+   "out": "Expediente: examen"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "unknown_code"
+   ],
+   "out": ""
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    "texto con espacios"
+   ],
+   "out": "texto con espacios"
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    ""
+   ],
+   "out": ""
+  },
+  {
+   "fn": "contextLabel",
+   "args": [
+    null
+   ],
+   "out": ""
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "reason"
+   ],
+   "out": "Motivo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "note"
+   ],
+   "out": "Nota"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "amount"
+   ],
+   "out": "Monto"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "balance"
+   ],
+   "out": "Saldo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "balance_after"
+   ],
+   "out": "Saldo después"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "transaction_type"
+   ],
+   "out": "Tipo de movimiento"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "status"
+   ],
+   "out": "Estado"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "state"
+   ],
+   "out": "Estado"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "bulk"
+   ],
+   "out": "Acción masiva"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "deleted"
+   ],
+   "out": "Eliminados"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "is_active"
+   ],
+   "out": "Puede entrar"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "archived"
+   ],
+   "out": "Archivado"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "via"
+   ],
+   "out": "Vía"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "outcome"
+   ],
+   "out": "Resultado"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "first_name"
+   ],
+   "out": "Nombre"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "last_name"
+   ],
+   "out": "Apellidos"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "name"
+   ],
+   "out": "Nombre"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "email"
+   ],
+   "out": "Correo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "role"
+   ],
+   "out": "Rol"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "is_staff"
+   ],
+   "out": "Consola"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "is_superuser"
+   ],
+   "out": "Superusuario"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "staff_areas"
+   ],
+   "out": "Áreas"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "staff_title"
+   ],
+   "out": "Puesto"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "puesto"
+   ],
+   "out": "Puesto"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "tipo"
+   ],
+   "out": "Tipo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "password"
+   ],
+   "out": "Contraseña"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "sessions_revoked"
+   ],
+   "out": "Sesiones cerradas"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "notify_email"
+   ],
+   "out": "Correo para avisos"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "attached_login"
+   ],
+   "out": "Acceso vinculado"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "student_id"
+   ],
+   "out": "Matrícula"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "loyverse_id"
+   ],
+   "out": "Loyverse"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "grade"
+   ],
+   "out": "Grado"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "group"
+   ],
+   "out": "Grupo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "family"
+   ],
+   "out": "Familia"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "student"
+   ],
+   "out": "Alumno"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "students"
+   ],
+   "out": "Alumnos"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "birth_date"
+   ],
+   "out": "Nacimiento"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "curp"
+   ],
+   "out": "CURP"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "emergency_phone"
+   ],
+   "out": "Tel. de emergencia"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "enrollment_date"
+   ],
+   "out": "Ingreso"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "blood_type"
+   ],
+   "out": "Tipo de sangre"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "allergies"
+   ],
+   "out": "Alergias"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "has_allergies"
+   ],
+   "out": "Tiene alergias"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "medical_notes"
+   ],
+   "out": "Notas médicas"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "chronic_conditions"
+   ],
+   "out": "Condiciones crónicas"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "peso"
+   ],
+   "out": "Peso"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "estatura"
+   ],
+   "out": "Estatura"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "payment"
+   ],
+   "out": "Pago"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "gateway_tx_id"
+   ],
+   "out": "Referencia de la pasarela"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "referencia"
+   ],
+   "out": "Referencia"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "reference"
+   ],
+   "out": "Referencia"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "folio"
+   ],
+   "out": "Folio"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "banorte_verified"
+   ],
+   "out": "Verificada en Banorte"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "verified"
+   ],
+   "out": "Verificada"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "applied_via"
+   ],
+   "out": "Aplicada por"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "desk_method"
+   ],
+   "out": "Forma de pago"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "loyverse_before"
+   ],
+   "out": "Loyverse antes"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "loyverse_after"
+   ],
+   "out": "Loyverse después"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "loyverse_points"
+   ],
+   "out": "Puntos en Loyverse"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "loyverse_gap"
+   ],
+   "out": "Diferencia con Loyverse"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "source_transaction"
+   ],
+   "out": "Movimiento revertido"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "found_by"
+   ],
+   "out": "Encontrada por"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "errors"
+   ],
+   "out": "Errores"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "linked"
+   ],
+   "out": "Vinculados"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "created"
+   ],
+   "out": "Creados"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "renamed"
+   ],
+   "out": "Renombrados"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "skipped"
+   ],
+   "out": "Omitidos"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "updated"
+   ],
+   "out": "Actualizados"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "unchanged"
+   ],
+   "out": "Sin cambios"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "absorbed"
+   ],
+   "out": "Absorbidos"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "replayed"
+   ],
+   "out": "Reaplicados"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "conflicts"
+   ],
+   "out": "Conflictos"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "stale_links"
+   ],
+   "out": "Vínculos caducos"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "pending"
+   ],
+   "out": "Pendientes"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "credited"
+   ],
+   "out": "Acreditados"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "failed"
+   ],
+   "out": "Fallidos"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "pushed"
+   ],
+   "out": "Cargados"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "waiting"
+   ],
+   "out": "En espera"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "ok"
+   ],
+   "out": "Correctos"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "requested"
+   ],
+   "out": "Solicitados"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "added"
+   ],
+   "out": "Agregados"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "merged"
+   ],
+   "out": "Unificados"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "duplicates"
+   ],
+   "out": "Duplicados"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "rows"
+   ],
+   "out": "Filas"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "counts"
+   ],
+   "out": "Conteos"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "possible_leavers"
+   ],
+   "out": "Posibles bajas"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "unlinked_customers"
+   ],
+   "out": "Clientes sin vincular"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "unmatched_students"
+   ],
+   "out": "Alumnos sin cliente"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "last_roster_sync_at"
+   ],
+   "out": "Última sincronización"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "draft_blocks"
+   ],
+   "out": "Bloques en borrador"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "dry_run"
+   ],
+   "out": "Prueba sin guardar"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "sent"
+   ],
+   "out": "Envío"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "channel"
+   ],
+   "out": "Canal"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "email_sent"
+   ],
+   "out": "Correo enviado"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "to"
+   ],
+   "out": "Para"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "confirmation_sent_to"
+   ],
+   "out": "Confirmación enviada a"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "family_code_sent"
+   ],
+   "out": "Código de familia enviado"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "family_notified"
+   ],
+   "out": "Familia avisada"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "invite"
+   ],
+   "out": "Invitación"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "template"
+   ],
+   "out": "Plantilla"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "stage"
+   ],
+   "out": "Etapa"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "registration"
+   ],
+   "out": "Inscripción"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "pre_registration"
+   ],
+   "out": "Pre-registro"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "case"
+   ],
+   "out": "Expediente"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "case_created"
+   ],
+   "out": "Expediente creado"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "document"
+   ],
+   "out": "Documento"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "visit_outcome"
+   ],
+   "out": "Resultado de la visita"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "informes_outcome"
+   ],
+   "out": "Resultado de informes"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "exam_at"
+   ],
+   "out": "Fecha del examen"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "exam_results_at"
+   ],
+   "out": "Entrega de resultados"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "exam_result"
+   ],
+   "out": "Resultado del examen"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "exam_notes"
+   ],
+   "out": "Notas del examen"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "summary"
+   ],
+   "out": "Resumen"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "booking"
+   ],
+   "out": "Visita"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "reschedule"
+   ],
+   "out": "Reprogramación"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "visit_type"
+   ],
+   "out": "Tipo de visita"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "capacity"
+   ],
+   "out": "Cupo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "location"
+   ],
+   "out": "Lugar"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "weekdays"
+   ],
+   "out": "Días"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "start_date"
+   ],
+   "out": "Fecha inicial"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "end_date"
+   ],
+   "out": "Fecha final"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "interval_minutes"
+   ],
+   "out": "Minutos entre horarios"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "window"
+   ],
+   "out": "Periodo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "windows_days"
+   ],
+   "out": "Días de retención"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "retention_purge"
+   ],
+   "out": "Depuración"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "title"
+   ],
+   "out": "Título"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "slug"
+   ],
+   "out": "Dirección"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "seo"
+   ],
+   "out": "SEO"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "published_version"
+   ],
+   "out": "Versión publicada"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "order"
+   ],
+   "out": "Orden"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "is_handled"
+   ],
+   "out": "Atendido"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "fmt"
+   ],
+   "out": "Formato"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "filters"
+   ],
+   "out": "Filtros"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "payload"
+   ],
+   "out": "Datos"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "code"
+   ],
+   "out": "Código"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "level"
+   ],
+   "out": "Nivel"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "grade_applying"
+   ],
+   "out": "Grado solicitado"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "alumno.given_names"
+   ],
+   "out": "Alumno: nombre(s)"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "alumno.paternal_surname"
+   ],
+   "out": "Alumno: apellido paterno"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "alumno.maternal_surname"
+   ],
+   "out": "Alumno: apellido materno"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "alumno.dob"
+   ],
+   "out": "Alumno: nacimiento"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "alumno.sex"
+   ],
+   "out": "Alumno: sexo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "alumno.curp"
+   ],
+   "out": "Alumno: CURP"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "alumno.algo_nuevo"
+   ],
+   "out": "Alumno: algo nuevo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "madre.given_names"
+   ],
+   "out": "Madre: nombre(s)"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "madre.paternal_surname"
+   ],
+   "out": "Madre: apellido paterno"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "madre.maternal_surname"
+   ],
+   "out": "Madre: apellido materno"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "madre.dob"
+   ],
+   "out": "Madre: nacimiento"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "madre.sex"
+   ],
+   "out": "Madre: sexo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "madre.curp"
+   ],
+   "out": "Madre: CURP"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "madre.algo_nuevo"
+   ],
+   "out": "Madre: algo nuevo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "padre.given_names"
+   ],
+   "out": "Padre: nombre(s)"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "padre.paternal_surname"
+   ],
+   "out": "Padre: apellido paterno"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "padre.maternal_surname"
+   ],
+   "out": "Padre: apellido materno"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "padre.dob"
+   ],
+   "out": "Padre: nacimiento"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "padre.sex"
+   ],
+   "out": "Padre: sexo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "padre.curp"
+   ],
+   "out": "Padre: CURP"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "padre.algo_nuevo"
+   ],
+   "out": "Padre: algo nuevo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "salud.given_names"
+   ],
+   "out": "Salud: nombre(s)"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "salud.paternal_surname"
+   ],
+   "out": "Salud: apellido paterno"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "salud.maternal_surname"
+   ],
+   "out": "Salud: apellido materno"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "salud.dob"
+   ],
+   "out": "Salud: nacimiento"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "salud.sex"
+   ],
+   "out": "Salud: sexo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "salud.curp"
+   ],
+   "out": "Salud: CURP"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "salud.algo_nuevo"
+   ],
+   "out": "Salud: algo nuevo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "domicilio.given_names"
+   ],
+   "out": "Domicilio: nombre(s)"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "domicilio.paternal_surname"
+   ],
+   "out": "Domicilio: apellido paterno"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "domicilio.maternal_surname"
+   ],
+   "out": "Domicilio: apellido materno"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "domicilio.dob"
+   ],
+   "out": "Domicilio: nacimiento"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "domicilio.sex"
+   ],
+   "out": "Domicilio: sexo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "domicilio.curp"
+   ],
+   "out": "Domicilio: CURP"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "domicilio.algo_nuevo"
+   ],
+   "out": "Domicilio: algo nuevo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "emergencia.given_names"
+   ],
+   "out": "Emergencia: nombre(s)"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "emergencia.paternal_surname"
+   ],
+   "out": "Emergencia: apellido paterno"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "emergencia.maternal_surname"
+   ],
+   "out": "Emergencia: apellido materno"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "emergencia.dob"
+   ],
+   "out": "Emergencia: nacimiento"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "emergencia.sex"
+   ],
+   "out": "Emergencia: sexo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "emergencia.curp"
+   ],
+   "out": "Emergencia: CURP"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "emergencia.algo_nuevo"
+   ],
+   "out": "Emergencia: algo nuevo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "some_new_field"
+   ],
+   "out": "Some new field"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "otro.campo"
+   ],
+   "out": "Otro campo"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "x"
+   ],
+   "out": "X"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "ALGO"
+   ],
+   "out": "ALGO"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "madre"
+   ],
+   "out": "Madre"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "tutor.email"
+   ],
+   "out": "Tutor email"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "active"
+   ],
+   "out": "Activo"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "on_leave"
+   ],
+   "out": "Baja temporal"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "graduated"
+   ],
+   "out": "Egresado"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "withdrawn"
+   ],
+   "out": "Baja definitiva"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "admin"
+   ],
+   "out": "Administrador"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "staff"
+   ],
+   "out": "Personal"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "student"
+   ],
+   "out": "Alumno"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "parent"
+   ],
+   "out": "Tutor"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "success"
+   ],
+   "out": "Pagado"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "refunded"
+   ],
+   "out": "Devuelto"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "pending"
+   ],
+   "out": "Pendiente"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "failed"
+   ],
+   "out": "Fallido"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "completed"
+   ],
+   "out": "Completado"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "cancelled"
+   ],
+   "out": "Cancelado"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "paid"
+   ],
+   "out": "Pagada"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "erased"
+   ],
+   "out": "Eliminado"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "restored"
+   ],
+   "out": "Restaurado"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "cash"
+   ],
+   "out": "Efectivo"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "card"
+   ],
+   "out": "Tarjeta"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "link"
+   ],
+   "out": "Liga de pago"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "transfer"
+   ],
+   "out": "Transferencia"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "email"
+   ],
+   "out": "Correo"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "status",
+    "whatsapp"
+   ],
+   "out": "WhatsApp"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "transaction_type",
+    "purchase"
+   ],
+   "out": "Compra"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "transaction_type",
+    "topup"
+   ],
+   "out": "Recarga"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "transaction_type",
+    "refund"
+   ],
+   "out": "Devolución"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "transaction_type",
+    "adjustment"
+   ],
+   "out": "Ajuste"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "transaction_type",
+    "otro"
+   ],
+   "out": "otro"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "amount",
+    "150.00"
+   ],
+   "out": "$150.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "amount",
+    0
+   ],
+   "out": "$0.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "amount",
+    1234.5
+   ],
+   "out": "$1,234.50"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "amount",
+    -20
+   ],
+   "out": "-$20.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "amount",
+    "12"
+   ],
+   "out": "$12.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "amount",
+    "no es número"
+   ],
+   "out": "no es número"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "amount",
+    ""
+   ],
+   "out": "—"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "balance",
+    "150.00"
+   ],
+   "out": "$150.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "balance",
+    0
+   ],
+   "out": "$0.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "balance",
+    1234.5
+   ],
+   "out": "$1,234.50"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "balance",
+    -20
+   ],
+   "out": "-$20.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "balance",
+    "12"
+   ],
+   "out": "$12.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "balance",
+    "no es número"
+   ],
+   "out": "no es número"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "balance",
+    ""
+   ],
+   "out": "—"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "balance_after",
+    "150.00"
+   ],
+   "out": "$150.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "balance_after",
+    0
+   ],
+   "out": "$0.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "balance_after",
+    1234.5
+   ],
+   "out": "$1,234.50"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "balance_after",
+    -20
+   ],
+   "out": "-$20.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "balance_after",
+    "12"
+   ],
+   "out": "$12.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "balance_after",
+    "no es número"
+   ],
+   "out": "no es número"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "balance_after",
+    ""
+   ],
+   "out": "—"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_before",
+    "150.00"
+   ],
+   "out": "$150.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_before",
+    0
+   ],
+   "out": "$0.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_before",
+    1234.5
+   ],
+   "out": "$1,234.50"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_before",
+    -20
+   ],
+   "out": "-$20.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_before",
+    "12"
+   ],
+   "out": "$12.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_before",
+    "no es número"
+   ],
+   "out": "no es número"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_before",
+    ""
+   ],
+   "out": "—"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_after",
+    "150.00"
+   ],
+   "out": "$150.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_after",
+    0
+   ],
+   "out": "$0.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_after",
+    1234.5
+   ],
+   "out": "$1,234.50"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_after",
+    -20
+   ],
+   "out": "-$20.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_after",
+    "12"
+   ],
+   "out": "$12.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_after",
+    "no es número"
+   ],
+   "out": "no es número"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_after",
+    ""
+   ],
+   "out": "—"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_points",
+    "150.00"
+   ],
+   "out": "$150.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_points",
+    0
+   ],
+   "out": "$0.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_points",
+    1234.5
+   ],
+   "out": "$1,234.50"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_points",
+    -20
+   ],
+   "out": "-$20.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_points",
+    "12"
+   ],
+   "out": "$12.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_points",
+    "no es número"
+   ],
+   "out": "no es número"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_points",
+    ""
+   ],
+   "out": "—"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_gap",
+    "150.00"
+   ],
+   "out": "$150.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_gap",
+    0
+   ],
+   "out": "$0.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_gap",
+    1234.5
+   ],
+   "out": "$1,234.50"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_gap",
+    -20
+   ],
+   "out": "-$20.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_gap",
+    "12"
+   ],
+   "out": "$12.00"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_gap",
+    "no es número"
+   ],
+   "out": "no es número"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "loyverse_gap",
+    ""
+   ],
+   "out": "—"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    null
+   ],
+   "out": "—"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    ""
+   ],
+   "out": "—"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    true
+   ],
+   "out": "Sí"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    false
+   ],
+   "out": "No"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    12
+   ],
+   "out": "12"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    12.5
+   ],
+   "out": "12.5"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    0
+   ],
+   "out": "0"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    "texto libre"
+   ],
+   "out": "texto libre"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    []
+   ],
+   "out": "—"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    [
+     "active",
+     "withdrawn"
+    ]
+   ],
+   "out": "Activo, Baja definitiva"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    [
+     1,
+     2,
+     3
+    ]
+   ],
+   "out": "1, 2, 3"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    {}
+   ],
+   "out": "—"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    {
+     "a": 1
+    }
+   ],
+   "out": "A: 1"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    {
+     "amount": "25.00",
+     "note": "Pago en caja"
+    }
+   ],
+   "out": "Monto: $25.00 · Nota: Pago en caja"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    [
+     {
+      "a": 1
+     },
+     {
+      "b": 2,
+      "c": 3
+     }
+    ]
+   ],
+   "out": "1 dato, 2 datos"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    "2026-12-02"
+   ],
+   "out": "2 dic 2026"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    "2026-01-31"
+   ],
+   "out": "31 ene 2026"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    "2026-12-02-x"
+   ],
+   "out": "2026-12-02-x"
+  },
+  {
+   "fn": "auditValueText",
+   "args": [
+    "note",
+    "active"
+   ],
+   "out": "Activo"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    null
+   ],
+   "out": "—"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    "texto"
+   ],
+   "out": "—"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    []
+   ],
+   "out": "—"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    {}
+   ],
+   "out": "—"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    {
+     "reason": "Pago en caja",
+     "amount": [
+      "",
+      "150.00"
+     ]
+    }
+   ],
+   "out": "Motivo: Pago en caja · Monto: $150.00"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    {
+     "amount": [
+      null,
+      "25.00"
+     ],
+     "balance_after": [
+      "100.00",
+      "125.00"
+     ]
+    }
+   ],
+   "out": "Monto: $25.00 · Saldo después: $100.00 → $125.00"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    {
+     "status": [
+      "active",
+      "withdrawn"
+     ],
+     "is_active": [
+      true,
+      false
+     ]
+    }
+   ],
+   "out": "Estado: Activo → Baja definitiva · Puede entrar: Sí → No"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    {
+     "reason": "",
+     "note": "Sin motivo"
+    }
+   ],
+   "out": "Nota: Sin motivo"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    {
+     "grade": [
+      null,
+      null
+     ]
+    }
+   ],
+   "out": "—"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    {
+     "bulk": "archive",
+     "counts": {
+      "ok": 3,
+      "failed": 1
+     }
+    }
+   ],
+   "out": "Acción masiva: archive · Conteos: 2 datos"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    {
+     "staff_areas": [
+      [
+       "alumnos"
+      ],
+      [
+       "alumnos",
+       "caja"
+      ]
+     ]
+    }
+   ],
+   "out": "Áreas: alumnos → alumnos, caja"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    {
+     "role": [
+      "staff",
+      "admin"
+     ],
+     "staff_title": [
+      "Recepción",
+      ""
+     ]
+    }
+   ],
+   "out": "Rol: Personal → Administrador · Puesto: Recepción → —"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    {
+     "enrollment_date": [
+      "2026-08-24",
+      "2026-09-01"
+     ]
+    }
+   ],
+   "out": "Ingreso: 24 ago 2026 → 1 sep 2026"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    {
+     "madre.email": [
+      "",
+      "x"
+     ],
+     "alumno.child_dob": [
+      "2020-05-01",
+      "2020-05-02"
+     ]
+    }
+   ],
+   "out": "Madre: correo: x · Alumno: nacimiento: 1 may 2020 → 2 may 2020"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    {
+     "transaction_type": "topup",
+     "amount": "200.00",
+     "applied_via": "caja"
+    }
+   ],
+   "out": "Tipo de movimiento: Recarga · Monto: $200.00 · Aplicada por: caja"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    {
+     "deleted": 4,
+     "errors": []
+    }
+   ],
+   "out": "Eliminados: 4 · Errores: —"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    {
+     "payload": {
+      "a": {
+       "b": 1
+      }
+     }
+    }
+   ],
+   "out": "Datos: 1 dato"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    {
+     "verified": true,
+     "banorte_verified": [
+      false,
+      true
+     ],
+     "referencia": "IK140ABC"
+    }
+   ],
+   "out": "Verificada: Sí · Verificada en Banorte: No → Sí · Referencia: IK140ABC"
+  },
+  {
+   "fn": "changesSummary",
+   "args": [
+    {
+     "reason": "Corrección",
+     "loyverse_gap": [
+      "-10",
+      "0"
+     ]
+    }
+   ],
+   "out": "Motivo: Corrección · Diferencia con Loyverse: -$10.00 → $0.00"
+  },
+  {
+   "fn": "actorLabel",
+   "args": [
+    ""
+   ],
+   "out": "Sistema"
+  },
+  {
+   "fn": "actorLabel",
+   "args": [
+    null
+   ],
+   "out": "Sistema"
+  },
+  {
+   "fn": "actorLabel",
+   "args": [
+    "system"
+   ],
+   "out": "Sistema"
+  },
+  {
+   "fn": "actorLabel",
+   "args": [
+    "System:cron"
+   ],
+   "out": "Sistema"
+  },
+  {
+   "fn": "actorLabel",
+   "args": [
+    "sistema"
+   ],
+   "out": "Sistema"
+  },
+  {
+   "fn": "actorLabel",
+   "args": [
+    "sistemas"
+   ],
+   "out": "sistemas"
+  },
+  {
+   "fn": "actorLabel",
+   "args": [
+    " Ana López "
+   ],
+   "out": "Ana López"
+  },
+  {
+   "fn": "actorLabel",
+   "args": [
+    "system_x"
+   ],
+   "out": "system_x"
+  }
+ ]
+}
