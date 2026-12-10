@@ -16,7 +16,13 @@ export function paymentsHealth(overrides: Partial<PaymentsHealth> = {}): Payment
     live: true,
     configured: true,
     windows: {
-      day: healthWindow({ attempts: 12, approved: 9, failed: 1, abandoned: 2, approved_amount: '2150.00', approval_rate: 90 }),
+      day: healthWindow({
+        attempts: 12, approved: 9, failed: 1, abandoned: 2, approved_amount: '2150.00', approval_rate: 90,
+        reasons: [
+          { reason: 'cancelled', label: 'Cancelado por el usuario', count: 2, group: 'abandoned' },
+          { reason: 'declined', label: 'Rechazado por el banco', count: 1, group: 'failed' },
+        ],
+      }),
       week: healthWindow({
         attempts: 81, approved: 64, failed: 7, abandoned: 10, approved_amount: '15320.00', approval_rate: 88,
         auto_retries: 3, auto_retries_approved: 2,

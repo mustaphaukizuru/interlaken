@@ -52,11 +52,18 @@ describe('PaymentsHealthPanel («Salud de pagos»)', () => {
     expect(opened).toHaveAttribute('aria-expanded', 'true');
     expect(document.getElementById(opened.getAttribute('aria-controls')!)).toBeInTheDocument();
 
-    // Failures by reason, with the labels the ledger already uses.
-    const reasons = screen.getByRole('heading', { name: 'Pagos no aprobados por motivo (7 días)' }).closest('section')!;
-    const rows = within(reasons).getAllByRole('listitem').map((li) => li.textContent);
+    // Failures by reason for both periods, with the labels the ledger already uses.
+    const reasons = screen.getByRole('table', { name: 'Pagos no aprobados por motivo' });
+    expect(within(reasons).getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Motivo', '24 horas', '7 días']);
+    const rows = within(reasons).getAllByRole('row').slice(1).map((tr) => [
+      within(tr).getByRole('rowheader').textContent,
+      ...within(tr).getAllByRole('cell').map((c) => c.textContent),
+    ]);
     expect(rows).toEqual([
-      'Cancelado por el usuario6', 'Rechazado por el banco5', 'Expirado4', 'Banorte no pudo procesar el pago en ese momento2',
+      ['Cancelado por el usuario', '2', '6'],
+      ['Rechazado por el banco', '1', '5'],
+      ['Expirado', '0', '4'],
+      ['Banorte no pudo procesar el pago en ese momento', '0', '2'],
     ]);
 
     // The checks.

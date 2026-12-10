@@ -129,6 +129,7 @@ export function PaymentsHealthPanel() {
   const probe = job(data.probe);
   const check = job(data.config_check);
   const stuck = data.open_over_hour;
+  const dayReasons: Record<string, number> = Object.fromEntries(day.reasons.map((r) => [r.reason, r.count]));
 
   return (
     <Card className="mb-6" role="region" aria-label="Salud de pagos">
@@ -194,18 +195,31 @@ export function PaymentsHealthPanel() {
       {open && (
         <div id={detailId} className="mt-1 grid gap-x-8 gap-y-4 lg:grid-cols-2">
           <section aria-labelledby={`${detailId}-reasons`}>
-            <h4 id={`${detailId}-reasons`} className="text-sm font-semibold text-ink">Pagos no aprobados por motivo (7 días)</h4>
+            <h4 id={`${detailId}-reasons`} className="text-sm font-semibold text-ink">Pagos no aprobados por motivo</h4>
             {week.reasons.length === 0 ? (
               <p className="mt-2 text-sm text-muted">Ningún pago falló ni quedó sin terminar en los últimos 7 días.</p>
             ) : (
-              <ul className="mt-1 divide-y divide-line">
-                {week.reasons.map((r) => (
-                  <li key={r.reason} className="flex items-center justify-between gap-3 py-2">
-                    <Badge variant={PAYMENT_FAILURE[r.reason]?.variant ?? 'neutral'}>{PAYMENT_FAILURE[r.reason]?.label ?? r.label}</Badge>
-                    <span className="text-sm font-semibold text-ink">{r.count.toLocaleString('es-MX')}</span>
-                  </li>
-                ))}
-              </ul>
+              // Every reason of the last 24 hours is also one of the last 7 days.
+              <table aria-labelledby={`${detailId}-reasons`} className="mt-1 w-full text-sm">
+                <thead>
+                  <tr className="text-xs text-subtle">
+                    <th scope="col" className="py-1.5 text-left font-medium">Motivo</th>
+                    <th scope="col" className="whitespace-nowrap py-1.5 pl-4 text-right font-medium">24 horas</th>
+                    <th scope="col" className="whitespace-nowrap py-1.5 pl-4 text-right font-medium">7 días</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line border-t border-line">
+                  {week.reasons.map((r) => (
+                    <tr key={r.reason}>
+                      <th scope="row" className="py-2 text-left font-normal">
+                        <Badge variant={PAYMENT_FAILURE[r.reason]?.variant ?? 'neutral'}>{PAYMENT_FAILURE[r.reason]?.label ?? r.label}</Badge>
+                      </th>
+                      <td className="py-2 pl-4 text-right font-semibold tabular-nums text-ink">{(dayReasons[r.reason] ?? 0).toLocaleString('es-MX')}</td>
+                      <td className="py-2 pl-4 text-right font-semibold tabular-nums text-ink">{r.count.toLocaleString('es-MX')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </section>
 
