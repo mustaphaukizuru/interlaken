@@ -21,6 +21,11 @@ vi.mock('@/components/staff/ChartsSection', () => ({
   default: () => <div data-testid="charts-section" />,
 }));
 
+// The card-payments card has its own data and its own tests (PaymentAttemptsSummary.test.tsx).
+vi.mock('@/components/admin/payments/PaymentAttemptsSummary', () => ({
+  PaymentAttemptsSummary: () => <div data-testid="card-payments-summary" />,
+}));
+
 import AdminDashboard from './AdminDashboard';
 import { coreApi, portalApi } from '@/services/api';
 import { renderWithProviders } from '@/test/renderWithProviders';

@@ -663,6 +663,22 @@ class AdminPaymentsHealthView(APIView):
         return Response(snapshot())
 
 
+class AdminPaymentAttemptsView(APIView):
+    """GET /api/v1/payments/admin/attempts/?days=45 — how card payment attempts ended.
+
+    The numbers behind the charts of the Pagos page: endings in plain groups,
+    tries per family, attempts and approvals by week (``attempts.py``).
+    Read-only, counts only: no name, no email, no folio.
+    """
+    admin_area = 'cafeteria'
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        from .attempts import attempts_report, clamp_days
+
+        return Response(attempts_report(clamp_days(request.query_params.get('days'))))
+
+
 class PaymentReceiptView(APIView):
     """GET /api/v1/payments/<pk>/receipt/ — comprobante PDF of a successful or refunded
     payment (BACKLOG P1-D4). Family-scoped like the detail view; admins may fetch any."""

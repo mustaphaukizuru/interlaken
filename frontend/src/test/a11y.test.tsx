@@ -64,6 +64,13 @@ vi.mock('@/services/api', async () => {
           issues: [{ key: 'certificate_expiring', level: 'warning', text: 'El certificado de Banorte vence en 9 días.', action: 'Solicite el nuevo a su ejecutivo de Banorte.' }],
         },
       })),
+      adminAttempts: ok({
+        days: 45, since: '2026-08-08', until: '2026-09-21', attempts: 3, approved: 2, refused: 0, walked_away: 1, families: 2, families_paid: 2,
+        outcomes: [{ key: 'approved', label: 'Aprobados', count: 2 }, { key: 'cancelled', label: 'Cancelados por la familia', count: 1 }],
+        tries: [{ key: 'first', label: 'Al primer intento', count: 1 }, { key: 'second', label: 'Al segundo intento', count: 1 }, { key: 'third_or_more', label: 'Al tercero o después', count: 0 }, { key: 'never', label: 'Aún no han pagado', count: 0 }],
+        weekly: [{ week: '2026-09-14', attempts: 3, approved: 2 }],
+        median_minutes: { approved: 1.8, cancelled: 2, expired: null }, left_out: { count: 0, periods: [] },
+      }),
     },
     cafeteriaApi: {
       getMyBalance: ok([cafeteriaAccount]),

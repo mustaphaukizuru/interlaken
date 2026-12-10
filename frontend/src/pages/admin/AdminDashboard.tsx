@@ -17,6 +17,7 @@ import { cycleLabel, runningCycleStart } from '@/lib/siteMeta';
 import { PriceYearsReminder } from '@/components/admin/pricing/PriceYearsReminder';
 import { useAuthStore } from '@/store/authStore';
 import { areasOf, canOpen } from '@/lib/areas';
+import { PaymentAttemptsSummary } from '@/components/admin/payments/PaymentAttemptsSummary';
 import { AREA_LABEL } from '@/lib/areaCatalog';
 import { audienceMeta } from '@/lib/status/AdminAnnouncementStatus';
 import type { DashboardData } from '@/types';
@@ -151,6 +152,9 @@ function AdminHome() {
           </Suspense>
         </div>
       )}
+
+      {/* Card payments in one glance; the charts are on Pagos (owner, 2026-12-10). */}
+      <PaymentAttemptsSummary />
 
       {/* Large screens (P1-B10): activity and avisos side by side at 2xl */}
       <div className="grid gap-6 2xl:grid-cols-2">
