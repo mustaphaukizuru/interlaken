@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login, DEV_PARENT } from './helpers';
+import { login, DEV_ADMIN, DEV_PARENT, PASSWORD_LOGIN } from './helpers';
 
 test.describe('Authentication', () => {
   test('email/password login lands on the admin dashboard', async ({ page }) => {
@@ -18,13 +18,14 @@ test.describe('Authentication', () => {
   });
 
   test('bad credentials keep the user on /login with an error', async ({ page }) => {
-    await page.goto('/login');
+    await page.goto(PASSWORD_LOGIN);
     // Use a throwaway address, NOT the real E2E admin — repeated failures would
     // trip django-axes and lock the account the other tests log in with.
-    await page.getByPlaceholder('correo@interlaken.com.mx').fill('nobody@interlaken.test');
-    await page.getByPlaceholder('••••••••').fill('wrong-password');
-    await page.getByRole('button', { name: /ingresar/i }).click();
+    await page.getByLabel('Correo electrónico').fill('nobody@interlaken.test');
+    await page.getByLabel('Contraseña', { exact: true }).fill('wrong-password');
+    await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
 
+    await expect(page.getByRole('alert')).toContainText('Correo o contraseña incorrectos');
     await expect(page).toHaveURL(/\/login/);
     // Any inline error/toast is fine; the point is we did NOT get into the portal.
     await expect(page.getByRole('heading', { name: 'Panel de Administración' })).toHaveCount(0);
@@ -66,11 +67,39 @@ test.describe('Authentication', () => {
     await expect(page).toHaveURL(/\/login/);
   });
 
-  test('there is no self-service password reset: the login page explains how to ask the school', async ({ page }) => {
-    // Decision 2026-08-22: families request a password by WhatsApp or email and an
-    // admin sets it. The old /olvide-contrasena route must not exist any more.
+  test('/login opens on Google alone; the password form is behind «Acceso para administradores»', async ({ page }) => {
+    // 2026-12-09: families and staff sign in with Google, administrators with a
+    // password. The page shows one button and the steps; no field to type into.
     await page.goto('/login');
-    await expect(page.getByText(/¿Olvidó su contraseña\? Solicítela al colegio/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continuar con Google' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Cómo ingresar' }).getByRole('listitem')).toHaveCount(3);
+    await expect(page.getByLabel('Correo electrónico')).toHaveCount(0);
+    await expect(page.getByLabel('Contraseña', { exact: true })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Acceso para administradores' }).click();
+    await expect(page).toHaveURL(/\/login\?acceso=contrasena$/);
+    await expect(page.getByLabel('Contraseña', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continuar con Google' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Acceso para familias y personal' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByLabel('Contraseña', { exact: true })).toHaveCount(0);
+  });
+
+  test('a signed-out visit to the console lands on the password screen and returns there after sign-in', async ({ page }) => {
+    await page.goto('/admin/pagos');
+    await expect(page).toHaveURL(/\/login/);
+    await page.getByLabel('Correo electrónico').fill(DEV_ADMIN.email);
+    await page.getByLabel('Contraseña', { exact: true }).fill(DEV_ADMIN.password);
+    await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/pagos/);
+  });
+
+  test('there is no self-service password reset: the password screen explains how to ask the school', async ({ page }) => {
+    // Decision 2026-08-22: a password is requested by WhatsApp or email and an
+    // admin sets it. The old /olvide-contrasena route must not exist any more.
+    await page.goto(PASSWORD_LOGIN);
+    await expect(page.getByText(/¿Olvidó su contraseña\? Solicítela por/i)).toBeVisible();
     await expect(page.getByRole('link', { name: /correo/i }).first()).toBeVisible();
     await page.goto('/olvide-contrasena');
     await expect(page.getByRole('heading', { name: /no encontrada|404/i })).toBeVisible();
