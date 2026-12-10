@@ -66,7 +66,7 @@ function Bars({ title, rows, total, unit, ranked }: { title: string; rows: Attem
               {/* 12 px thick, square at the baseline, rounded at the data end; room kept for the figures at its tip. */}
               <div
                 data-bar
-                className="h-3 rounded-r bg-purple-mid transition-[width,background-color] duration-300 ease-out group-hover:bg-purple group-focus-visible:bg-purple motion-reduce:transition-none"
+                className="h-3 rounded-r-sm bg-purple-mid transition-[width,background-color] duration-300 ease-out group-hover:bg-purple group-focus-visible:bg-purple motion-reduce:transition-none"
                 data-length={row.count / max}
                 style={{ width: row.count > 0 ? `max(2px, calc((100% - 9.5rem) * ${row.count / max}))` : 0 }}
               />
