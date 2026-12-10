@@ -195,13 +195,15 @@ def _network_error(exc: Exception) -> str:
     """A network failure in plain words (never the raw exception text)."""
     if isinstance(exc, ProbeRefused):
         return str(exc)
-    if isinstance(exc, (requests.exceptions.SSLError, ssl.SSLError)):
-        return "El certificado de seguridad del sitio de Banorte no se pudo validar."
     if isinstance(exc, (requests.exceptions.Timeout, socket.timeout, TimeoutError)):
         return "Banorte no respondió a tiempo."
+    if isinstance(exc, ssl.SSLCertVerificationError):
+        return "El certificado de seguridad del sitio de Banorte no se pudo validar."
+    if isinstance(exc, (requests.exceptions.SSLError, ssl.SSLError)):
+        return "La conexión segura con el sitio de Banorte falló (certificado o cifrado)."
     if isinstance(exc, socket.gaierror):
         return "No se encontró la dirección del sitio de Banorte."
-    if isinstance(exc, (requests.exceptions.ConnectionError, OSError)):
+    if isinstance(exc, (requests.exceptions.RequestException, OSError)):
         return "No se pudo conectar con Banorte."
     return f"Error inesperado ({type(exc).__name__})."
 

@@ -643,7 +643,7 @@ class AdminPaymentsSummaryView(APIView):
 
 
 class AdminPaymentsHealthView(APIView):
-    """GET /api/v1/payments/admin/health/ — «Salud de pagos»: are card payments
+    """GET /api/v1/payments/admin/health/, «Salud de pagos»: are card payments
     healthy right now? Read-only (``payments.health.snapshot``).
 
     For the last 24 hours and the last 7 days: attempts, approved, failed,

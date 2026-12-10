@@ -252,6 +252,9 @@ class TestFailures:
         net.tls = lambda host, port: (_ for _ in ()).throw(ssl.SSLCertVerificationError("bad"))
         run()
         assert "no se pudo validar" in by_key(OpsStatus.get(health.PROBE_KEY))["tls"]["detail"]
+        net.tls = lambda host, port: (_ for _ in ()).throw(ssl.SSLError("handshake failure"))
+        run()
+        assert "certificado o cifrado" in by_key(OpsStatus.get(health.PROBE_KEY))["tls"]["detail"]
         net.tls = lambda host, port: ("TLSv1.3", -2)
         run()
         assert "venció" in by_key(OpsStatus.get(health.PROBE_KEY))["tls"]["detail"]
