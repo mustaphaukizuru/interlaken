@@ -154,10 +154,11 @@ import { renderWithProviders } from '@/test/renderWithProviders';
  * axe reports it as "incomplete", not a violation.)
  */
 describe('accessibility smoke (axe)', () => {
-  it('LoginPage has no detectable a11y violations', async () => {
-    // LoginPage now reads site settings (WhatsApp/email for password help), so
+  // Both screens of /login: Google for families and staff, the password form for administrators.
+  it.each(['/login', '/login?acceso=contrasena'])('LoginPage (%s) has no detectable a11y violations', async (route) => {
+    // LoginPage now reads site settings (WhatsApp/email for the help lines), so
     // it needs the QueryClient the shared helper provides.
-    const { container } = renderWithProviders(<LoginPage />, { route: '/login' });
+    const { container } = renderWithProviders(<LoginPage />, { route });
     const results = await axe(container);
     // Assert on `violations` directly so no custom-matcher type augmentation is
     // needed; a failure prints the offending nodes.

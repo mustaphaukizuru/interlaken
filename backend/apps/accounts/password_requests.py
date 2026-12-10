@@ -41,7 +41,8 @@ ENTITY = 'accounts.passwordrequest'
 def delivery_templates(user: User, password: str) -> dict:
     """Plain-text messages an admin pastes into WhatsApp or email (P1-A5)."""
     name = user.first_name or 'familia'
-    login_url = f"{(settings.FRONTEND_URL or '').rstrip('/')}/login"
+    # The password screen: /login itself opens on «Continuar con Google» alone (2026-12-09).
+    login_url = f"{(settings.FRONTEND_URL or '').rstrip('/')}/login?acceso=contrasena"
     support = getattr(settings, 'SUPPORT_EMAIL', '') or settings.CONTACT_EMAIL
     body = (
         f'Hola {name}, le compartimos su acceso al Portal de Familias del Colegio Interlaken.\n\n'

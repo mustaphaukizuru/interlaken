@@ -112,7 +112,9 @@ def invite_email(user: User, *, granted: bool = False):
         details=[('Su correo de acceso', user.email), ('Dónde entrar', login_url)],
         paragraphs=[
             'Puede entrar con «Continuar con Google» usando este mismo correo.',
-            'También puede entrar con la contraseña temporal que el colegio le entregará en persona. '
+            # /login opens on Google alone (2026-12-09): the form is behind that button.
+            'También puede entrar con la contraseña temporal que el colegio le entregará en persona: '
+            'en la pantalla de acceso, elija «Acceso para administradores». '
             'La primera vez que entre se le pedirá crear su propia contraseña.',
         ],
         cta_label='Entrar a la consola',

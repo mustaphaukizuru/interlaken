@@ -19,6 +19,34 @@ cookie and requires the same value echoed in the `X-CSRF-Token` header. A
 cross-site page cannot read that cookie (same-origin policy), so it cannot forge
 the header.
 
+## The login screen (`/login`)
+
+Who signs in how: families (the student's school Google account) and staff
+(their institutional Google account) use Google; only administrators use an
+email and password, with TOTP when they turned it on.
+
+`/login` has two screens in one card (`frontend/src/cms/sections/acceso.tsx`):
+
+- **Google (default).** One button, «Continuar con Google», three steps
+  («Cómo ingresar») and a help line. No email or password field is rendered, so
+  a browser has nothing to autofill. A Google account the school does not know
+  (`?error=not_invited`) gets a notice with «Usar otra cuenta», which opens
+  Google's account chooser again.
+- **Password (administrators).** The Google button, then the email, password
+  and TOTP form. It opens with the button under the card («Acceso para
+  administradores», address `/login?acceso=contrasena`) or by itself when a
+  signed-out visitor was on their way into the console (`ProtectedRoute` sends
+  `from: /admin/...`). «Acceso para familias y personal» leads back.
+
+Why (2026-12-09): the old card showed both at once, with the password form as
+the loudest thing on it. In the 30 days before the change the sign-in history
+had 118 failed password attempts on family accounts that have no password at
+all, 42 more on unknown addresses, and not one family signing in with a
+password. Hiding the form is a matter of clarity, not of security: the token
+endpoint still accepts any account that has a password.
+
+Every word of both screens is edited in Contenido → Iniciar sesión.
+
 ## Flows
 
 ### Email / password login

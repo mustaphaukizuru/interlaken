@@ -38,7 +38,7 @@ Sections with many texts set `group` on their fields (`kit.inGroup`); the
 
 | Route | Contenido page | How |
 |---|---|---|
-| `/login` | Iniciar sesión (`iniciar-sesion`) | one locked section `acceso.screen`: panel photo, title, stats, every label, link and error message (all eleven Google sign-in errors) |
+| `/login` | Iniciar sesión (`iniciar-sesion`) | one locked section `acceso.screen` with its two screens (Google for families and staff; email and password for administrators, behind the button under the card): panel photo, title, stats, the steps to sign in, every label, link and error message (all eleven Google sign-in errors). The editor preview shows both screens, one under the other |
 | `/inscripcion` | Inscripción (`inscripcion`) | hero section + locked wizard `inscripcion.wizard`: the three steps, every label, document names, consent checkboxes, messages, invitation states, confirmation |
 | `/inscripcion/documentos` | Documentos de inscripción (`inscripcion-documentos`) | one locked section: heading, instructions, statuses, buttons, messages, the expired-link text and address |
 | `/confirmar-correo` | Confirmar correo (`confirmar-correo`) | one locked section: every state (ready, done, expired, replaced, invalid, loading, error) |
