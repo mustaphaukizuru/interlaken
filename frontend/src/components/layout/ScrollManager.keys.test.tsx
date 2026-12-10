@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { ScrollManager } from './ScrollManager';
+import { entryKey, ScrollManager } from './ScrollManager';
 import { releaseScrollRoot, setScrollRoot } from '@/lib/scrollRoot';
 
 let column: HTMLDivElement;
@@ -78,5 +78,18 @@ describe('ScrollManager: scroll keys', () => {
     releaseScrollRoot(column);
     expect(fireEvent.keyDown(document.body, { key: 'ArrowDown' })).toBe(true);
     expect(scrollBy).not.toHaveBeenCalled();
+  });
+});
+
+describe('entryKey', () => {
+  it('keeps the key of an entry made inside the app', () => {
+    expect(entryKey({ key: 'k3x9', pathname: '/admin/alumnos', search: '?q=ana' })).toBe('k3x9');
+  });
+
+  it('tells the first entry of one page load from another page’s: a reload returns to its spot, a typed address starts at the top', () => {
+    const alumnos = entryKey({ key: 'default', pathname: '/admin/alumnos', search: '' });
+    expect(alumnos).toBe(entryKey({ key: 'default', pathname: '/admin/alumnos', search: '' }));
+    expect(alumnos).not.toBe(entryKey({ key: 'default', pathname: '/admin/pagos', search: '' }));
+    expect(alumnos).not.toBe(entryKey({ key: 'default', pathname: '/admin/alumnos', search: '?page=2' }));
   });
 });

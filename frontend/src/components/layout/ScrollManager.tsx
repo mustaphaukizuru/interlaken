@@ -44,6 +44,17 @@ export function decideScroll(prev: Loc | null, next: Loc, nav: NavType, saved: n
   return next.hash ? { kind: 'hash', hash: next.hash, smooth: false } : { kind: 'top' };
 }
 
+/**
+ * The name a history entry's position is saved under. Entries made inside the
+ * app have a key of their own; the first entry of every page load is always
+ * `default`, whatever the address. With the address added, a reload still
+ * comes back to its spot, and another page opened in the same tab (a typed
+ * address, a bookmark) no longer starts part-way down with that spot.
+ */
+export function entryKey(loc: { key: string; pathname: string; search: string }): string {
+  return loc.key === 'default' ? `default ${loc.pathname}${loc.search}` : loc.key;
+}
+
 const STORE = 'interlaken.scroll.v1';
 const KEEP = 60;
 const USER_INPUT = ['wheel', 'touchstart', 'keydown', 'mousedown'] as const;
@@ -137,7 +148,7 @@ export function ScrollManager() {
   const prev = useRef<(Loc & { key: string }) | null>(null);
   // The last position seen and the page it belongs to (the scroll that follows
   // a route change belongs to the next page, so it must not overwrite this one).
-  const last = useRef<{ key: string; y: number }>({ key: location.key, y: 0 });
+  const last = useRef<{ key: string; y: number }>({ key: entryKey(location), y: 0 });
 
   useEffect(() => {
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
@@ -192,11 +203,12 @@ export function ScrollManager() {
   useLayoutEffect(() => {
     const before = prev.current;
     if (before && last.current.key === before.key) remember(before.key, last.current.y);
-    last.current = { key: location.key, y: last.current.key === location.key ? last.current.y : 0 };
-    prev.current = { pathname: location.pathname, search: location.search, hash: location.hash, key: location.key };
+    const key = entryKey(location);
+    last.current = { key, y: last.current.key === key ? last.current.y : 0 };
+    prev.current = { pathname: location.pathname, search: location.search, hash: location.hash, key };
     // A new version is installed: this page change loads it (a full load of the address just opened).
     if (before && before.pathname !== location.pathname && updateReady()) { window.location.reload(); return; }
-    run(decideScroll(before, location, nav, saved[location.key]));
+    run(decideScroll(before, location, nav, saved[key]));
     if (before && before.pathname !== location.pathname && nav !== 'POP') focusTitle();
     // Only a new history entry moves anything; location.key changes on every one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
