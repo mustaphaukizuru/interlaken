@@ -607,10 +607,10 @@ def document_content_ok(f, ext: str) -> bool:
         if ext in (".jpg", ".jpeg", ".png"):
             if head[4:8] == b"ftyp" and head[8:12] in _HEIF_BRANDS:
                 return True
-            from PIL import Image
+            from apps.core.images import open_image
 
             f.seek(0)
-            with Image.open(f) as img:
+            with open_image(f) as img:
                 img.verify()
             return True
         return False

@@ -151,7 +151,7 @@ def due_reminders(now=None) -> tuple[list[dict], dict]:
     candidates = (
         health.card_payments(now - MAX_AGE - timedelta(hours=2), now)
         .filter(status=Payment.Status.FAILED)
-        .order_by("created_at")
+        .order_by("created_at", "id")
     )
     reminders: list[dict] = []
     told_now: set[int] = set()

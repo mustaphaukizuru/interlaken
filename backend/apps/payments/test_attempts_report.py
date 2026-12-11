@@ -84,6 +84,18 @@ def test_an_attempt_verified_as_not_charged_counts_as_the_family_leaving(familie
     assert ("not_charged", 1) in [(o["key"], o["count"]) for o in report["outcomes"]]
 
 
+def test_two_attempts_at_the_same_instant_keep_the_order_they_were_made_in(families):
+    """A cancelled try and the approved one after it can carry the same
+    timestamp; the family still paid at the SECOND try, on every database."""
+    a = families[0]
+    for _ in range(6):  # several pairs: an unordered read would flip at least one
+        attempt(a, days_ago=4, stage="cancel")
+    attempt(a, days_ago=4, status="success")
+    report = attempts_report(45, now=NOW)
+    assert {t["key"]: t["count"] for t in report["tries"]}["third_or_more"] == 1
+    assert "order_by(\"created_at\", \"id\")" in __import__("inspect").getsource(attempts_report)
+
+
 def test_the_report_counts_ranks_and_keeps_families_apart(families):
     a, b, c, d = families
     attempt(a, days_ago=10, status="success", minutes=2)  # paid at the first try
