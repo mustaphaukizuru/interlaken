@@ -15,7 +15,8 @@ import { installGlobalErrorReports } from './lib/clientErrors';
 // chunk at all; DSN builds fetch it in parallel with the route chunk. Errors
 // thrown in the few ms before init are traded for a faster first paint.
 if (import.meta.env.VITE_SENTRY_DSN) {
-  void import('./services/sentry').then(({ initSentry }) => initSentry());
+  // Optional: a monitoring script that did not arrive is not an error for the visitor.
+  void import('./services/sentry').then(({ initSentry }) => initSentry()).catch(() => {});
 }
 
 // Errors that no screen shows leave a trace on the server too (lib/clientErrors).

@@ -1,9 +1,10 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
+import { lazyOptional } from '@/lib/chunkRetry';
 import { useQuery } from '@tanstack/react-query';
 import { portalApi, type SiteNotice } from '@/services/api';
 
 // The aviso's markup loads only when there is one to show (most visits: none).
-const SiteNoticeView = lazy(() => import('./SiteNoticeView'));
+const SiteNoticeView = lazyOptional(() => import('./SiteNoticeView'));
 
 const KEY = 'interlaken:dismissed-notices';
 

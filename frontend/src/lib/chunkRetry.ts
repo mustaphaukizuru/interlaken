@@ -78,6 +78,17 @@ export function lazyWithRetry<T extends ComponentType<any>>(load: () => Promise<
 }
 
 /**
+ * `lazyWithRetry` for an extra the page works without (the cookie banner, a
+ * notice, the account menu, an icon). When its code cannot be loaded after
+ * every try, `fallback` is shown in its place (nothing by default): a banner
+ * that did not arrive must not take the page down with it.
+ */
+export function lazyOptional<T extends ComponentType<any>>(load: () => Promise<{ default: T }>, fallback?: T): LazyExoticComponent<T> {
+  const Nothing = (() => null) as unknown as T;
+  return lazy(() => retryImport(load).catch(() => ({ default: fallback ?? Nothing })));
+}
+
+/**
  * Load the app again because its code files changed (a deploy). At most once a
  * minute, so a real outage cannot loop. True when the reload was started.
  */

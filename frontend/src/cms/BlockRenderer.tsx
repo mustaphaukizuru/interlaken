@@ -7,12 +7,13 @@
  * and the editor's selectable preview lives in cms/editor/EditableBlocks, so a
  * designed page downloads neither.
  */
-import { lazy, Suspense, useEffect, useReducer } from 'react';
+import { Suspense, useEffect, useReducer } from 'react';
+import { lazyWithRetry, retryImport } from '@/lib/chunkRetry';
 import { withDefaults } from './blocks/specs';
 import type { Block } from './blocks/registry';
 import { groupOf, isGroupLoaded, sectionSpec } from './sections';
 
-const GenericBlockView = lazy(() => import('./blocks/generic'));
+const GenericBlockView = lazyWithRetry(() => import('./blocks/generic'));
 
 /** Generic blocks have plain type names; designed sections are `<group>.<name>`. */
 export const isGenericBlock = (b: Pick<Block, 'type'>) => !b.type.includes('.');
@@ -30,7 +31,8 @@ function SectionView({ block }: { block: Block }) {
   const group = groupOf(block.type);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const ready = isGroupLoaded(group);
-  useEffect(() => { if (!ready) void import('./sections/loaders').then((m) => m.loadGroup(group)).then(rerender); }, [group, ready]);
+  // A group that cannot be loaded leaves its section out; the rest of the page stays.
+  useEffect(() => { if (!ready) void retryImport(() => import('./sections/loaders')).then((m) => m.loadGroup(group)).then(rerender).catch(() => {}); }, [group, ready]);
   const spec = sectionSpec(block.type);
   if (!spec) return null;
   const Component = spec.component;

@@ -7,6 +7,7 @@ import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { FieldSpec } from '../blocks/registry';
 import { COLOR_OPTIONS, isExternal, useTokens, type CmsLink } from '../runtime';
+import { retryImport } from '@/lib/chunkRetry';
 import { registerModule } from './index';
 import type { PageTemplate, SectionModule, SectionSpec } from './types';
 
@@ -129,9 +130,16 @@ export const asList = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : 
 
 /* ── Lazy components (motion wrapping: ./motion, so pages without framer do not ship it) ── */
 
-/** A section component from a lazily loaded chunk (below-the-fold sections keep the first paint light). */
+/**
+ * A section component from a lazily loaded chunk (below-the-fold sections keep
+ * the first paint light). The chunk is asked for up to three times, like a
+ * page's: on 2026-12-11 one dropped request on a phone left the home page
+ * without its lower half («Importing a module script failed», then «Cannot
+ * read properties of undefined (reading 'HomeLevels')» from the sections that
+ * shared that request).
+ */
 export function lazySection(load: () => Promise<Record<string, unknown>>, name: string, minHeight = '40vh'): ComponentType<any> {
-  const L = lazy(async () => ({ default: (await load())[name] as ComponentType<any> }));
+  const L = lazy(async () => ({ default: (await retryImport(load))[name] as ComponentType<any> }));
   const Wrapped = (props: Record<string, unknown>) => <Suspense fallback={<div style={{ minHeight }} />}><L {...props} /></Suspense>;
   Wrapped.displayName = `lazySection(${name})`;
   return Wrapped;

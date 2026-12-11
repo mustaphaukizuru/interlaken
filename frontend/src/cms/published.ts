@@ -37,7 +37,7 @@ async function request(slug: string): Promise<CmsPagePayload | null> {
     // template renders with the code defaults. The normal answer, not an error.
     const page = isPagePayload(res.data) ? res.data : null;
     // Generic blocks render from their own chunk: start it with the page data.
-    if (page?.blocks?.some((b) => !b.type.includes('.'))) void import('./blocks/generic');
+    if (page?.blocks?.some((b) => !b.type.includes('.'))) void import('./blocks/generic').catch(() => {});
     return page;
   } catch {
     // 404 (a slug the site does not know, or a server older than the 204), a
