@@ -16,7 +16,9 @@ interface PaginationProps {
  * Server-side pagination control for admin data tables. Presentational wiring
  * over DRF PageNumberPagination (`count`/`page`). Renders nothing when a single
  * page holds every row. Controls are ≥44px touch targets with visible focus and
- * token-driven colors; disabled at the range edges.
+ * token-driven colors; disabled at the range edges. Below `sm` the two buttons
+ * share the card's width and the page count joins the summary line, so the bar
+ * never sticks out of its card on a 320–390 px phone.
  */
 /** es-MX digit grouping: «1,234». */
 const n = (v: number) => v.toLocaleString('es-MX');
@@ -38,23 +40,27 @@ export function Pagination({ page, pageSize, count, onChange, itemLabel = 'resul
     >
       <p className="text-sm text-muted" aria-live="polite">
         {n(from)}–{n(to)} de <span className="font-semibold text-ink">{n(count)}</span> {itemLabel}
+        {/* On a phone the page count moves up here, so the two buttons fit the card. */}
+        <span className="sm:hidden">
+          {' · '}Página <span className="font-semibold text-ink">{n(page)}</span> de {n(totalPages)}
+        </span>
       </p>
-      <div className="flex items-center gap-2">
+      <div className="flex w-full items-center gap-2 sm:w-auto">
         <button
           type="button"
-          className={btn}
+          className={`${btn} flex-1 sm:flex-none`}
           onClick={() => onChange(page - 1)}
           disabled={page <= 1}
           aria-label="Página anterior"
         >
           <ChevronLeft className="h-4 w-4" /> Anterior
         </button>
-        <span className="px-1 text-sm text-muted whitespace-nowrap">
+        <span className="hidden px-1 text-sm text-muted whitespace-nowrap sm:inline">
           Página <span className="font-semibold text-ink">{n(page)}</span> de {n(totalPages)}
         </span>
         <button
           type="button"
-          className={btn}
+          className={`${btn} flex-1 sm:flex-none`}
           onClick={() => onChange(page + 1)}
           disabled={page >= totalPages}
           aria-label="Página siguiente"

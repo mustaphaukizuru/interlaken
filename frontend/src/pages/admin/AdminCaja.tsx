@@ -184,7 +184,9 @@ export default function AdminCaja() {
       // top-ups no longer stretches it into an empty box) and, on a wide
       // screen, stays in view while that list scrolls. The tab already says
       // «Registrar recarga»: no second title.
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:items-start">
+      // `grid-cols-1` gives the phone column a ceiling. Without it the column
+      // grew to its widest line and cut the form on screens under 430 px.
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:items-start">
         <Card className="xl:sticky xl:top-4">
           {done ? (
             <Outcome done={done} onNew={reset} />
@@ -234,18 +236,20 @@ export default function AdminCaja() {
 
               {account && (
                 <form onSubmit={onSubmit} className="space-y-5" aria-label={`Recarga para ${account.name}`}>
-                  <div className="flex items-center gap-3 rounded-md bg-cream-2 p-3">
+                  {/* On a narrow phone «Cambiar» goes to its own line and the name keeps the width. */}
+                  <div className="flex flex-wrap items-center gap-x-3 rounded-md bg-cream-2 p-3">
                     {account.photo
-                      ? <img src={account.photo} alt="" className="h-14 w-14 rounded-full object-cover" />
-                      : <div className="flex h-14 w-14 items-center justify-center rounded-full bg-purple-light font-head text-lg font-bold text-purple" aria-hidden="true">{account.name.slice(0, 1)}</div>}
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-head text-base font-bold text-ink">{account.name}</p>
+                      ? <img src={account.photo} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover sm:h-14 sm:w-14" />
+                      : <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-purple-light font-head text-lg font-bold text-purple sm:h-14 sm:w-14" aria-hidden="true">{account.name.slice(0, 1)}</div>}
+                    <div className="min-w-[10rem] flex-1">
+                      {/* Whole, on as many lines as it needs: the desk confirms the child by it. */}
+                      <p className="break-words font-head text-base font-bold text-ink">{account.name}</p>
                       <p className="text-xs text-muted">{accountLine(account)}</p>
                       <p className="text-sm text-ink">Saldo actual: <span className="font-semibold">{account.balance === null ? '—' : formatMXN(account.balance)}</span></p>
                     </div>
                     <button
                       type="button"
-                      className="min-h-[44px] text-sm font-semibold text-purple hover:underline"
+                      className="ml-auto min-h-[44px] text-sm font-semibold text-purple hover:underline"
                       onClick={() => (matches && (matches.length > 1 || byName) ? setAccount(null) : reset())}
                     >
                       Cambiar
@@ -263,7 +267,7 @@ export default function AdminCaja() {
                     <div className="mt-2 flex flex-wrap gap-2">
                       {QUICK.map((q) => (
                         <button key={q} type="button" onClick={() => setAmount(String(q))} aria-pressed={amountNum === q}
-                          className={`min-h-[44px] rounded-md px-4 text-sm font-semibold ${amountNum === q ? 'bg-purple text-white' : 'bg-purple-light text-purple hover:bg-purple/15'}`}>
+                          className={`min-h-[44px] rounded-md px-3 text-sm font-semibold sm:px-4 ${amountNum === q ? 'bg-purple text-white' : 'bg-purple-light text-purple hover:bg-purple/15'}`}>
                           {formatMXN(q)}
                         </button>
                       ))}
@@ -343,7 +347,7 @@ function AccountChoice({ account: m, onChoose }: { account: CajaAccount; onChoos
           : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-purple-light font-head font-bold text-purple" aria-hidden="true">{m.name.slice(0, 1)}</span>}
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">
-            <span className="truncate font-medium text-ink">{m.name}</span>
+            <span className="min-w-0 break-words font-medium text-ink">{m.name}</span>
             {m.tipo === 'personal' && <Badge variant="info">Personal</Badge>}
           </span>
           <span className="block text-xs text-muted">
@@ -469,7 +473,7 @@ function TodayList({ rows, loading, isAdmin }: { rows?: CajaTopUp[]; loading: bo
             return (
               <li key={r.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-ink">{r.student.name} · {formatMXN(r.amount)}</p>
+                  <p className="break-words text-sm font-semibold text-ink sm:truncate">{r.student.name} · {formatMXN(r.amount)}</p>
                   <p className="text-xs text-muted">
                     {time(r.created_at)} · {r.folio} · {r.desk_method_label}{r.reference ? ` (${r.reference})` : ''}{isAdmin && r.received_by ? ` · Recibió ${r.received_by}` : ''}
                   </p>
