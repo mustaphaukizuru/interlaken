@@ -495,6 +495,11 @@ PAYMENTS_TEST_EMAILS = env.list('PAYMENTS_TEST_EMAILS', default=[])
 # (real charges: Banorte's certification payments) until this is true. Set it
 # only after Banorte's certification letter: it opens card payment to every family.
 PAYMENTS_OPEN_TO_ALL = env.bool('PAYMENTS_OPEN_TO_ALL', default=False)
+# A gentle notice to a family that left a card top-up unfinished (closed the
+# bank's window, let it expire): once, some time later, «no se completó, no se
+# realizó ningún cargo». OFF until the school decides families should get it
+# (apps/payments/reminders.py; preview with remind_unfinished_payments --dry-run).
+UNFINISHED_PAYMENT_REMINDERS = env.bool('UNFINISHED_PAYMENT_REMINDERS', default=False)
 
 # ── GOOGLE CALENDAR ───────────────────────────────────────
 # Server-side calendar writes for confirmed bookings use a *service account*

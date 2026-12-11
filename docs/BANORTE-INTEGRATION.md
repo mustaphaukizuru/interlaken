@@ -882,3 +882,42 @@ crontab on the VPS after the deploy: `crontab /opt/interlaken/deploy/crontab.exa
 25 6 * * * cd $COMPOSE && flock -n /tmp/interlaken-payments-probe.lock docker compose exec -T app python manage.py probe_banorte >> /var/log/interlaken/payments.log 2>&1
 0 8,11 * * 1 cd $COMPOSE && flock -n /tmp/interlaken-payments-weekly.lock docker compose exec -T app python manage.py payments_weekly_summary >> /var/log/interlaken/payments.log 2>&1
 ```
+
+## 11. A notice for a top-up left unfinished (2026-12-11, off by default)
+
+Most card attempts that do not end in a charge are the family leaving Banorte's
+window (section 10 and the «Cómo terminan los intentos» charts). Those endings
+(`cancel`, `expire`, `supersede`) send the family nothing. With
+`UNFINISHED_PAYMENT_REMINDERS=true` the family is told once, some time later:
+
+> **Recarga de cafetería sin terminar.** Inició una recarga de $200.00 para la
+> cafetería de (alumno) y no se completó. No se realizó ningún cargo a su
+> tarjeta. Si aún desea recargar, puede hacerlo desde el portal. Si ya recargó
+> de otra forma o ya no la necesita, no tiene que hacer nada.
+
+It goes to the same people as every other top-up message
+(`family_notify_recipients`, type «Pago», so each account's preferences apply),
+with a «Recargar saldo» button that opens that child's cafetería page.
+
+Rules, all in `apps/payments/reminders.py`:
+
+| Rule | Value |
+|---|---|
+| Which attempts | The family left: cancelled, expired or replaced. Never a refusal, an unconfirmed payment or one staff checked in MultiCobros (each has its own message). |
+| When | 45 minutes to 20 hours after the attempt ended, between 08:00 and 20:00 school time. |
+| Not if | Any later top-up for that child exists (card or front desk), or a later card attempt. |
+| How often | Once per attempt, at most once per child every 7 days. |
+| Never | For an attempt during a known outage, while «Salud de pagos» reports a problem, or for a bank simulation once live. |
+
+It never writes a payment or a top-up. What was sent is kept in `OpsStatus`
+(`unfinished_payment_reminders`).
+
+Preview on the server, with the switch on or off (sends and records nothing):
+
+```
+docker compose exec -T app python manage.py remind_unfinished_payments --dry-run
+```
+
+To turn it on: `UNFINISHED_PAYMENT_REMINDERS=true` in `deploy/.env`, then
+`docker compose up -d app`. The cron line (every half hour, 08:12 to 19:42) is
+already installed and does nothing while the switch is off.
