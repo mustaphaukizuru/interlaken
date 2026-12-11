@@ -135,7 +135,10 @@ def attempts_report(days: int = DEFAULT_DAYS, now=None) -> dict:
         Payment.objects.filter(
             created_at__gte=since, created_at__lte=now, gateway=Payment.Gateway.BANORTE
         )
-        .order_by("created_at")
+        # ``id`` settles two attempts stamped at the same instant: without it
+        # PostgreSQL may return them either way round, and «paid at the second
+        # try» became «at the first» at random (seen in CI on 2026-12-11).
+        .order_by("created_at", "id")
         .only("id", "user_id", "status", "gateway_raw", "created_at", "updated_at", "completed_at")
     )
     left_out = [p for p in rows if _in_outage(p.created_at)]
