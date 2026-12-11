@@ -214,26 +214,28 @@ function CorteBody({
             </div>
           )}
         >
-          <table className="w-full text-sm">
+          {/* On a phone each way of paying takes a line and its three amounts go
+              below, so «Diferencia» is never cut; from `sm` up it is one row. */}
+          <table className="block w-full text-sm tabular-nums sm:table">
             <caption className="sr-only">Esperado, contado y diferencia por forma de pago</caption>
-            <thead>
-              <tr className="text-left text-xs uppercase tracking-wide text-muted">
-                <th scope="col" className="py-2">Forma de pago</th>
+            <thead className="block sm:table-header-group">
+              <tr className="grid grid-cols-3 gap-x-2 text-left text-xs uppercase tracking-wide text-muted sm:table-row">
+                <th scope="col" className="sr-only sm:not-sr-only sm:table-cell sm:py-2">Forma de pago</th>
                 <th scope="col" className="py-2 text-right">Esperado</th>
                 <th scope="col" className="py-2 text-right">Contado</th>
                 <th scope="col" className="py-2 text-right">Diferencia</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line">
+            <tbody className="block divide-y divide-line sm:table-row-group">
               {METHODS.map((m) => {
                 const diff = c.difference[m.key];
                 const off = diff !== null && Number(diff) !== 0;
                 return (
-                  <tr key={m.key}>
-                    <th scope="row" className="py-2 text-left font-medium text-ink">{m.label}</th>
-                    <td className="py-2 text-right">{formatMXN(c.expected[m.key] ?? '0')}</td>
-                    <td className="py-2 text-right">{c.counted[m.key] === null ? 'Sin contar' : formatMXN(c.counted[m.key]!)}</td>
-                    <td className={`py-2 text-right font-semibold ${off ? 'text-danger' : 'text-ink'}`}>{diff === null ? '' : formatMXN(diff)}</td>
+                  <tr key={m.key} className="grid grid-cols-3 gap-x-2 py-2 sm:table-row sm:py-0">
+                    <th scope="row" className="col-span-3 text-left font-medium text-ink sm:py-2">{m.label}</th>
+                    <td className="text-right sm:py-2">{formatMXN(c.expected[m.key] ?? '0')}</td>
+                    <td className="text-right sm:py-2">{c.counted[m.key] === null ? 'Sin contar' : formatMXN(c.counted[m.key]!)}</td>
+                    <td className={`text-right font-semibold sm:py-2 ${off ? 'text-danger' : 'text-ink'}`}>{diff === null ? '' : formatMXN(diff)}</td>
                   </tr>
                 );
               })}

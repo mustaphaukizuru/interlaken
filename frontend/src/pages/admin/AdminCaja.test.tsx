@@ -56,6 +56,24 @@ describe('AdminCaja', () => {
     expect(await screen.findByLabelText('Totales de hoy')).toHaveTextContent('Total de hoy$0.000 recargas');
   });
 
+  // 2026-12-11: on phones under 430 px the form ran off the screen, «Buscar»
+  // included. The column needs a ceiling, and a long name wraps instead of
+  // widening it or ending in «…»: the desk confirms the child by that name.
+  it('fits a phone and never cuts the name of the child', async () => {
+    await scanAna();
+    expect(screen.getByRole('search').closest('.grid')).toHaveClass('grid-cols-1');
+    expect(screen.getByText('Ana Prueba')).toHaveClass('break-words');
+    expect(screen.getByText('Ana Prueba')).not.toHaveClass('truncate');
+  });
+
+  it('the list of matches shows each name whole', async () => {
+    api.lookup.mockResolvedValue({ data: { results: [OLIVIA_A, OLIVIA_B] } } as never);
+    const user = userEvent.setup();
+    renderWithProviders(<AdminCaja />, { route: '/admin/caja' });
+    await user.type(screen.getByLabelText('Credencial, matrícula o nombre'), 'olivia{Enter}');
+    for (const name of ['Olivia Núñez', 'Olivia Ramírez']) expect(await screen.findByText(name)).not.toHaveClass('truncate');
+  });
+
   it('scans, confirms the child and records cash: Loyverse first, then the outcome', async () => {
     api.create.mockResolvedValue({ data: { topup: topup(), outcome: { state: 'pushed', reason: '', balance: '300.00' }, created: true } } as never);
     const user = await scanAna();
