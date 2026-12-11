@@ -139,12 +139,24 @@ docker compose build
 echo "==> Restarting application"
 docker compose up -d --force-recreate app
 
-# Caddy too: a Caddyfile edit that arrived with this commit is mounted read-only
-# into the container and does NOT apply until Caddy reloads.
+# Caddy too: a Caddyfile edit that arrived with this commit does NOT apply by
+# itself. And a reload is not enough: `git` writes the new Caddyfile as a new
+# file, while a single-file bind mount keeps showing the container the old one.
+# Until 2026-12-11 Caddy was still reading the Caddyfile of 2026-11-20 and
+# every reload here applied nothing. So compare what the container sees with
+# what is on disk: recreate the container when they differ (a few seconds
+# without service, only on a deploy that changes the Caddyfile), reload otherwise.
 echo "==> Reloading Caddy"
 docker compose up -d caddy
-docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile 2>/dev/null \
-  || docker compose restart caddy
+on_disk="$(md5sum Caddyfile | cut -d' ' -f1)"
+in_container="$(docker compose exec -T caddy md5sum /etc/caddy/Caddyfile 2>/dev/null | cut -d' ' -f1 || true)"
+if [ -n "$in_container" ] && [ "$on_disk" != "$in_container" ]; then
+  echo "    the Caddyfile changed: recreating Caddy so it reads the new one"
+  docker compose up -d --force-recreate caddy
+else
+  docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile 2>/dev/null \
+    || docker compose restart caddy
+fi
 
 echo "==> Waiting for health"
 healthy=false

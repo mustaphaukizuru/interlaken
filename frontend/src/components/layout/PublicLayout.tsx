@@ -1,6 +1,7 @@
 import { Outlet, Link, NavLink, useLocation } from 'react-router-dom';
 import { waHref } from '@/lib/siteContact';
-import { Fragment, lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Fragment, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { lazyOptional } from '@/lib/chunkRetry';
 import {
   Menu, X, Phone, Mail, MapPin, ChevronDown, ArrowUpRight,
   GraduationCap, ClipboardList, Users, BookOpen, Camera, Blocks, Pencil,
@@ -25,7 +26,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useAuthStore } from '@/store/authStore';
 
 // Signed-in visitors only: the avatar menu (and its icons) never loads for the public.
-const AccountMenu = lazy(() => import('./AccountMenu'));
+const AccountMenu = lazyOptional(() => import('./AccountMenu'));
 
 /** Routes without the phone's bottom bar («Pagos» + WhatsApp): each has its own main action. */
 const HIDE_STICKY_CTA = [

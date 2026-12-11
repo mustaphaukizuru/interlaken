@@ -8,7 +8,8 @@
  * cards, the SEP strip, the estimator, the documents card and the questions
  * carry a 3D illustration (chosen in the editor, «Ilustración»).
  */
-import { lazy, Suspense, type ElementType, type ReactNode } from 'react';
+import { Suspense, type ElementType, type ReactNode } from 'react';
+import { lazyWithRetry } from '@/lib/chunkRetry';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Award, FileText, CheckCircle, ArrowRight, ArrowUpRight, CalendarDays, ClipboardList, ShieldCheck } from 'lucide-react';
@@ -261,7 +262,7 @@ function AdmStepsView(p: StepsProps) {
 
 /* ── Estimador de costos (linkable: /admisiones#estimador) ──────────────── */
 // Below the fold: the calculator loads on demand; its own loading skeleton holds the place.
-const CostEstimator = lazy(() => import('@/components/admissions/CostEstimator'));
+const CostEstimator = lazyWithRetry(() => import('@/components/admissions/CostEstimator'));
 const ESTIMATOR_SKELETON = (
   <div aria-busy="true" aria-label="Cargando estimador de costos">
     <div className="skeleton h-[420px] rounded-md" aria-hidden="true" />

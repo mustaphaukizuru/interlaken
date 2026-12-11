@@ -6,6 +6,7 @@
  * place, so nothing moves).
  */
 import { lazy, Suspense, type ComponentType } from 'react';
+import { retryImport } from '@/lib/chunkRetry';
 import { Star, type LucideIcon, type LucideProps } from 'lucide-react';
 
 /** Names of the curated set (./icons CMS_ICONS keys); icons.test.ts keeps them in sync. */
@@ -23,7 +24,7 @@ const onDemand = new Map<string, IconComponent>();
 function lazyIcon(name: string): IconComponent {
   let C = onDemand.get(name);
   if (!C) {
-    const L = lazy(async () => ({ default: (await import('./icons')).CMS_ICONS[name] ?? Star }));
+    const L = lazy(() => retryImport(() => import('./icons')).then((m) => ({ default: m.CMS_ICONS[name] ?? Star }), () => ({ default: Star as IconComponent })));
     const Icon = (props: IconProps) => {
       const size = props.size ?? 24;
       return (

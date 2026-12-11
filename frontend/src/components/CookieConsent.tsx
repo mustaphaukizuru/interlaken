@@ -6,13 +6,14 @@
  * declining keeps every tracker dormant. The banner's words are edited in
  * Navegación → «Textos del sitio» (./CookieBanner).
  */
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
+import { lazyOptional } from '@/lib/chunkRetry';
 import { hasConsentDecision, setConsent } from '@/services/consent';
 import { isAnalyticsConfigured } from '@/services/analytics';
 
 // Only a first visit (with analytics configured) shows the banner, so its
 // words and markup load on demand instead of in every page's first JS.
-const CookieBanner = lazy(() => import('./CookieBanner'));
+const CookieBanner = lazyOptional(() => import('./CookieBanner'));
 
 export function CookieConsent() {
   // Config + stored consent are fixed for the life of the page, so the initial
