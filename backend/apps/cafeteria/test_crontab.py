@@ -158,6 +158,14 @@ def test_the_weekly_payments_summary_goes_out_on_monday_morning():
     assert not _fires_at(job, tuesday)
 
 
+def test_unfinished_payment_reminders_run_in_the_day_on_their_own_lock():
+    entries = parse_crontab(CRONTAB.read_text(encoding='utf-8'))
+    [line] = [e for e in entries if 'remind_unfinished_payments' in e['command']]
+    assert line['fields'] == ['12,42', '8-19', '*', '*', '*']
+    assert line['lock'] == '/tmp/interlaken-payments-reminders.lock'
+    assert [e for e in entries if e['lock'] == line['lock']] == [line]
+
+
 def test_the_weekly_restart_only_runs_when_asked_and_after_the_backup():
     """Sundays 03:22 (off the five-minute grid): restart only when Ubuntu asks for it, never while the
     nightly backup is still running, and never in the minute of another job."""
