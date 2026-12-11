@@ -18,7 +18,7 @@ PyJWT==2.15.1
 # Storage & Files
 # Pillow: avatar cropping (apps/accounts/avatar.py) and CMS media variants
 # (apps/content/media.py). PDFs are generated dependency-free in apps/core/pdf.py.
-Pillow==12.3.0
+Pillow==13.0.0
 # XLSX export/import for the admin console (Data Ops round). Pure Python: the
 # production image has no compiler. Write-only workbooks keep exports streaming.
 openpyxl==3.1.5

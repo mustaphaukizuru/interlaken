@@ -56,7 +56,11 @@ class ImageTooLarge(ValueError):
 
 def _square_webp(data: bytes) -> bytes:
     from PIL import Image, ImageOps
-    img = Image.open(io.BytesIO(data))  # reads the header only
+
+    from apps.core.images import open_image
+
+    # JPG, PNG or WebP only, whatever the file is named (apps/core/images.py).
+    img = open_image(io.BytesIO(data))  # reads the header only
     # JPEG only: let the decoder scale by 1/2..1/8 to just above what we keep.
     img.draft(img.mode, (SIZE * 2, SIZE * 2))
     width, height = img.size

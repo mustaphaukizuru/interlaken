@@ -48,10 +48,10 @@ def sniff_image_type(f) -> str | None:
     an HTML or SVG file sent as «image/png» was stored and served from the
     site's own domain."""
     try:
-        from PIL import Image
+        from apps.core.images import MEDIA_FORMATS, open_image
 
         f.seek(0)
-        with Image.open(f) as img:
+        with open_image(f, MEDIA_FORMATS) as img:
             fmt = img.format
             img.verify()
     except Exception:  # noqa: BLE001 - Pillow raises many types for non-images
@@ -112,7 +112,8 @@ def build_variants(asset: MediaAsset) -> dict:
     out = {}
     try:
         asset.file.open('rb')
-        img = Image.open(asset.file)
+        from apps.core.images import MEDIA_FORMATS, open_image
+        img = open_image(asset.file, MEDIA_FORMATS)
         img = ImageOps.exif_transpose(img)
         asset.width, asset.height = img.size
         if img.mode not in ('RGB', 'RGBA'):
