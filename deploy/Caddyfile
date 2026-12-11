@@ -121,6 +121,9 @@ www.{$PORTAL_DOMAIN}, http://www.{$PORTAL_DOMAIN} {
 	# Staging sets CADDY_EXTRA_HEADERS ("X-Robots-Tag: noindex, nofollow") so
 	# search engines never index the UAT copy. Empty in production.
 	header {
+		# Do not announce which software answers (it said "gunicorn"): one less
+		# hint for anyone matching the site against a list of known flaws.
+		-Server
 		{$CADDY_EXTRA_HEADERS:}
 	}
 

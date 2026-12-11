@@ -158,6 +158,30 @@ def test_the_weekly_payments_summary_goes_out_on_monday_morning():
     assert not _fires_at(job, tuesday)
 
 
+def test_unfinished_payment_reminders_run_in_the_day_on_their_own_lock():
+    entries = parse_crontab(CRONTAB.read_text(encoding='utf-8'))
+    [line] = [e for e in entries if 'remind_unfinished_payments' in e['command']]
+    assert line['fields'] == ['12,42', '8-19', '*', '*', '*']
+    assert line['lock'] == '/tmp/interlaken-payments-reminders.lock'
+    assert [e for e in entries if e['lock'] == line['lock']] == [line]
+
+
+def test_the_weekly_restart_only_runs_when_asked_and_after_the_backup():
+    """Sundays 03:22 (off the five-minute grid): restart only when Ubuntu asks for it, never while the
+    nightly backup is still running, and never in the minute of another job."""
+    entries = parse_crontab(CRONTAB.read_text(encoding='utf-8'))
+    restarts = [e for e in entries if 'shutdown -r' in e['command']]
+    assert len(restarts) == 1
+    restart = restarts[0]
+    assert restart['fields'] == ['22', '3', '*', '*', '0']
+    assert restart['command'].startswith('[ -f /var/run/reboot-required ] && ')
+    # "[b]ackup": a plain pattern would match this very line and wait for itself.
+    assert 'pgrep -f "[b]ackup-db.sh"' in restart['command'] and 'timeout 1800' in restart['command']
+    sunday = datetime(2026, 12, 13, 3, 22)
+    same_minute = [e for e in entries if e is not restart and _fires_at(e, sunday)]
+    assert not same_minute, [e['command'][:60] for e in same_minute]
+
+
 def test_the_detector_would_have_caught_the_old_crontab():
     """Regression guard for the guard: the pre-fix schedule must be rejected."""
     old = (

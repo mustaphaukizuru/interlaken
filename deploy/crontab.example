@@ -58,6 +58,10 @@ CRON_TZ=America/Mexico_City
 # family. The 5-minute mirror applies each one as soon as Loyverse shows it.
 5 7 * * 1-5 cd $COMPOSE && flock -w 120 /tmp/interlaken-topup-report.lock docker compose exec -T app python manage.py topup_apply_report >> /var/log/interlaken/payments.log 2>&1
 40 8-14 * * 1-5 cd $COMPOSE && flock -w 120 /tmp/interlaken-topup-report.lock docker compose exec -T app python manage.py topup_apply_report >> /var/log/interlaken/payments.log 2>&1
+# Every half hour from 08:12 to 19:42: tell a family, once, that a card top-up
+# it started was not completed (nothing charged, where to try again). Does
+# nothing and prints nothing unless UNFINISHED_PAYMENT_REMINDERS=true in .env.
+12,42 8-19 * * * cd $COMPOSE && flock -n /tmp/interlaken-payments-reminders.lock docker compose exec -T app python manage.py remind_unfinished_payments >> /var/log/interlaken/payments.log 2>&1
 # Daily 06:25 (after check_banorte at 06:15, before families start to pay):
 # prove from the server that Banorte's payment window can open. A TLS
 # handshake and two GETs of the public script files the browser loads, plus
@@ -139,6 +143,16 @@ CRON_TZ=America/Mexico_City
 # media bucket). Until BACKUP_S3_* is set the console says «sin copia externa».
 # .github/workflows/db-backup.yml (GPG-encrypted too) is a second, independent
 # copy; it is disabled until the owner decides to turn it on.
+
+# ── Weekly restart window, Sundays 03:22 ────────────────────────────────────
+# Ubuntu installs kernel and library fixes by itself, but they only take effect
+# after a restart: on 2026-12-11 the server had run three weeks on an old
+# kernel. This restarts ONLY when the system asks for it, and waits (up to 30
+# minutes) while the nightly backup is still running. ("[b]ackup" keeps pgrep
+# from matching this very line.) About one minute offline at the quietest hour
+# of the week; Docker brings the containers back by itself
+# (restart: unless-stopped). Each restart is noted in reboot.log.
+22 3 * * 0 [ -f /var/run/reboot-required ] && timeout 1800 sh -c 'while pgrep -f "[b]ackup-db.sh" >/dev/null; do sleep 20; done' && echo "$(date '+\%F \%T') restart needed by: $(tr '\n' ' ' < /var/run/reboot-required.pkgs)" >> /var/log/interlaken/reboot.log && /sbin/shutdown -r +1 "weekly restart window" >> /var/log/interlaken/reboot.log 2>&1
 
 # ── Log rotation so the files above cannot fill the disk ────────────────────
 0 3 * * 0 find /var/log/interlaken -name '*.log' -size +50M -exec truncate -s 0 {} \;
