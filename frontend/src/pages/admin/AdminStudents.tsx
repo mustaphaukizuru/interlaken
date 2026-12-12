@@ -100,8 +100,9 @@ function RowActionLabel({ icon: Icon, label }: { icon: LucideIcon; label: string
   );
 }
 
-function initial(s: RosterStudent) {
-  return (s.user.first_name || s.user.full_name || '?').charAt(0).toUpperCase();
+/** «6° Primaria A»: grade and group are one fact (a missing group is simply left out). */
+function gradeAndGroup(s: Pick<RosterStudent, 'grade' | 'group'>) {
+  return [s.grade, s.group].filter(Boolean).join(' ');
 }
 
 type RosterMode = 'alumno' | 'personal';
@@ -181,6 +182,9 @@ function Roster({ personal }: { personal: boolean }) {
     : { one: 'alumno', many: 'alumnos', gender: 'm' as const };
   const viewingArchived = estado === ARCHIVED;
   const isLg = useMediaQuery('(min-width: 1024px)');
+  // A tablet in portrait (768 to 1023 px): the matrícula sits under the name,
+  // so the table fits its box and Saldo shows without a sideways scroll.
+  const foldCode = useMediaQuery('(min-width: 768px)') && !isLg;
   const exportStudents = useStudentsExport();
   const bulk = useStudentsBulk();
   const students = data?.results;
@@ -228,47 +232,64 @@ function Roster({ personal }: { personal: boolean }) {
 
   const columns = useMemo<Column<RosterStudent>[]>(() => [
     {
-      id: 'name', header: 'Nombre', sortKey: 'name', hideable: false, minWidth: 200,
+      // The record's name, on one line: it takes the width the other columns
+      // leave (`w-full max-w-0` + `truncate`), so a long name no longer makes
+      // its row taller than the rest. No avatar letter: one initial tells
+      // nobody apart (Santiago and Sofía are both «S»). On a tablet in
+      // portrait the identifiers sit under the name, as one line like the
+      // phone card («6° Primaria A · DEMO-502»), and their columns go: the
+      // name gets the room and Estado and Saldo show without a sideways scroll.
+      id: 'name', header: 'Nombre', sortKey: 'name', hideable: false, minWidth: 200, className: 'w-full max-w-0', card: 'title',
       cell: (s) => (
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-brand-100 text-xs font-semibold text-brand-700" aria-hidden="true">
-            {initial(s)}
-          </span>
+        <>
           <Link
             to={`${base}/${s.id}`}
             onClick={(e) => openStudent(e, s.id)}
-            className="font-medium text-ink hover:text-purple hover:underline"
+            className="block truncate font-medium text-ink hover:text-purple hover:underline"
+            title={displayName(s.user.full_name)}
             aria-current={selectedId === s.id ? 'true' : undefined}
           >
             {displayName(s.user.full_name)}
           </Link>
-        </div>
+          {foldCode && (
+            <span className="block truncate text-xs text-subtle">
+              {[personal ? s.puesto_label : gradeAndGroup(s), s.student_id].filter(Boolean).join(' · ')}
+            </span>
+          )}
+        </>
+      ),
+      cardCell: (s) => (
+        <Link to={`${base}/${s.id}`} onClick={(e) => openStudent(e, s.id)} aria-current={selectedId === s.id ? 'true' : undefined}>
+          {displayName(s.user.full_name)}
+        </Link>
       ),
     },
+    ...(foldCode ? [] : personal
+      ? [
+        { id: 'puesto', header: 'Puesto', sortKey: 'puesto', minWidth: 140, className: 'whitespace-nowrap text-muted', card: 'meta' as const, cell: (s: RosterStudent) => s.puesto_label || 'Sin asignar' },
+        // Who of the staff also uses the console, and for what (2026-11-25).
+        { id: 'console', priority: 'low' as const, header: 'Consola', minWidth: 170, cell: (s: RosterStudent) => <ConsoleAccessCell user={s.user} /> },
+      ]
+      : [
+        // One fact, written as the office says it and as the ficha does: «6° Primaria A».
+        // (`grade` keeps its id, so a saved column choice still applies.)
+        { id: 'grade', header: 'Grado y grupo', sortKey: 'grade', minWidth: 120, className: 'whitespace-nowrap text-muted', card: 'meta' as const, cell: (s: RosterStudent) => gradeAndGroup(s) },
+      ]),
     // What the office compares against Loyverse: the code exactly as the POS spells it (ci09932).
     // Under the matrícula by default, so the table leaves room for the balance on a laptop.
-    {
-      id: 'student_id', header: personal ? 'Código' : 'Matrícula', sortKey: 'student_id', minWidth: 100, className: 'text-muted',
-      cell: (s) => (
+    ...(foldCode ? [] : [{
+      id: 'student_id', header: personal ? 'Código' : 'Matrícula', sortKey: 'student_id', minWidth: 100, className: 'whitespace-nowrap text-muted tabular-nums', card: 'meta' as const,
+      cell: (s: RosterStudent) => (
         <>
           {s.student_id}
           {s.loyverse_code && s.loyverse_code !== s.student_id && <span className="block font-mono text-xs text-subtle">{s.loyverse_code}</span>}
         </>
       ),
-    },
+      cardCell: (s: RosterStudent) => s.student_id,
+    }]),
     { id: 'loyverse_code', header: 'Código Loyverse', defaultHidden: true, minWidth: 120, className: 'font-mono text-xs text-muted', cell: (s) => s.loyverse_code || s.student_id },
-    ...(personal
-      ? [
-        { id: 'puesto', header: 'Puesto', sortKey: 'puesto', minWidth: 140, className: 'text-muted', cell: (s: RosterStudent) => s.puesto_label || 'Sin asignar' },
-        // Who of the staff also uses the console, and for what (2026-11-25).
-        { id: 'console', priority: 'low' as const, header: 'Consola', minWidth: 170, cell: (s: RosterStudent) => <ConsoleAccessCell user={s.user} /> },
-      ]
-      : [
-        { id: 'grade', header: 'Grado', sortKey: 'grade', minWidth: 120, className: 'text-muted', cell: (s: RosterStudent) => s.grade },
-        { id: 'group', header: 'Grupo', sortKey: 'group', minWidth: 70, className: 'text-muted', cell: (s: RosterStudent) => s.group || '—' },
-      ]),
     {
-      id: 'status', header: 'Estado', sortKey: 'status', minWidth: 120,
+      id: 'status', header: 'Estado', sortKey: 'status', minWidth: 104, card: 'status',
       cell: (s) => {
         const meta = STUDENT_STATUS[(s.status ?? 'active') as StatusKey];
         if (s.archived_at) {
@@ -292,7 +313,7 @@ function Roster({ personal }: { personal: boolean }) {
       },
     },
     {
-      id: 'balance', header: 'Saldo', sortKey: 'balance', align: 'right', minWidth: 100, className: 'font-medium text-ink',
+      id: 'balance', header: 'Saldo', sortKey: 'balance', align: 'right', minWidth: 92, className: 'font-medium text-ink', card: 'figure',
       cell: (s) => (s.balance === undefined || s.balance === null ? '—' : formatMXN(s.balance)),
     },
     ...(personal ? [] : [{
@@ -319,7 +340,7 @@ function Roster({ personal }: { personal: boolean }) {
       cell: (s) => (s.user.last_login ? shortDate(s.user.last_login) : <span className="text-coral-600">Nunca</span>),
     },
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [twoPane, selectedId, personal, base]);
+  ], [twoPane, selectedId, personal, base, foldCode]);
 
   const fetchExport = (fmt: ExportFormat, { selectedOnly }: { selectedOnly: boolean }) =>
     exportStudents.mutateAsync({
@@ -451,7 +472,7 @@ function Roster({ personal }: { personal: boolean }) {
           title={personal ? 'Personal' : 'Alumnos'}
           subtitle={personal
             ? 'Personal del colegio que compra en cafetería: mismo saldo, recargas, estado de cuenta y credencial que los alumnos. Aquí también decide quién entra a la consola.'
-            : 'Directorio de alumnos: búsqueda, filtros, acciones en lote, importación y exportación.'}
+            : 'Todos los alumnos, con su grado, estado y saldo de cafetería.'}
           primary={(
             <Button onClick={() => setCreateOpen(true)}>
               <Plus size={16} aria-hidden="true" /> {personal ? 'Nuevo personal' : 'Nuevo alumno'}
@@ -552,10 +573,12 @@ function Roster({ personal }: { personal: boolean }) {
           </Link>
         )}
 
-        <Card>
+        {/* On phones the list has no surface of its own: each record is the card
+            (a card inside a card left 273 of 360 px for the data). */}
+        <Card className="card--flush-phone">
           {/* The count heading (C25) is the table's own: «1 alumno», never «1 alumnos». */}
           <DataTable<RosterStudent>
-            countLabel={personal ? ['persona del personal', 'personas del personal'] : ['alumno', 'alumnos']}
+            countLabel={personal ? ['persona', 'personas'] : ['alumno', 'alumnos']}
             // Each list keeps its own column choices (their columns differ).
             tableId={personal ? 'staff-roster' : 'students'}
             columns={columns}
@@ -673,7 +696,7 @@ function Roster({ personal }: { personal: boolean }) {
             empty={personal ? {
               icon: Briefcase,
               title: viewingArchived ? 'No hay personal archivado' : anyFilter ? 'Sin resultados' : 'Sin personal registrado',
-              description: anyFilter || viewingArchived
+              description: filters.q && !viewingArchived ? `Nadie del personal coincide con «${filters.q}».` : anyFilter || viewingArchived
                 ? 'Nadie del personal coincide con los filtros.'
                 : 'El personal que compra en cafetería aparecerá aquí.',
               action: anyFilter || viewingArchived || !canDelete ? undefined : (
@@ -686,8 +709,11 @@ function Roster({ personal }: { personal: boolean }) {
               title: viewingArchived ? 'No hay alumnos archivados' : anyFilter ? 'Sin resultados' : 'Sin alumnos',
               description: viewingArchived
                 ? 'Los alumnos que archive aparecerán aquí, con la opción de restaurarlos.'
-                : anyFilter ? 'Ningún alumno coincide con los filtros.' : 'Los alumnos registrados aparecerán aquí.',
-              action: anyFilter ? undefined : (
+                : filters.q ? `Ningún alumno coincide con «${filters.q}».`
+                  : anyFilter ? 'Ningún alumno coincide con los filtros.' : 'Los alumnos registrados aparecerán aquí.',
+              action: filters.q ? (
+                <Button variant="secondary" size="sm" onClick={() => set({ q: null, page: null })}>Borrar búsqueda</Button>
+              ) : anyFilter ? undefined : (
                 <button type="button" className="btn-outline" onClick={() => setImportOpen(true)}>
                   <FileUp size={16} aria-hidden="true" /> Importar archivo
                 </button>
