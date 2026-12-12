@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { MoreHorizontal, SearchX } from 'lucide-react';
 import { SortableTh, type SortState } from '@/components/ui/SortableTh';
@@ -48,6 +48,27 @@ export interface Column<Row> {
    *  the table does not fit its box at wider sizes (A6); «Columnas» lists it
    *  as «sin espacio» and brings it back on request. Default: always shown. */
   priority?: 'high' | 'low';
+  /**
+   * The part this column plays in a record card on phones (below md). When any
+   * column of a table declares one, the card is real markup with fixed places
+   * instead of the table's cells restyled into a grid of labelled values
+   * (review of 2026-12-12: labels outweighed the data, and a blank field made
+   * the ones after it change place from one record to the next):
+   *
+   *  - `title`: who or what the record is (one per table; first line);
+   *  - `meta`: an identifier that needs no label («6° Primaria A», a
+   *    matrícula). All of them read as one line joined by « · »; a blank one
+   *    is left out and nothing else moves;
+   *  - `status`: the record's one status, always bottom left;
+   *  - `figure`: its one number, always bottom right, after `cardLabel`;
+   *  - `detail`: a value that needs its label, written «Etiqueta: valor»;
+   *  - `hidden` (and any column with no role): not on the card.
+   */
+  card?: 'title' | 'meta' | 'status' | 'figure' | 'detail' | 'hidden';
+  /** The short label before a `figure` or `detail` on the card (default: `header`). */
+  cardLabel?: string;
+  /** What the card shows when it differs from the table cell (plain text for a `meta`). */
+  cardCell?: (row: Row) => ReactNode;
 }
 
 /** What a cell renders when it has nothing to show: one muted dash, everywhere. */
@@ -188,6 +209,26 @@ export function DataTable<Row>({
     () => cols.filter((c) => (!c.hideable || !prefs.isHidden(c.id)) && !autoHidden.has(c.id)),
     [cols, prefs, autoHidden],
   );
+  // Phones: record cards with fixed places, for tables whose columns declare a role (`Column.card`).
+  const roleCards = !isMd && cols.some((c) => c.card);
+  const cardParts = (row: Row) => {
+    const shown = cols.filter((c) => c.card && c.card !== 'hidden' && !(c.hideable && prefs.isHidden(c.id)));
+    const value = (c: (typeof cols)[number]) => {
+      const v = (c.cardCell ?? c.cell)(row);
+      return isBlank(v) ? null : v;
+    };
+    const of = (role: Column<Row>['card']) => shown.filter((c) => c.card === role);
+    const present = (list: typeof shown) => list.map((c) => ({ c, v: value(c) })).filter((x) => x.v !== null);
+    const title = cols.find((c) => c.card === 'title') ?? cols[0];
+    const [figure] = of('figure');
+    return {
+      title: (title.cardCell ?? title.cell)(row),
+      meta: present(of('meta')),
+      status: present(of('status'))[0],
+      details: present(of('detail')),
+      figure: figure ? { c: figure, v: value(figure) } : undefined,
+    };
+  };
   // A low column that is on screen and could still make room.
   const canSqueeze = cols.some((c) => c.priority === 'low' && !forced.has(c.id) && !(c.hideable && prefs.isHidden(c.id)));
   const isLg = useMediaQuery('(min-width: 1024px)');
@@ -428,6 +469,7 @@ export function DataTable<Row>({
         ref={wrapRef}
         className={`admin-table-wrap ${wrapClassName}`.trim()}
         data-layout={isMd ? 'table' : 'cards'}
+        data-cards={roleCards ? 'roles' : undefined}
         data-selecting={selecting || undefined}
         aria-busy={isLoading || undefined}
       >
@@ -546,7 +588,44 @@ export function DataTable<Row>({
                       )}
                     </td>
                   )}
-                  {visible.map((c, i) => {
+                  {roleCards ? (() => {
+                    const parts = cardParts(row);
+                    return (
+                      <td className="admin-table__card" colSpan={Math.max(1, visible.length)}>
+                        <div className="record-card">
+                          <div className="record-card__title">{parts.title}</div>
+                          {parts.meta.length > 0 && (
+                            <p className="record-card__meta">
+                              {parts.meta.map(({ c, v }, i) => (
+                                <Fragment key={c.id}>
+                                  {i > 0 && <span aria-hidden="true"> · </span>}
+                                  <span><span className="sr-only">{c.header}: </span>{v}</span>
+                                </Fragment>
+                              ))}
+                            </p>
+                          )}
+                          {parts.details.map(({ c, v }) => (
+                            <p key={c.id} className="record-card__detail">
+                              <span className="text-subtle">{c.cardLabel ?? c.header}: </span>{v}
+                            </p>
+                          ))}
+                          {(parts.status || parts.figure) && (
+                            <div className="record-card__foot">
+                              <div className="min-w-0">
+                                {parts.status && <><span className="sr-only">{parts.status.c.header}: </span>{parts.status.v}</>}
+                              </div>
+                              {parts.figure && (
+                                <div className="record-card__figure">
+                                  <span className="record-card__figure-label">{parts.figure.c.cardLabel ?? parts.figure.c.header}</span>
+                                  <span className="record-card__figure-value">{parts.figure.v ?? <span className="font-normal text-subtle">{BLANK}</span>}</span>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    );
+                  })() : visible.map((c, i) => {
                     const { content, blank } = renderCell(c.cell(row), c.truncate);
                     return (
                       <td

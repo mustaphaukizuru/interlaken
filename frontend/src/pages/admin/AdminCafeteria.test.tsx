@@ -180,11 +180,11 @@ describe('AdminCafeteria Saldos (DataTable v2 + server filters)', () => {
     expect(screen.getByRole('columnheader', { name: /Saldo/ })).toHaveAttribute('aria-sort', 'descending');
   });
 
-  it('"Toda la escuela" exports every wallet without the current filters', async () => {
+  it('«Exportar todos los saldos» exports every wallet without the current filters', async () => {
     api.exportBalances.mockResolvedValue(ok(new Blob(['x'])));
     const u = userEvent.setup();
     renderWithProviders(<AdminCafeteria />, { route: '/admin/cafeteria?q=ana' });
-    await u.click(await screen.findByRole('button', { name: /Toda la escuela/ }));
+    await u.click(await screen.findByRole('button', { name: /Exportar todos los saldos/ }));
     await u.click(await screen.findByRole('menuitem', { name: /Excel/ }));
     await waitFor(() => expect(api.exportBalances).toHaveBeenCalledWith({ fmt: 'xlsx' }));
   });

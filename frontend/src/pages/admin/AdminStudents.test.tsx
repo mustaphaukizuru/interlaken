@@ -333,6 +333,30 @@ describe('AdminStudents on DataTable v2 (Data Ops Phase 3)', () => {
       expect(screen.getByRole('menuitem', { name: 'Cafetería de Ana López' })).toBeInTheDocument();
     });
 
+    it('on a phone a pupil is a name, «grado y grupo · matrícula», then status and balance', async () => {
+      stubViewport(390);
+      roster();
+      renderWithProviders(<AdminStudents />, { route: '/admin/alumnos' });
+      const card = (await screen.findByRole('link', { name: 'Ana López' })).closest('tr') as HTMLElement;
+      const meta = card.querySelector('.record-card__meta') as HTMLElement;
+      // One fact, as the office says it; no capital labels, no avatar letter.
+      expect(meta.textContent).toMatch(/Primaria A · .*Matrícula: /);
+      expect(card.querySelector('td[data-label="Matrícula"], td[data-label="Estado"], td[data-label="Saldo"]')).toBeNull();
+      const foot = card.querySelector('.record-card__foot') as HTMLElement;
+      expect(foot.firstElementChild?.textContent).toContain('Activo');
+      expect(foot.querySelector('.record-card__figure-label')?.textContent).toBe('Saldo');
+      stubViewport(1280);
+    });
+
+    it('on a wide screen grade and group are one column, and the name stays on one line', async () => {
+      roster();
+      renderWithProviders(<AdminStudents />, { route: '/admin/alumnos' });
+      await screen.findByText('Ana López');
+      expect(screen.getByRole('columnheader', { name: /Grado y grupo/ })).toBeInTheDocument();
+      expect(screen.queryByRole('columnheader', { name: /^Grupo/ })).toBeNull();
+      expect(screen.getByRole('link', { name: 'Ana López' })).toHaveClass('truncate');
+    });
+
     it('on a phone the row actions are plain buttons named after the student', async () => {
       stubViewport(390);
       roster();

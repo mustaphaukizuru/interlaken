@@ -158,8 +158,10 @@ test('Alumnos data ops: import with errors, valid-only commit, bulk group change
   await expect(confirmDialog.getByRole('status')).toContainText('2 alumnos procesados.');
   await page.keyboard.press('Escape');
   await expect(confirmDialog).toBeHidden();
+  // The group reads inside «Grado y grupo» since 2026-12-12 («1° Primaria B»,
+  // or just «B» for a pupil with no grade): the cell ends with the new group.
   for (const apellido of ['Uno', 'Dos']) {
-    await expect(page.getByRole('row', { name: new RegExp(`${nombre} ${apellido}`) }).getByRole('cell', { name: 'B', exact: true })).toBeVisible();
+    await expect(page.getByRole('row', { name: new RegExp(`${nombre} ${apellido}`) }).getByRole('cell', { name: /(^|\s)B$/ })).toBeVisible();
   }
 
   // ── Export the (filtered) view as Excel ─────────────────────────────────
