@@ -43,6 +43,7 @@ import { cafeteriaApi, downloadBlob, type LoyverseCustomer } from '@/services/ap
 import { adjustmentImportApi, type AdminTransaction, type ReconcileRowV2, type TopUpBulkResult } from '@/services/cafeteriaAdmin';
 import { exportFilename, idsParam, type BulkActionDef, type BulkRequest, type BulkResult, type ExportFormat, type ImportRow, type ListParams } from '@/services/dataOps';
 import { useActiveFilters, useUrlFilters, useUrlPage } from '@/hooks/useUrlFilters';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useRowSelection, type RowKey } from '@/hooks/useRowSelection';
 import { invalidateEntity } from '@/hooks/queries/keys';
 import {
@@ -129,7 +130,7 @@ export default function AdminCafeteria() {
     <div className="space-y-6">
       <PageHeader
         title="Cafetería"
-        subtitle="Saldos, movimientos, depósitos, carga/quita en POS, ajustes, devoluciones y reconciliación."
+        subtitle="Saldos y movimientos de cafetería de alumnos y personal."
         secondary={<HeaderActions />}
       />
 
@@ -154,7 +155,7 @@ export default function AdminCafeteria() {
   );
 }
 
-// ── Header: recarga masiva, ajuste masivo, "Toda la escuela" ────────────────
+// ── Header: recarga masiva, ajuste masivo, «Exportar todos los saldos» ────────────────
 function HeaderActions() {
   const { get, set } = useUrlFilters();
   const exportBalances = useBalancesExport();
@@ -186,7 +187,7 @@ function HeaderActions() {
       </Button>
       {/* The open tab's own «Exportar» (its filters and selection) joins here (C3). */}
       <PageHeaderSlot name="lista" />
-      <ExportMenu label="Toda la escuela" filenamePrefix="saldos_cafeteria_escuela" fetch={(fmt) => fetchSchool(fmt)} />
+      <ExportMenu label="Exportar todos los saldos" filenamePrefix="saldos_cafeteria_escuela" fetch={(fmt) => fetchSchool(fmt)} />
       <AdjustmentImport open={importOpen} onClose={() => setImportOpen(false)} />
     </>
   );
@@ -248,32 +249,57 @@ const BALANCE_ACTIONS: BulkActionDef[] = [
   { name: 'set_threshold', label: 'Cambiar umbral', planVerb: 'Se cambiará el umbral de' },
 ];
 
-function balanceColumns(name: string): Column<CafeteriaBalance>[] {
-  return [
+const isLowBalance = (b: CafeteriaBalance) => parseFloat(b.balance) <= parseFloat(b.low_balance_threshold ?? '20');
+
+/**
+ * `fold` (a tablet in portrait, 768 to 1023 px): grade and matrícula sit under
+ * the name as one line, like the phone card and like Alumnos, and their
+ * columns go, so the name stays on one line and Saldo needs no sideways scroll.
+ */
+function balanceColumns(name: string, fold = false): Column<CafeteriaBalance>[] {
+  const columns: Column<CafeteriaBalance>[] = [
     {
-      id: 'student', header: 'Alumno', sortKey: 'student', hideable: false, minWidth: 180, className: 'font-medium text-ink',
+      id: 'student', header: 'Alumno', sortKey: 'student', hideable: false, minWidth: 150, className: 'font-medium text-ink', card: 'title',
       cell: (b) => (
+        <>
+          <span className="flex flex-wrap items-center gap-1.5">
+            <Link to={`/admin/cafeteria/${b.student.id}`} className="hover:text-brand-700">{displayName(b.student.user.full_name)}</Link>
+            {b.student.tipo === 'personal' && <PersonalTag />}
+            <AllergyTag student={b.student} />
+          </span>
+          {fold && (
+            <span className="block text-xs font-normal text-subtle">
+              {[gradeOrPuesto(b.student), b.student.student_id].filter(Boolean).join(' · ')}
+            </span>
+          )}
+        </>
+      ),
+      cardCell: (b) => (
         <span className="flex flex-wrap items-center gap-1.5">
-          <Link to={`/admin/cafeteria/${b.student.id}`} className="hover:text-brand-700">{displayName(b.student.user.full_name)}</Link>
+          <Link to={`/admin/cafeteria/${b.student.id}`}>{displayName(b.student.user.full_name)}</Link>
           {b.student.tipo === 'personal' && <PersonalTag />}
           <AllergyTag student={b.student} />
         </span>
       ),
     },
+    // The same child reads the same as in Alumnos: grade and group, then the matrícula.
+    { id: 'grade', header: 'Grado y grupo', label: 'Grado y grupo, o puesto', sortKey: 'grade', className: 'text-muted whitespace-nowrap', card: 'meta', cell: (b) => gradeOrPuesto(b.student) },
     {
-      id: 'state', header: 'Estado', minWidth: 110,
-      cell: (b) => {
-        const isLow = parseFloat(b.balance) <= parseFloat(b.low_balance_threshold ?? '20');
+      // «Estado» already means enrolment in Alumnos: this one is the level of
+      // the balance. Only the exception wears a badge; a green «Normal» on
+      // every row hid the rows that need a top-up.
+      id: 'state', header: 'Nivel de saldo', card: 'status',
+      cell: (b) => (isLowBalance(b)
         // C1: one line in every row (it wrapped to two on a laptop with room to spare).
-        return <Badge variant={isLow ? 'warning' : 'success'} className="whitespace-nowrap">{isLow ? 'Saldo bajo' : 'Normal'}</Badge>;
-      },
+        ? <Badge variant="warning" className="whitespace-nowrap">Saldo bajo</Badge>
+        : <span className="text-muted">Normal</span>),
+      cardCell: (b) => (isLowBalance(b) ? <Badge variant="warning" className="whitespace-nowrap">Saldo bajo</Badge> : null),
     },
-    { id: 'balance', header: name, sortKey: 'balance', align: 'right', hideable: false, minWidth: 100, className: 'font-semibold text-ink', cell: (b) => mxn(b.balance) },
+    { id: 'balance', header: name, sortKey: 'balance', align: 'right', hideable: false, minWidth: 92, className: 'font-semibold text-ink', card: 'figure', cell: (b) => mxn(b.balance) },
     { id: 'threshold', header: 'Umbral', sortKey: 'threshold', align: 'right', defaultHidden: name === 'Saldo', className: 'text-muted', cell: (b) => mxn(b.low_balance_threshold ?? '20') },
-    { id: 'grade', header: 'Grado', label: 'Grado o puesto', sortKey: 'grade', className: 'text-muted whitespace-nowrap', cell: (b) => gradeOrPuesto(b.student) },
     {
       // The POS code under the matrícula when it is spelled differently (ci09932), as in Alumnos.
-      id: 'matricula', priority: 'low', header: 'Matrícula', className: 'whitespace-nowrap text-muted',
+      id: 'matricula', priority: 'low', header: 'Matrícula', className: 'whitespace-nowrap text-muted tabular-nums', card: 'meta', cardCell: (b) => b.student.student_id,
       cell: (b) => (
         <>
           {b.student.student_id}
@@ -284,11 +310,23 @@ function balanceColumns(name: string): Column<CafeteriaBalance>[] {
       ),
     },
     { id: 'code', header: 'Código Loyverse', defaultHidden: true, className: 'font-mono text-xs text-muted', cell: (b) => b.student.loyverse_code || b.student.student_id },
-    { id: 'last_synced', priority: 'low', header: 'Últ. sinc.', label: 'Última sincronización', sortKey: 'last_synced', className: 'whitespace-nowrap text-xs text-muted', cell: (b) => fmtDate(b.last_synced) },
+    // «Nunca», not a dash: a dash does not say the balance was never read from Loyverse.
+    { id: 'last_synced', priority: 'low', header: 'Sincronizado', label: 'Última sincronización', sortKey: 'last_synced', className: 'whitespace-nowrap text-xs text-muted', cell: (b) => (b.last_synced ? fmtDate(b.last_synced) : 'Nunca') },
   ];
+  // «Sincronizado» goes too: with the room the fold frees, the table would bring
+  // it back and squeeze the name onto two lines again.
+  return fold ? columns.filter((c) => !['grade', 'matricula', 'last_synced'].includes(c.id ?? '')) : columns;
 }
 
+/** A tablet in portrait: the lists fold their identifiers under the name. */
+const useFoldedColumns = () => {
+  const table = useMediaQuery('(min-width: 768px)');
+  const wide = useMediaQuery('(min-width: 1024px)');
+  return table && !wide;
+};
+
 function RosterTab() {
+  const fold = useFoldedColumns();
   const queryClient = useQueryClient();
   const { get } = useUrlFilters();
   const filtered = useActiveFilters(['q', 'estado', 'persona', 'grado', 'grupo', 'saldo', 'vinculo']);
@@ -391,7 +429,7 @@ function RosterTab() {
   ];
 
   return (
-    <Card>
+    <Card className="card--flush-phone">
       {/* C1: the balances first. The sync checks fold into one line that opens
           them, beside the tab's own refresh buttons. */}
       <SyncHealthPanel
@@ -422,7 +460,7 @@ function RosterTab() {
 
       <DataTable<CafeteriaBalance>
         tableId="cafeteria-balances"
-        columns={balanceColumns('Saldo')}
+        columns={balanceColumns('Saldo', fold)}
         rows={rows}
         rowKey={(b) => b.id}
         rowLabel={(b) => b.student.user.full_name}
@@ -432,7 +470,8 @@ function RosterTab() {
         page={page}
         count={count}
         onPage={setPage}
-        itemLabel="alumnos"
+        // The list holds pupils and staff: «9 personas», not «9 alumnos».
+        itemLabel="personas"
         isLoading={isLoading}
         isError={isError}
         onRetry={() => refetch()}
@@ -1271,6 +1310,7 @@ function ReconcileTab() {
 
 // ── Saldo bajo ───────────────────────────────────────────────────────────────
 function LowBalanceTab() {
+  const fold = useFoldedColumns();
   const { get } = useUrlFilters();
   const [page, setPage] = useUrlPage();
   const [sort, onSort] = useUrlSort();
@@ -1282,11 +1322,11 @@ function LowBalanceTab() {
   const fetchExport = exporter((p) => exportLow.mutateAsync(p), filters, selection);
 
   return (
-    <Card>
+    <Card className="card--flush-phone">
       {count > 0 && <p className="mb-3 text-sm text-muted">{count} {count === 1 ? 'persona activa' : 'personas activas'} por debajo del umbral.</p>}
       <DataTable<CafeteriaBalance>
         tableId="cafeteria-low-balance"
-        columns={balanceColumns('Saldo').map((c) => (c.id === 'threshold' ? { ...c, defaultHidden: false } : c.id === 'balance' ? { ...c, className: 'font-semibold text-amber' } : c))}
+        columns={balanceColumns('Saldo', fold).map((c) => (c.id === 'threshold' ? { ...c, defaultHidden: false } : c.id === 'balance' ? { ...c, className: 'font-semibold text-amber' } : c))}
         rows={data?.results}
         rowKey={(b) => b.id}
         rowLabel={(b) => b.student.user.full_name}
