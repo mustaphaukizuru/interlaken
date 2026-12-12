@@ -1114,7 +1114,7 @@ export default function AdminBookings() {
     <div className="space-y-6">
       <PageHeader
         title="Visitas"
-        subtitle="Reservas de visitas individuales hechas en el sitio, eventos de Puertas Abiertas (solo agenda interna, sin reserva en línea) y los horarios publicados."
+        subtitle="Visitas agendadas por las familias, Puertas Abiertas (agenda interna, sin reserva en línea) y horarios publicados."
         secondary={<PageHeaderSlot name="lista" />}
       />
       <TabStrip label="Vista" activeKey={view}>

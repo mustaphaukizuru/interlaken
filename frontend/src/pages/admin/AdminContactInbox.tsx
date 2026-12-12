@@ -212,7 +212,7 @@ export default function AdminContactInbox() {
           )}
           empty={{
             icon: Inbox,
-            title: anyFilter ? 'Sin resultados' : 'Sin mensajes pendientes',
+            title: anyFilter ? 'Sin resultados' : 'No hay mensajes pendientes',
             description: anyFilter
               ? 'Ningún mensaje coincide con los filtros.'
               : 'Los mensajes del formulario de contacto y facturación aparecerán aquí.',

@@ -97,7 +97,7 @@ export function StaffAccessSummary({ user }: { user: Pick<StaffUser, 'role' | 's
         <span className="mt-0.5 flex flex-wrap gap-1">
           {areas.map((a) => <Badge key={a} variant="neutral">{AREA_LABEL[a] ?? a}</Badge>)}
         </span>
-      ) : <span className="text-xs text-subtle">Sin consola</span>}
+      ) : <span className="text-xs text-subtle">Sin acceso a la consola</span>}
     </span>
   );
 }

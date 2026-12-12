@@ -5,7 +5,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 /**
  * A console detail page for a record that does not exist (deleted, or a
  * wrong id in the address): say so and lead back to the list, instead of
- * «No pudimos conectar con el servidor» and a «Reintentar» that cannot help
+ * «No se pudo conectar» and a «Reintentar» that cannot help
  * (QA 2026-11-24).
  */
 export function RecordNotFound({ backTo, backLabel }: { backTo?: string; backLabel?: string }) {

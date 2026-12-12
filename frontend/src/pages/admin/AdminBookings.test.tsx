@@ -80,7 +80,7 @@ describe('AdminBookings: reservas', () => {
     renderWithProviders(<AdminBookings />, { route: '/admin/visitas' });
     await screen.findByText('Ana');
     expect(screen.queryByText(/\/agendar-visita/)).toBeNull();
-    expect(screen.getByText(/Reservas de visitas individuales hechas en el sitio/)).toBeInTheDocument();
+    expect(screen.getByText(/Visitas agendadas por las familias, Puertas Abiertas \(agenda interna, sin reserva en línea\)/)).toBeInTheDocument();
     expect(screen.getAllByText('Puertas Abiertas').some((el) => el.closest('span')?.className.includes('whitespace-nowrap'))).toBe(true);
   });
 

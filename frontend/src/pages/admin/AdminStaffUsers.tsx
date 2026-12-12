@@ -212,7 +212,7 @@ export default function AdminStaffUsers() {
     <>
       <PageHeader
         title="Usuarios del personal"
-        subtitle="Administradores (todo el portal) y personal con su puesto: Secretaría, Recepción, Cafetería, Admisiones o áreas a la medida. Las cuentas superusuario se gestionan en el panel técnico."
+        subtitle="Quién puede entrar a la consola y a qué áreas. Las cuentas superusuario se gestionan en el panel técnico."
         primary={<Button onClick={() => setInviteOpen(true)}><Plus size={16} aria-hidden="true" /> Invitar</Button>}
         secondary={(
           <>

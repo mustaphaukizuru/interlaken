@@ -89,7 +89,7 @@ describe('AdminStudentDetail', () => {
     renderPage();
     expect(await screen.findByText('No encontramos este registro')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Volver a Alumnos' })).toHaveAttribute('href', '/admin/alumnos');
-    expect(screen.queryByText(/No pudimos conectar/)).toBeNull();
+    expect(screen.queryByText(/No se pudo conectar/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Reintentar/i })).toBeNull();
   });
 
