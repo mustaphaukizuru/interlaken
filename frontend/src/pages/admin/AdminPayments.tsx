@@ -72,7 +72,13 @@ const COLUMNS: Column<Payment>[] = [
   },
   {
     id: 'payer', header: 'Pagó', minWidth: 160, className: 'text-xs', card: 'detail',
-    cardCell: (p) => (p.student_id ? p.payer_name || p.payer_email : null),
+    // Name and address, as the table shows them (a payment with no pupil
+    // already has the name as its card's title: only the address is left).
+    cardCell: (p) => {
+      const who = [p.payer_name, p.payer_email].filter(Boolean) as string[];
+      const rest = p.student_id ? who : who.slice(1);
+      return rest.length ? <span className="[overflow-wrap:anywhere]">{rest.join(' · ')}</span> : null;
+    },
     cell: (p) => (p.payer_name || p.payer_email ? (
       <span className="block">
         <span className="block text-ink">{p.payer_name || p.payer_email}</span>
