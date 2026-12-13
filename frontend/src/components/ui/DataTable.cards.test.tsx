@@ -95,6 +95,15 @@ describe('DataTable record cards on a phone', () => {
     expect(cardOf('Regina González Flores').querySelector('.record-card__detail')).toBeNull();
   });
 
+  it('leaves the figure\'s place empty when the column says so, and writes a detail with no label', () => {
+    const columns = COLUMNS.map((c) => (c.id === 'balance' ? { ...c, cardEmpty: 'none' as const } : c.id === 'note' ? { ...c, cardLabel: '' } : c));
+    render(<DataTable<Row> columns={columns} rows={ROWS} rowKey={(r) => r.id} />);
+    // A number only some records have (days waiting, attendees): no dash where there is none.
+    expect(cardOf('Leonardo Pérez').querySelector('.record-card__figure')).toBeNull();
+    expect(cardOf('Regina González Flores').querySelector('.record-card__figure-value')?.textContent).toBe('$15.00');
+    expect(cardOf('Emilia Ramírez Cruz').querySelector('.record-card__detail')?.textContent).toBe('Alergia al cacahuate');
+  });
+
   it('leaves a column with no role off the card', () => {
     render(table());
     expect(screen.queryByText('x@y.mx')).toBeNull();

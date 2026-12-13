@@ -65,10 +65,14 @@ export interface Column<Row> {
    *  - `hidden` (and any column with no role): not on the card.
    */
   card?: 'title' | 'meta' | 'status' | 'figure' | 'detail' | 'hidden';
-  /** The short label before a `figure` or `detail` on the card (default: `header`). */
+  /** The short label before a `figure` or `detail` on the card (default: `header`; `''` writes a detail with no label). */
   cardLabel?: string;
   /** What the card shows when it differs from the table cell (plain text for a `meta`). */
   cardCell?: (row: Row) => ReactNode;
+  /** A `figure` with no value: `dash` (default) keeps its place with a muted
+   *  dash, for a number every record has (a balance); `none` leaves the place
+   *  empty, for one that only some records have (days waiting, attendees). */
+  cardEmpty?: 'dash' | 'none';
 }
 
 /** What a cell renders when it has nothing to show: one muted dash, everywhere. */
@@ -606,7 +610,7 @@ export function DataTable<Row>({
                           )}
                           {parts.details.map(({ c, v }) => (
                             <p key={c.id} className="record-card__detail">
-                              <span className="text-subtle">{c.cardLabel ?? c.header}: </span>{v}
+                              {c.cardLabel !== '' && <span className="text-subtle">{c.cardLabel ?? c.header}: </span>}{v}
                             </p>
                           ))}
                           {(parts.status || parts.figure) && (
@@ -614,7 +618,7 @@ export function DataTable<Row>({
                               <div className="min-w-0">
                                 {parts.status && <><span className="sr-only">{parts.status.c.header}: </span>{parts.status.v}</>}
                               </div>
-                              {parts.figure && (
+                              {parts.figure && (parts.figure.v !== null || parts.figure.c.cardEmpty !== 'none') && (
                                 <div className="record-card__figure">
                                   <span className="record-card__figure-label">{parts.figure.c.cardLabel ?? parts.figure.c.header}</span>
                                   <span className="record-card__figure-value">{parts.figure.v ?? <span className="font-normal text-subtle">{BLANK}</span>}</span>

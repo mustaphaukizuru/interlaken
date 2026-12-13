@@ -69,7 +69,7 @@ function StatusBadge({ m }: { m: ContactMessage }) {
 const COLUMNS: Column<ContactMessage>[] = [
   {
     // Who wrote, with the address to answer under the name.
-    id: 'name', header: 'Nombre', sortKey: 'name', minWidth: 160,
+    id: 'name', header: 'Nombre', sortKey: 'name', minWidth: 160, card: 'meta', cardCell: (m) => displayName(m.name),
     cell: (m) => (
       <span className="block min-w-0">
         <span className="block font-medium text-ink">{displayName(m.name)}</span>
@@ -78,7 +78,14 @@ const COLUMNS: Column<ContactMessage>[] = [
     ),
   },
   {
-    id: 'subject', header: 'Asunto', sortKey: 'subject', hideable: false, minWidth: 200,
+    // On a phone the subject is the card's name, with the start of the message under it.
+    id: 'subject', header: 'Asunto', sortKey: 'subject', hideable: false, minWidth: 200, card: 'title',
+    cardCell: (m) => (
+      <>
+        {m.subject}{isInvoice(m) && <span className="font-normal text-muted"> · Factura</span>}
+        <span className="mt-0.5 block line-clamp-2 text-sm font-normal text-muted">{m.message}</span>
+      </>
+    ),
     cell: (m) => (
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -90,8 +97,8 @@ const COLUMNS: Column<ContactMessage>[] = [
       </div>
     ),
   },
-  { id: 'handled', header: 'Estado', sortKey: 'handled', minWidth: 110, cell: (m) => <StatusBadge m={m} /> },
-  { id: 'date', header: 'Fecha', sortKey: 'date', hideable: false, minWidth: 150, className: 'whitespace-nowrap text-muted', cell: (m) => when(m.created_at) },
+  { id: 'handled', header: 'Estado', sortKey: 'handled', minWidth: 110, card: 'status', cell: (m) => <StatusBadge m={m} /> },
+  { id: 'date', header: 'Fecha', sortKey: 'date', hideable: false, minWidth: 150, className: 'whitespace-nowrap text-muted', card: 'meta', cell: (m) => when(m.created_at) },
   { id: 'email', header: 'Correo', sortKey: 'email', minWidth: 160, defaultHidden: true, truncate: 220, className: 'text-muted', cell: (m) => m.email },
 ];
 
@@ -150,7 +157,7 @@ export default function AdminContactInbox() {
         subtitle="Formulario de contacto y solicitudes de factura. Responda por correo y marque como atendido."
         secondary={<ExportMenu filenamePrefix="mensajes" selectedCount={selection.count} fetch={fetchExport} />}
       />
-      <Card>
+      <Card className="card--flush-phone">
         <DataTable<ContactMessage>
           tableId="contact-messages"
           columns={COLUMNS}

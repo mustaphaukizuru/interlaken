@@ -129,7 +129,14 @@ export default function AdminPasswordRequests() {
 
   const columns: Column<PasswordRequest>[] = [
     {
-      id: 'who', header: 'Cuenta', sortKey: 'requested_email', hideable: false, minWidth: 200,
+      id: 'who', header: 'Cuenta', sortKey: 'requested_email', hideable: false, minWidth: 200, card: 'title',
+      cardCell: (r) => (
+        <>
+          {r.user_name || r.requester_name || r.requested_email}
+          {!r.user && <span className="text-xs font-normal text-coral-600"> (sin cuenta vinculada)</span>}
+          <span className="mt-0.5 block break-all text-sm font-normal text-muted">{r.user_email || r.requested_email}</span>
+        </>
+      ),
       cell: (r) => (
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-ink">
@@ -141,16 +148,16 @@ export default function AdminPasswordRequests() {
       ),
     },
     {
-      id: 'status', header: 'Estado', sortKey: 'status', minWidth: 110,
+      id: 'status', header: 'Estado', sortKey: 'status', minWidth: 110, card: 'status',
       cell: (r) => <Badge variant={STATUS[r.status]?.variant ?? 'neutral'}>{STATUS[r.status]?.label ?? r.status}</Badge>,
     },
     {
-      id: 'created_at', header: 'Fecha', sortKey: 'created_at', hideable: false, minWidth: 140, className: 'whitespace-nowrap text-xs text-muted',
+      id: 'created_at', header: 'Fecha', sortKey: 'created_at', hideable: false, minWidth: 140, className: 'whitespace-nowrap text-xs text-muted', card: 'meta',
       cell: (r) => shortDateTime(r.created_at),
     },
     { id: 'requester', header: 'Solicitante', minWidth: 130, className: 'text-xs text-muted', cell: (r) => r.requester_name || '—' },
-    { id: 'channel', header: 'Canal', sortKey: 'channel', minWidth: 100, className: 'text-xs text-muted', cell: (r) => CHANNEL[r.channel] ?? r.channel },
-    { id: 'note', header: 'Nota', minWidth: 160, truncate: 300, className: 'text-xs text-muted', cell: (r) => r.note },
+    { id: 'channel', header: 'Canal', sortKey: 'channel', minWidth: 100, className: 'text-xs text-muted', card: 'meta', cell: (r) => CHANNEL[r.channel] ?? r.channel },
+    { id: 'note', header: 'Nota', minWidth: 160, truncate: 300, className: 'text-xs text-muted', card: 'detail', cell: (r) => r.note },
     {
       id: 'resolved', header: 'Atendió', sortKey: 'resolved_at', defaultHidden: true, minWidth: 140, className: 'text-xs text-subtle',
       cell: (r) => (r.resolved_at ? `${r.resolved_by_name || '—'} · ${shortDate(r.resolved_at)}` : '—'),
@@ -168,7 +175,7 @@ export default function AdminPasswordRequests() {
         secondary={<ExportMenu filenamePrefix="solicitudes_contrasena" selectedCount={selection.count} fetch={fetchExport} />}
       />
 
-      <Card>
+      <Card className="card--flush-phone">
         <DataTable<PasswordRequest>
           tableId="password-requests"
           columns={columns}

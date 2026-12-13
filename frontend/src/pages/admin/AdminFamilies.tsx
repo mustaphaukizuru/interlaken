@@ -138,7 +138,8 @@ function FamiliesView({ onCreate }: { onCreate: () => void }) {
 
   const columns: Column<FamilyRow>[] = [
     {
-      id: 'name', header: 'Familia', sortKey: 'name', hideable: false, minWidth: 190,
+      id: 'name', header: 'Familia', sortKey: 'name', hideable: false, minWidth: 190, card: 'title',
+      cardCell: (f) => <button type="button" onClick={() => setOpenId(f.id)}>{displayName(f.name)}</button>,
       cell: (f) => (
         <div className="min-w-0">
           <button type="button" onClick={() => setOpenId(f.id)}
@@ -149,9 +150,9 @@ function FamiliesView({ onCreate }: { onCreate: () => void }) {
         </div>
       ),
     },
-    { id: 'children', header: 'Hermanos', sortKey: 'children', minWidth: 260, cell: (f) => <Kids students={f.students} /> },
+    { id: 'children', header: 'Hermanos', sortKey: 'children', minWidth: 260, card: 'detail', cell: (f) => <Kids students={f.students} /> },
     {
-      id: 'logins', priority: 'low', header: 'Cuentas con acceso', align: 'right', minWidth: 120, className: 'whitespace-nowrap text-sm text-muted',
+      id: 'logins', priority: 'low', header: 'Cuentas con acceso', align: 'right', minWidth: 120, className: 'whitespace-nowrap text-sm text-muted', card: 'figure', cardLabel: 'Cuentas', cardCell: (f) => f.logins_count,
       cell: (f) => `${f.logins_count} ${f.logins_count === 1 ? 'cuenta' : 'cuentas'}`,
     },
     {
@@ -161,7 +162,7 @@ function FamiliesView({ onCreate }: { onCreate: () => void }) {
   ];
 
   return (
-    <Card>
+    <Card className="card--flush-phone">
       <InPageHeader slot="lista">
         <ExportMenu filenamePrefix="familias" selectedCount={selection.count} fetch={fetchExport} />
       </InPageHeader>

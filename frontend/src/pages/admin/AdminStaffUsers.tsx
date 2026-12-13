@@ -121,7 +121,15 @@ export default function AdminStaffUsers() {
 
   const columns: Column<StaffUser>[] = [
     {
-      id: 'name', header: 'Nombre', sortKey: 'name', hideable: false, minWidth: 180,
+      id: 'name', header: 'Nombre', sortKey: 'name', hideable: false, minWidth: 180, card: 'title',
+      cardCell: (u) => (
+        <>
+          <button type="button" onClick={() => setToView(u)} aria-label={`Ver la cuenta y la actividad de ${u.full_name || u.email}`}>
+            {displayName(u.full_name) || u.email}
+          </button>
+          {u.id === me?.id && <span className="text-xs font-normal text-subtle"> (usted)</span>}
+        </>
+      ),
       cell: (u) => (
         <span className="flex flex-wrap items-center gap-1.5">
           <button
@@ -146,7 +154,7 @@ export default function AdminStaffUsers() {
       ),
     },
     {
-      id: 'is_active', header: 'Estado', sortKey: 'is_active', minWidth: 100,
+      id: 'is_active', header: 'Estado', sortKey: 'is_active', minWidth: 100, card: 'status',
       cell: (u) => (u.archived_at
         ? <Badge variant="neutral">Archivada</Badge>
         : <Badge variant={u.is_active ? 'success' : 'neutral'}>{u.is_active ? 'Activa' : 'Inactiva'}</Badge>),
@@ -154,7 +162,10 @@ export default function AdminStaffUsers() {
     {
       // A chip for everyone (LIVE-CHECK 2026-12-02, C21): a live select changed a
       // role in one click. The role changes in «Editar», after a confirmation.
-      id: 'role', header: 'Rol', sortKey: 'role', minWidth: 130,
+      id: 'role', header: 'Rol', sortKey: 'role', minWidth: 130, card: 'meta',
+      // On a phone the role is plain words, with the address that identifies the
+      // account: one badge per card (its state), not three.
+      cardCell: (u) => [ROLE[u.role] ?? u.role, u.is_superuser ? 'Superusuario' : '', u.full_name ? u.email : ''].filter(Boolean).join(' · '),
       cell: (u) => <Badge variant={u.role === 'admin' ? 'info' : 'neutral'}>{ROLE[u.role] ?? u.role}</Badge>,
     },
     {
@@ -162,7 +173,7 @@ export default function AdminStaffUsers() {
       cell: (u) => <StaffAccessSummary user={u} />,
     },
     {
-      id: 'last_login', priority: 'low', header: 'Último acceso', sortKey: 'last_login', minWidth: 120, className: 'whitespace-nowrap text-xs text-subtle',
+      id: 'last_login', priority: 'low', header: 'Último acceso', sortKey: 'last_login', minWidth: 120, className: 'whitespace-nowrap text-xs text-subtle', card: 'figure',
       cell: (u) => (u.last_login ? shortDate(u.last_login) : 'Nunca'),
     },
     { id: 'email', header: 'Correo', sortKey: 'email', defaultHidden: true, minWidth: 180, truncate: 240, className: 'text-xs text-subtle', cell: (u) => u.email },
@@ -223,7 +234,7 @@ export default function AdminStaffUsers() {
           </>
         )}
       />
-      <Card>
+      <Card className="card--flush-phone">
         <DataTable<StaffUser>
           tableId="staff"
           columns={columns}

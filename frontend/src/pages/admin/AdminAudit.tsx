@@ -31,20 +31,25 @@ const ACTION_OPTIONS = Object.entries(ACTION_LABEL).map(([value, label]) => ({ v
  */
 const COLUMNS: Column<AuditLogEntry>[] = [
   {
-    id: 'date', header: 'Fecha', sortKey: 'date', hideable: false, minWidth: 150, className: 'whitespace-nowrap text-muted',
+    id: 'date', header: 'Fecha', sortKey: 'date', hideable: false, minWidth: 150, className: 'whitespace-nowrap text-muted', card: 'meta',
     cell: (e) => format(new Date(e.created_at), 'd MMM yyyy, HH:mm', { locale: es }),
   },
   {
     // C6: automated rows («system», «system:<job>») read «Sistema».
-    id: 'actor', header: 'Usuario', sortKey: 'actor', minWidth: 140, className: 'text-muted',
+    id: 'actor', header: 'Usuario', sortKey: 'actor', minWidth: 120, className: 'text-muted', card: 'meta', cardCell: (e) => actorLabel(e.actor_label),
     cell: (e) => <span className="block max-w-[180px] truncate" title={actorLabel(e.actor_label)}>{actorLabel(e.actor_label)}</span>,
   },
   {
-    id: 'action', header: 'Acción', sortKey: 'action', minWidth: 140,
+    // On a phone what happened is the card's name, in plain words (the colour of
+    // a status is for a status), then where.
+    id: 'action', header: 'Acción', sortKey: 'action', minWidth: 140, card: 'title',
+    cardCell: (e) => [actionLabel(e.action, e.action_display), contextLabel(e.context)].filter(Boolean).join(' · '),
     cell: (e) => {
       const where = contextLabel(e.context);
       return (
-        <div className="flex flex-wrap items-center gap-1">
+        // One line from xl, where there is room: now that «Detalle» takes the spare
+        // width, a wrapping action made every row two lines tall.
+        <div className="flex flex-wrap items-center gap-1 xl:flex-nowrap xl:whitespace-nowrap">
           <Badge variant={ACTION_VARIANT[e.action] ?? 'neutral'}>
             {actionLabel(e.action, e.action_display)}
           </Badge>
@@ -59,12 +64,16 @@ const COLUMNS: Column<AuditLogEntry>[] = [
   },
   {
     // «Movimiento de cafetería #123», not «cafeteria.cafeteriatransaction#123».
-    id: 'object', priority: 'low', header: 'Registro', sortKey: 'object', minWidth: 160, className: 'text-ink',
+    id: 'object', priority: 'low', header: 'Registro', sortKey: 'object', minWidth: 160, className: 'text-ink', card: 'detail', cardCell: (e) => objectRef(e.object_type, e.object_id),
     cell: (e) => <span className="block max-w-[220px] truncate" title={objectRef(e.object_type, e.object_id)}>{objectRef(e.object_type, e.object_id)}</span>,
   },
   {
-    id: 'detail', header: 'Detalle', minWidth: 200, className: 'text-muted',
-    cell: (e) => <span className="block max-w-md truncate" title={changesSummary(e.changes)}>{changesSummary(e.changes)}</span>,
+    // On a phone the detail wraps to three lines: it was cut at 119 px, and it is the entry's only content.
+    // It takes the width the other columns leave and is cut there (`w-full max-w-0`):
+    // a fixed 448 px made the table 277 px wider than a tablet in portrait.
+    id: 'detail', header: 'Detalle', minWidth: 200, className: 'w-full max-w-0 text-muted', card: 'detail', cardLabel: '',
+    cardCell: (e) => (changesSummary(e.changes) ? <span className="line-clamp-3 text-muted">{changesSummary(e.changes)}</span> : null),
+    cell: (e) => <span className="block truncate" title={changesSummary(e.changes)}>{changesSummary(e.changes)}</span>,
   },
 ];
 
@@ -167,7 +176,7 @@ export default function AdminAudit() {
       />
 
       {/* C6: how many rows match, like every other console list. */}
-      <Card>
+      <Card className="card--flush-phone">
         <DataTable<AuditLogEntry>
           tableId="audit"
           columns={COLUMNS}

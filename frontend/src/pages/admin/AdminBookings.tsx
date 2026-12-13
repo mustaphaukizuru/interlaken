@@ -370,7 +370,8 @@ function FitText({ text, max, className = '' }: { text: string; max: number; cla
 
 const BOOKING_COLUMNS: Column<Booking>[] = [
   {
-    id: 'date', header: 'Fecha', sortKey: 'date', hideable: false, minWidth: 116, className: 'whitespace-nowrap',
+    id: 'date', header: 'Fecha', sortKey: 'date', hideable: false, minWidth: 116, className: 'whitespace-nowrap', card: 'meta',
+    cardCell: (b) => `${fmtDate(b.slot_date)}, ${hhmm(b.slot_start_time)} - ${hhmm(b.slot_end_time)}`,
     cell: (b) => (
       <>
         <div className="font-medium text-ink">{fmtDate(b.slot_date)}</div>
@@ -378,9 +379,10 @@ const BOOKING_COLUMNS: Column<Booking>[] = [
       </>
     ),
   },
-  { id: 'parent', header: 'Tutor', sortKey: 'parent', hideable: false, minWidth: 140, className: 'font-medium text-ink', cell: (b) => displayName(b.parent_name) },
+  // The card's name on a phone: the person the office talks to.
+  { id: 'parent', header: 'Tutor', sortKey: 'parent', hideable: false, minWidth: 140, className: 'font-medium text-ink', card: 'title', cell: (b) => displayName(b.parent_name) },
   {
-    id: 'status', header: 'Estado', sortKey: 'status', minWidth: 120,
+    id: 'status', header: 'Estado', sortKey: 'status', minWidth: 120, card: 'status',
     cell: (b) => {
       const m = bookingStatusMeta(b.status);
       return (
@@ -393,9 +395,10 @@ const BOOKING_COLUMNS: Column<Booking>[] = [
     },
   },
   // C13: «Puertas Abiertas» on one line.
-  { id: 'type', priority: 'low', header: 'Tipo', minWidth: 160, cell: (b) => <Badge variant="neutral" className="whitespace-nowrap">{VISIT_TYPE_LABEL[b.visit_type] ?? b.visit_type}</Badge> },
+  { id: 'type', priority: 'low', header: 'Tipo', minWidth: 160, card: 'meta', cardCell: (b) => VISIT_TYPE_LABEL[b.visit_type] ?? b.visit_type, cell: (b) => <Badge variant="neutral" className="whitespace-nowrap">{VISIT_TYPE_LABEL[b.visit_type] ?? b.visit_type}</Badge> },
   {
-    id: 'child', priority: 'low', header: 'Alumno', sortKey: 'child', minWidth: 120, className: 'text-muted',
+    id: 'child', priority: 'low', header: 'Alumno', sortKey: 'child', minWidth: 120, className: 'text-muted', card: 'detail',
+    cardCell: (b) => [displayName(b.child_name), b.child_grade].filter(Boolean).join(' · '),
     cell: (b) => (
       <>
         {displayName(b.child_name) || '—'}
@@ -405,10 +408,19 @@ const BOOKING_COLUMNS: Column<Booking>[] = [
     ),
   },
   {
-    id: 'contact', header: 'Contacto', minWidth: 170,
+    // On a phone: the number as a link that calls, then the address, whole (it was cut at 119 px).
+    id: 'contact', header: 'Contacto', minWidth: 170, card: 'detail',
+    cardCell: (b) => (!b.parent_phone && !b.parent_email ? null : (
+      <>
+        {b.parent_phone && <a href={`tel:${b.parent_phone.replace(/[^\d+]/g, '')}`} className="font-medium text-purple underline underline-offset-2">{b.parent_phone}</a>}
+        {/* The address on its own line: after the number it left a dot hanging at the end of the line. */}
+        {b.parent_email && <span className={`[overflow-wrap:anywhere] ${b.parent_phone ? 'block' : ''}`}>{b.parent_email}</span>}
+      </>
+    )),
     cell: (b) => <BookingContact booking={b} />,
   },
-  { id: 'attendees', priority: 'low', header: 'Asistentes', sortKey: 'attendees', align: 'right', minWidth: 100, cell: (b) => b.num_attendees },
+  // On a phone only when more than one person comes (one is the rule).
+  { id: 'attendees', priority: 'low', header: 'Asistentes', sortKey: 'attendees', align: 'right', minWidth: 100, card: 'figure', cardEmpty: 'none', cardCell: (b) => (b.num_attendees > 1 ? b.num_attendees : null), cell: (b) => b.num_attendees },
   { id: 'source', header: 'Origen', defaultHidden: true, minWidth: 120, className: 'text-muted', cell: (b) => SOURCE_LABEL[b.source] ?? b.source },
   {
     id: 'created_at', header: 'Registrada', sortKey: 'created_at', defaultHidden: true, minWidth: 150, className: 'whitespace-nowrap text-muted',
@@ -720,7 +732,7 @@ function BookingsView() {
   };
 
   return (
-    <Card>
+    <Card className="card--flush-phone">
       <InPageHeader slot="lista">
         <ExportMenu filenamePrefix="visitas" selectedCount={selection.count} fetch={fetchExport} />
       </InPageHeader>

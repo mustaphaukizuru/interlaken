@@ -445,8 +445,14 @@ describe('AdminBookings: reservas', () => {
     stubViewport(390);
     renderWithProviders(<AdminBookings />, { route: '/admin/visitas' });
     await screen.findAllByText('Ana');
-    const contact = document.querySelector('td[data-label="Contacto"]');
+    // The card writes it as a line of its own: the number is a link that calls, the address is whole.
+    const contact = [...document.querySelectorAll('.record-card__detail')].find((p) => p.textContent?.startsWith('Contacto: '));
     expect(contact).toHaveTextContent('ana@test.mx');
+    const phone = contact?.querySelector('a[href^="tel:"]');
+    if (phone) expect(phone.getAttribute('href')).toMatch(/^tel:\+?\d+$/);
+    // The tutor is the card's name; date, time and type are one line.
+    expect(document.querySelector('.record-card__title')).toHaveTextContent('Ana');
+    expect(document.querySelector('td[data-label="Contacto"]')).toBeNull();
   });
 
   it('exports the current view with the same filters', async () => {

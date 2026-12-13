@@ -251,7 +251,13 @@ export default function AdminAnnouncements() {
 
   const columns: Column<Announcement>[] = [
     {
-      id: 'title', header: 'Comunicado', sortKey: 'title', hideable: false, minWidth: 240,
+      id: 'title', header: 'Comunicado', sortKey: 'title', hideable: false, minWidth: 240, card: 'title',
+      cardCell: (a) => (
+        <>
+          <span className={a.is_active ? undefined : 'text-subtle'}>{a.title}</span>
+          <span className="mt-0.5 block line-clamp-2 text-sm font-normal text-muted">{a.body}</span>
+        </>
+      ),
       cell: (a) => (
         <div className="min-w-0">
           <p className={`font-semibold ${a.is_active ? 'text-ink' : 'text-subtle'}`}>{a.title}</p>
@@ -259,12 +265,12 @@ export default function AdminAnnouncements() {
         </div>
       ),
     },
-    { id: 'status', header: 'Estado', sortKey: 'active', minWidth: 110, cell: (a) => { const s = announcementStatus(a); return <Badge variant={s.variant}>{s.label}</Badge>; } },
-    { id: 'audience', header: 'Dirigido a', sortKey: 'audience', minWidth: 110, cell: (a) => { const m = audienceMeta(a.audience); return <Badge variant={m.variant}>{m.label}</Badge>; } },
-    { id: 'created', priority: 'low', header: 'Creado', sortKey: 'created', minWidth: 150, className: 'whitespace-nowrap text-xs text-muted', cell: (a) => shortDateTime(a.created_at) },
+    { id: 'status', header: 'Estado', sortKey: 'active', minWidth: 110, card: 'status', cell: (a) => { const s = announcementStatus(a); return <Badge variant={s.variant}>{s.label}</Badge>; } },
+    { id: 'audience', header: 'Dirigido a', sortKey: 'audience', minWidth: 110, card: 'meta', cardCell: (a) => `Para: ${audienceMeta(a.audience).label}`, cell: (a) => { const m = audienceMeta(a.audience); return <Badge variant={m.variant}>{m.label}</Badge>; } },
+    { id: 'created', priority: 'low', header: 'Creado', sortKey: 'created', minWidth: 150, className: 'whitespace-nowrap text-xs text-muted', card: 'meta', cell: (a) => shortDateTime(a.created_at) },
     { id: 'publish_at', header: 'Programado', sortKey: 'publish_at', minWidth: 150, defaultHidden: true, className: 'whitespace-nowrap text-xs text-muted', cell: (a) => shortDateTime(a.publish_at) || '—' },
     {
-      id: 'reads', priority: 'low', header: 'Leídos', sortKey: 'reads', align: 'right', minWidth: 90, className: 'tabular-nums text-muted',
+      id: 'reads', priority: 'low', header: 'Leídos', sortKey: 'reads', align: 'right', minWidth: 90, className: 'tabular-nums text-muted', card: 'figure', cardCell: (a) => a.read_count,
       cell: (a) => <span className="inline-flex items-center gap-1"><Eye className="h-3 w-3" aria-hidden="true" /> {a.read_count} leídos</span>,
     },
     { id: 'author', header: 'Autor', minWidth: 130, defaultHidden: true, className: 'text-xs text-muted', cell: (a) => a.created_by_name || '—' },
@@ -316,7 +322,7 @@ export default function AdminAnnouncements() {
         )}
       />
 
-      <Card>
+      <Card className="card--flush-phone">
         <DataTable<Announcement>
           tableId="announcements"
           columns={columns}
