@@ -233,6 +233,10 @@ export const FIELD_LABEL: Record<string, string> = {
   password: 'Contraseña', sessions_revoked: 'Sesiones cerradas', notify_email: 'Correo para avisos', attached_login: 'Acceso vinculado',
   student_id: 'Matrícula', loyverse_id: 'Loyverse', grade: 'Grado', group: 'Grupo', family: 'Familia', student: 'Alumno', students: 'Alumnos',
   birth_date: 'Nacimiento', curp: 'CURP', emergency_phone: 'Tel. de emergencia', enrollment_date: 'Ingreso',
+  // The site's contact data (Ajustes), by the names its own form uses: Auditoría read «Phone display», «Phone e164».
+  phone_display: 'Teléfono', phone_e164: 'Teléfono (marcado)', whatsapp_number: 'WhatsApp', contact_email: 'Correo de contacto',
+  address: 'Dirección', maps_url: 'Enlace de Google Maps', office_hours: 'Horario de oficina',
+  video_url: 'Video institucional', hero_video_url: 'Video del hero', sep_incorporations: 'Incorporaciones SEP',
   blood_type: 'Tipo de sangre', allergies: 'Alergias', has_allergies: 'Tiene alergias', medical_notes: 'Notas médicas',
   chronic_conditions: 'Condiciones crónicas', peso: 'Peso', estatura: 'Estatura',
   payment: 'Pago', gateway_tx_id: 'Referencia de la pasarela', referencia: 'Referencia', reference: 'Referencia', folio: 'Folio',

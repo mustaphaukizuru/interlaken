@@ -355,6 +355,16 @@
    "curp": "CURP",
    "emergency_phone": "Tel. de emergencia",
    "enrollment_date": "Ingreso",
+   "phone_display": "Teléfono",
+   "phone_e164": "Teléfono (marcado)",
+   "whatsapp_number": "WhatsApp",
+   "contact_email": "Correo de contacto",
+   "address": "Dirección",
+   "maps_url": "Enlace de Google Maps",
+   "office_hours": "Horario de oficina",
+   "video_url": "Video institucional",
+   "hero_video_url": "Video del hero",
+   "sep_incorporations": "Incorporaciones SEP",
    "blood_type": "Tipo de sangre",
    "allergies": "Alergias",
    "has_allergies": "Tiene alergias",
@@ -2171,6 +2181,76 @@
     "enrollment_date"
    ],
    "out": "Ingreso"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "phone_display"
+   ],
+   "out": "Teléfono"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "phone_e164"
+   ],
+   "out": "Teléfono (marcado)"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "whatsapp_number"
+   ],
+   "out": "WhatsApp"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "contact_email"
+   ],
+   "out": "Correo de contacto"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "address"
+   ],
+   "out": "Dirección"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "maps_url"
+   ],
+   "out": "Enlace de Google Maps"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "office_hours"
+   ],
+   "out": "Horario de oficina"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "video_url"
+   ],
+   "out": "Video institucional"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "hero_video_url"
+   ],
+   "out": "Video del hero"
+  },
+  {
+   "fn": "fieldLabel",
+   "args": [
+    "sep_incorporations"
+   ],
+   "out": "Incorporaciones SEP"
   },
   {
    "fn": "fieldLabel",

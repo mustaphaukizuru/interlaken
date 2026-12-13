@@ -106,7 +106,7 @@ export function PaymentsHealthPanel() {
       <Card className="mb-6" role="region" aria-label="Salud de pagos">
         <ErrorState
           title="No se pudo consultar la salud de pagos"
-          description="No pudimos conectar con el servidor. Los pagos pueden estar funcionando: intente de nuevo."
+          description="No se pudo conectar. Los pagos pueden estar funcionando: revise su conexión e intente de nuevo."
           onRetry={() => refetch()}
         />
       </Card>

@@ -13,7 +13,7 @@ interface Props {
  */
 export function ErrorState({
   title = 'No se pudo cargar la información',
-  description = 'No pudimos conectar con el servidor. Intente de nuevo.',
+  description = 'No se pudo conectar. Revise su conexión e intente de nuevo.',
   onRetry,
 }: Props) {
   return (
