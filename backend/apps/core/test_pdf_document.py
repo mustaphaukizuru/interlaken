@@ -223,12 +223,18 @@ def test_receipt_dates_read_in_spanish_mexico_city_time(api_client):
                                related_topup=topup, status=Payment.Status.SUCCESS,
                                created_at=datetime(2026, 11, 18, 19, 47, tzinfo=ZoneInfo('UTC')))  # 13:47
     api_client.force_authenticate(parent)
-    r = api_client.get(reverse('payment-receipt', args=[p.pk]))
+    # The page foot prints when the PDF was made, by the server's clock. Pinned:
+    # run at 19:47 in Mexico City, that foot read «19:47» and the last line
+    # below failed (CI, 2026-12-12), one minute of every day.
+    printed_at = datetime(2026, 11, 20, 16, 5, tzinfo=ZoneInfo('UTC'))                 # 10:05 in Mexico City
+    with mock.patch('django.utils.timezone.now', return_value=printed_at):
+        r = api_client.get(reverse('payment-receipt', args=[p.pk]))
     assert r.status_code == 200 and f'comprobante_{p.pk}.pdf' in r['Content-Disposition']
     pdf = r.content
     assert_well_formed(pdf)
     assert has_text(pdf, '18 nov 2026, 13:47')
     assert has_text(pdf, 'aplicado el 19 nov 2026, 07:30')
+    assert has_text(pdf, 'Generado el 20/11/2026 10:05')
     # Never the ISO form or the UTC clock.
     assert b'2026-11-18' not in pdf and not has_text(pdf, '19:47')
 
