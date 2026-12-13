@@ -39,13 +39,17 @@ const HARD_FAILURES = ['declined', 'config_error', 'auth_3ds', 'card_invalid', '
  *  Bulk actions are export-only: payment state belongs to Banorte's settled result. */
 const COLUMNS: Column<Payment>[] = [
   {
-    id: 'student', header: 'Alumno', sortKey: 'student', hideable: false, minWidth: 160, className: 'font-medium text-ink',
+    id: 'student', header: 'Alumno', sortKey: 'student', hideable: false, minWidth: 160, className: 'font-medium text-ink', card: 'title',
+    // A payment with no pupil on it still needs a name on its card.
+    cardCell: (p) => (p.student_id
+      ? <Link to={`/admin/cafeteria/${p.student_id}`}>{displayName(p.student_name)}</Link>
+      : p.payer_name || p.payer_email || `Pago #${p.id}`),
     cell: (p) => p.student_id
       ? <Link to={`/admin/cafeteria/${p.student_id}`} className="hover:text-purple hover:underline">{displayName(p.student_name)}</Link>
       : '—',
   },
   {
-    id: 'status', header: 'Estado', sortKey: 'status', minWidth: 120,
+    id: 'status', header: 'Estado', sortKey: 'status', minWidth: 120, card: 'status',
     cell: (p) => {
       const meta = paymentStatusMeta(p);
       return (
@@ -61,13 +65,20 @@ const COLUMNS: Column<Payment>[] = [
       );
     },
   },
-  { id: 'amount', header: 'Monto', sortKey: 'amount', align: 'right', hideable: false, minWidth: 110, className: 'font-semibold text-ink', cell: (p) => formatMXN(p.amount) },
+  { id: 'amount', header: 'Monto', sortKey: 'amount', align: 'right', hideable: false, minWidth: 110, className: 'font-semibold text-ink', card: 'figure', cell: (p) => formatMXN(p.amount) },
   {
-    id: 'date', header: 'Fecha', sortKey: 'date', hideable: false, minWidth: 150, className: 'whitespace-nowrap text-muted',
+    id: 'date', header: 'Fecha', sortKey: 'date', hideable: false, minWidth: 150, className: 'whitespace-nowrap text-muted', card: 'meta',
     cell: (p) => shortDateTime(p.created_at),
   },
   {
-    id: 'payer', header: 'Pagó', minWidth: 160, className: 'text-xs',
+    id: 'payer', header: 'Pagó', minWidth: 160, className: 'text-xs', card: 'detail',
+    // Name and address, as the table shows them (a payment with no pupil
+    // already has the name as its card's title: only the address is left).
+    cardCell: (p) => {
+      const who = [p.payer_name, p.payer_email].filter(Boolean) as string[];
+      const rest = p.student_id ? who : who.slice(1);
+      return rest.length ? <span className="[overflow-wrap:anywhere]">{rest.join(' · ')}</span> : null;
+    },
     cell: (p) => (p.payer_name || p.payer_email ? (
       <span className="block">
         <span className="block text-ink">{p.payer_name || p.payer_email}</span>
@@ -206,7 +217,7 @@ export default function AdminPayments() {
         />
       </div>
 
-      <Card>
+      <Card className="card--flush-phone">
         <DataTable<Payment>
           tableId="payments"
           columns={COLUMNS}

@@ -208,13 +208,16 @@ function CasesSection() {
 
   const columns: Column<CaseRow>[] = [
     {
-      id: 'child', header: 'Alumno', sortKey: 'child', hideable: false, minWidth: 150,
+      id: 'child', header: 'Alumno', sortKey: 'child', hideable: false, minWidth: 130, card: 'title',
       cell: (c) => (
         <Link to={`/admin/admisiones/${c.id}`} className="font-semibold text-ink hover:text-purple hover:underline">{displayName(c.child_name)}</Link>
       ),
+      cardCell: (c) => <Link to={`/admin/admisiones/${c.id}`}>{displayName(c.child_name)}</Link>,
     },
     {
-      id: 'parent', priority: 'low', header: 'Tutor', minWidth: 140,
+      // On a phone the tutor is a line of the card: who to call was not on it before.
+      id: 'parent', priority: 'low', header: 'Tutor', minWidth: 140, card: 'detail',
+      cardCell: (c) => [displayName(c.parent_name), c.parent_phone].filter(Boolean).join(' · '),
       cell: (c) => (
         <>
           <div className="text-ink">{displayName(c.parent_name)}</div>
@@ -223,7 +226,8 @@ function CasesSection() {
       ),
     },
     {
-      id: 'grade', header: 'Grado y ciclo', minWidth: 105,
+      id: 'grade', header: 'Grado y ciclo', minWidth: 105, card: 'meta',
+      cardCell: (c) => [c.grade_applying, c.cycle].filter(Boolean).join(' · '),
       cell: (c) => (
         <>
           <div className="whitespace-nowrap text-muted">{c.grade_applying}</div>
@@ -231,13 +235,13 @@ function CasesSection() {
         </>
       ),
     },
-    { id: 'stage', header: 'Etapa', sortKey: 'stage', minWidth: 130, cell: (c) => <StageChip stage={c.stage} outcome={c.closed_outcome_label} short /> },
+    { id: 'stage', header: 'Etapa', sortKey: 'stage', minWidth: 130, card: 'status', cell: (c) => <StageChip stage={c.stage} outcome={c.closed_outcome_label} short /> },
     {
-      id: 'next', header: 'Siguiente paso', minWidth: 150,
+      id: 'next', header: 'Siguiente paso', minWidth: 120, card: 'detail',
       cell: (c) => (c.next_action ? <span className="text-sm text-ink">{c.next_action.label}</span> : ''),
     },
     {
-      id: 'waiting', priority: 'low', header: 'En la etapa', sortKey: 'stage_changed_at', minWidth: 90,
+      id: 'waiting', priority: 'low', header: 'En la etapa', sortKey: 'stage_changed_at', minWidth: 90, card: 'figure', cardEmpty: 'none',
       cell: (c) => (c.stage === 'inscrito' || c.stage === 'cerrado' ? '' : (
         <span className={`inline-flex items-center gap-1 whitespace-nowrap ${isStale(c.days_waiting) ? 'font-semibold text-amber' : 'text-muted'}`}>
           {isStale(c.days_waiting) && <Clock size={13} aria-hidden="true" />}
@@ -252,7 +256,7 @@ function CasesSection() {
   const filtered = !!(filters.q || filters.stage || filters.level || filters.cycle || filters.from || filters.to);
 
   return (
-    <Card>
+    <Card className="card--flush-phone">
       <InPageHeader slot="crear">
         <Button type="button" onClick={() => setCreating(true)}>
           <UserPlus size={16} aria-hidden="true" /> Nuevo prospecto
@@ -379,17 +383,17 @@ function RegistrationsSection({ onReview }: { onReview: (id: number) => void }) 
   const selectedIds = selection.ids.map(Number);
 
   const columns: Column<RegistrationRow>[] = [
-    { id: 'child', header: 'Alumno', sortKey: 'child', hideable: false, minWidth: 160, className: 'font-medium text-ink', cell: (r) => displayName(r.child_name) },
+    { id: 'child', header: 'Alumno', sortKey: 'child', hideable: false, minWidth: 160, className: 'font-medium text-ink', card: 'title', cell: (r) => displayName(r.child_name) },
     {
-      id: 'status', header: 'Estado', sortKey: 'status', minWidth: 120,
+      id: 'status', header: 'Estado', sortKey: 'status', minWidth: 120, card: 'status',
       cell: (r) => { const meta = STATUS_BADGE[r.status] ?? STATUS_BADGE.draft; return <Badge variant={meta.variant}>{meta.label}</Badge>; },
     },
-    { id: 'submitted', header: 'Enviada', sortKey: 'submitted_at', minWidth: 110, className: 'text-subtle whitespace-nowrap', cell: (r) => fmtDate(r.submitted_at) },
-    { id: 'grade', header: 'Grado', minWidth: 110, className: 'whitespace-nowrap text-muted', cell: (r) => r.grade_applying },
+    { id: 'submitted', header: 'Enviada', sortKey: 'submitted_at', minWidth: 110, className: 'text-subtle whitespace-nowrap', card: 'detail', cell: (r) => fmtDate(r.submitted_at) },
+    { id: 'grade', header: 'Grado', minWidth: 110, className: 'whitespace-nowrap text-muted', card: 'meta', cell: (r) => r.grade_applying },
     { id: 'level', header: 'Nivel', sortKey: 'level', minWidth: 100, defaultHidden: true, className: 'text-muted capitalize', cell: (r) => r.level || '—' },
     { id: 'cycle', header: 'Ciclo', minWidth: 100, defaultHidden: true, className: 'text-muted whitespace-nowrap', cell: (r) => r.cycle },
     {
-      id: 'parent', priority: 'low', header: 'Tutor', minWidth: 180,
+      id: 'parent', priority: 'low', header: 'Tutor', minWidth: 180, card: 'detail', cardCell: (r) => r.parent1_name,
       cell: (r) => (
         <>
           <div className="text-muted">{r.parent1_name}</div>
@@ -398,13 +402,13 @@ function RegistrationsSection({ onReview }: { onReview: (id: number) => void }) 
       ),
     },
     { id: 'curp', header: 'CURP', minWidth: 150, defaultHidden: true, className: 'font-mono text-xs text-subtle', cell: (r) => r.child_curp || '—' },
-    { id: 'docs', priority: 'low', header: 'Docs', label: 'Documentos verificados', align: 'right', minWidth: 70, className: 'text-muted', cell: (r) => `${r.doc_verified}/${r.doc_count}` },
+    { id: 'docs', priority: 'low', header: 'Docs', label: 'Documentos verificados', align: 'right', minWidth: 70, className: 'text-muted', card: 'figure', cardLabel: 'Documentos', cell: (r) => `${r.doc_verified}/${r.doc_count}` },
     { id: 'created', header: 'Creada', sortKey: 'created_at', minWidth: 110, defaultHidden: true, className: 'text-subtle whitespace-nowrap', cell: (r) => fmtDate(r.created_at) },
     { id: 'updated', header: 'Actualizada', sortKey: 'updated_at', minWidth: 110, defaultHidden: true, className: 'text-subtle whitespace-nowrap', cell: (r) => fmtDate(r.updated_at) },
   ];
 
   return (
-    <Card>
+    <Card className="card--flush-phone">
       <p className="mb-3 text-sm text-muted">Expedientes de inscripción para revisión y verificación de documentos.</p>
       <InPageHeader slot="lista">
         <ExportMenu filenamePrefix="inscripciones" selectedCount={selection.count} fetch={fetchExport} extraItems={fichaExtras} />

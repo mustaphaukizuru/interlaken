@@ -589,7 +589,13 @@ function RosterTab() {
 // ── Movimientos (every student's ledger) ─────────────────────────────────────
 const TX_COLUMNS: Column<AdminTransaction>[] = [
   {
-    id: 'student', header: 'Alumno', sortKey: 'student', minWidth: 170, className: 'font-medium text-ink',
+    id: 'student', header: 'Alumno', sortKey: 'student', minWidth: 170, className: 'font-medium text-ink', card: 'title',
+    cardCell: (t) => (
+      <span className="flex flex-wrap items-center gap-1.5">
+        <Link to={`/admin/cafeteria/${t.student_id}`}>{displayName(t.student_name)}</Link>
+        {t.student_tipo === 'personal' && <PersonalTag />}
+      </span>
+    ),
     cell: (t) => (
       <span className="block">
         <span className="flex flex-wrap items-center gap-1.5">
@@ -602,11 +608,11 @@ const TX_COLUMNS: Column<AdminTransaction>[] = [
   },
   // C5: which way the money went, in words and an arrow (not a «✓ Recarga» pill),
   // and every amount signed: «+$200.00» in green, «−$60.00» in ink.
-  { id: 'type', header: 'Tipo', sortKey: 'type', cell: (t) => <MovementType type={t.transaction_type} sign={movementSign(t)} label={t.type_display} /> },
-  { id: 'amount', header: 'Monto', sortKey: 'amount', align: 'right', hideable: false, className: 'font-semibold', cell: (t) => <MovementAmount amount={t.amount} sign={movementSign(t)} /> },
+  { id: 'type', header: 'Tipo', sortKey: 'type', card: 'status', cell: (t) => <MovementType type={t.transaction_type} sign={movementSign(t)} label={t.type_display} /> },
+  { id: 'amount', header: 'Monto', sortKey: 'amount', align: 'right', hideable: false, className: 'font-semibold', card: 'figure', cell: (t) => <MovementAmount amount={t.amount} sign={movementSign(t)} /> },
   { id: 'balance', priority: 'low', header: 'Saldo después', sortKey: 'balance', align: 'right', className: 'text-muted', cell: (t) => <BalanceAfter t={t} /> },
-  { id: 'date', header: 'Fecha', sortKey: 'date', hideable: false, minWidth: 150, className: 'whitespace-nowrap text-muted', cell: (t) => fmtDate(t.date) },
-  { id: 'description', priority: 'low', header: 'Descripción', className: 'text-muted', truncate: 280, cell: (t) => t.description },
+  { id: 'date', header: 'Fecha', sortKey: 'date', hideable: false, minWidth: 150, className: 'whitespace-nowrap text-muted', card: 'meta', cell: (t) => fmtDate(t.date) },
+  { id: 'description', priority: 'low', header: 'Descripción', className: 'text-muted', truncate: 280, card: 'detail', cardLabel: 'Detalle', cardCell: (t) => t.description, cell: (t) => t.description },
   { id: 'receipt', header: 'Recibo', defaultHidden: true, className: 'font-mono text-xs text-subtle', cell: (t) => t.loyverse_receipt_id || '—' },
 ];
 
@@ -646,7 +652,7 @@ function MovementsTab() {
   });
 
   return (
-    <Card>
+    <Card className="card--flush-phone">
       <DataTable<AdminTransaction>
         tableId="cafeteria-transactions"
         columns={TX_COLUMNS}
