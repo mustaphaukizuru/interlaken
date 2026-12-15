@@ -53,7 +53,7 @@ describe('StudentFormModal', () => {
     const onClose = vi.fn();
     renderWithProviders(<StudentFormModal open onClose={onClose} />);
     await userEvent.click(screen.getByRole('radio', { name: 'Personal del colegio' }));
-    expect(screen.getByRole('heading', { name: 'Nuevo personal del colegio' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Agregar persona al personal' })).toBeInTheDocument();
     expect(screen.queryByLabelText(/grado/i)).toBeNull();
     expect(screen.queryByLabelText(/^grupo/i)).toBeNull();
     await userEvent.type(screen.getByLabelText(/^nombre\(s\)/i), 'Rosa');

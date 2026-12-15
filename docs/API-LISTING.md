@@ -371,7 +371,7 @@ Public: `GET /content/calendar.ics` (published events from one year back, all-da
 | Search | `email`, `first_name`, `last_name` |
 | Ordering | `name`, `email`, `role`, `is_active`, `last_login`, `date_joined`; default active first, then role, then name |
 | Filters | `role` = `rol` (admin, staff); `active` = `activo` (1 / 0) |
-| Export | `GET .../admin/staff/export/` CSV, XLSX, PDF (GET only): Nombre, Correo, Rol, Activo, Superusuario, Contraseña asignada, Último acceso, Alta. Entity `staff`. |
+| Export | `GET .../admin/staff/export/` CSV, XLSX, PDF (GET only): Nombre, Correo, Rol, Activo, Acceso total, Contraseña asignada, Último acceso, Alta. Entity `staff`. |
 | Bulk | `POST .../admin/staff/bulk/`, entity `accounts.user`: `deactivate` (revokes refresh tokens), `reactivate`. Per row: superusers and non-staff accounts skipped, own account skipped, the last active admin fails. No delete. |
 | Import | Invite: `POST .../admin/staff/import/`, template `.../import/template/`, entity `staff`. Columns `correo`*, `nombre`*, `apellidos`, `rol` (staff / admin, labels accepted). Match on `correo`: creates accounts without a usable password; an existing staff account is `omitir`; an address that belongs to a family, student or superuser is an error. |
 

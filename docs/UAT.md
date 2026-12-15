@@ -147,7 +147,7 @@ Estos controles son iguales en todas las tablas de Dirección. Pruébelos una ve
 
 7.9. Revisar expediente: marcar varios documentos y **Rechazar seleccionados** con motivo: la familia recibe un solo correo con la lista. El estado de la revisión solo ofrece los cambios permitidos; "Inscripción Completa" se logra con Convertir en alumno en el pipeline.
 
-7.10. Pipeline: muestra los activos y los completados de los últimos 90 días; "Ver todos" lleva a la lista de inscripciones.
+7.10. Tablero de admisiones: muestra los activos y los completados de los últimos 90 días; "Ver todos" lleva a la lista de inscripciones.
 
 ## 8. Visitas (Data Ops fase 5) (15 min)
 

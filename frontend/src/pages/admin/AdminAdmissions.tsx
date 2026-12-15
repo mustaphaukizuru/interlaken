@@ -116,7 +116,7 @@ export default function AdminAdmissions() {
         secondary={(
           <>
             <Link to="/admin/admisiones/pipeline" className="btn-secondary">
-              <KanbanSquare size={16} aria-hidden="true" /> Pipeline
+              <KanbanSquare size={16} aria-hidden="true" /> Tablero
             </Link>
             <button type="button" onClick={() => setBecasOpen(true)} className="btn-secondary">
               <BadgePercent size={16} aria-hidden="true" /> Exportar becas y descuentos

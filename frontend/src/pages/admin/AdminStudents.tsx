@@ -475,7 +475,7 @@ function Roster({ personal }: { personal: boolean }) {
             : 'Todos los alumnos, con su grado, estado y saldo de cafetería.'}
           primary={(
             <Button onClick={() => setCreateOpen(true)}>
-              <Plus size={16} aria-hidden="true" /> {personal ? 'Nuevo personal' : 'Nuevo alumno'}
+              <Plus size={16} aria-hidden="true" /> {personal ? 'Agregar persona' : 'Nuevo alumno'}
             </Button>
           )}
           secondary={(

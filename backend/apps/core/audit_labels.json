@@ -335,7 +335,7 @@
    "email": "Correo",
    "role": "Rol",
    "is_staff": "Consola",
-   "is_superuser": "Superusuario",
+   "is_superuser": "Acceso total",
    "staff_areas": "Áreas",
    "staff_title": "Puesto",
    "puesto": "Puesto",
@@ -2047,7 +2047,7 @@
    "args": [
     "is_superuser"
    ],
-   "out": "Superusuario"
+   "out": "Acceso total"
   },
   {
    "fn": "fieldLabel",
