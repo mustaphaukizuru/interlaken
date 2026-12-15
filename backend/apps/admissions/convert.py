@@ -32,7 +32,7 @@ from .models import Registration
 NOT_APPROVED = "Apruebe la solicitud antes de convertirla en alumno."
 CONCURRENT = (
     "Otro proceso convirtió este expediente o tomó esa matrícula al mismo "
-    "tiempo. Recargue el pipeline y revise antes de reintentar."
+    "tiempo. Recargue el tablero y revise antes de reintentar."
 )
 
 

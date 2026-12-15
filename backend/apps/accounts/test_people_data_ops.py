@@ -121,7 +121,7 @@ class TestStaffBulk:
         reasons = {s["id"]: s["reason"] for s in plan["skipped"]}
         assert reasons[carlos.id] == "Ya está desactivada."
         assert reasons[admin.id] == "No puede desactivar su propia cuenta."
-        assert "personal" in reasons[parent.id] and "superusuario" in reasons[root.id]
+        assert "personal" in reasons[parent.id] and "acceso total" in reasons[root.id]
         body = self._post(c, "deactivate", ids).data
         assert body["ok"] == 2
         berta.refresh_from_db()

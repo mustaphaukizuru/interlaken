@@ -220,7 +220,7 @@ STAFF_ORDERING = {
 
 def _guard_target(request, target):
     if target.is_superuser:
-        return 'Las cuentas superusuario se administran desde el panel técnico.'
+        return 'Las cuentas con acceso total se administran desde el panel técnico.'
     if target.role not in STAFF_ROLES:
         return 'Solo se administran cuentas del personal aquí.'
     return None
@@ -241,7 +241,7 @@ FAMILY_LOGIN_REFUSED = (
     'Ese correo es de una familia o de un alumno: no puede ser usuario de la consola. '
     'Invite a la persona con otro correo, por ejemplo el del colegio.'
 )
-SUPERUSER_REFUSED = 'Las cuentas superusuario se administran desde el panel técnico.'
+SUPERUSER_REFUSED = 'Las cuentas con acceso total se administran desde el panel técnico.'
 
 
 def console_grant_refusal(user) -> tuple[str | None, str | None]:
@@ -369,7 +369,7 @@ class StaffExportView(AdminExportMixin, StaffListCreateView):
                 ', '.join(AREAS[a][0] for a in AREAS if a in (u.staff_areas or [])) or '—'),
                 width=40),
             Col('is_active', 'Activo', width=8, fmt='bool'),
-            Col('is_superuser', 'Superusuario', width=8, fmt='bool'),
+            Col('is_superuser', 'Acceso total', width=12, fmt='bool'),
             Col('has_password', 'Contraseña asignada', lambda u: u.has_usable_password(),
                 width=10, fmt='bool'),
             Col('last_login', 'Último acceso', width=17, fmt='datetime'),
@@ -478,8 +478,8 @@ class StaffDetailView(APIView):
 ADMIN_RESET_REFUSED = (
     'No se puede generar la contraseña de otra cuenta administradora: quien la '
     'reescribe se apropiaría de esa cuenta. Un administrador con correo del colegio '
-    'entra con «Continuar con Google»; si perdió el acceso, un superusuario restablece '
-    'su contraseña desde el panel técnico.'
+    'entra con «Continuar con Google»; si perdió el acceso, una persona con acceso total '
+    'restablece su contraseña desde el panel técnico.'
 )
 
 

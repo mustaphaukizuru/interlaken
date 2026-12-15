@@ -90,7 +90,7 @@ export function AdmissionTemplatesCard() {
     .filter(Boolean).join(' ');
 
   return (
-    <Card title="Plantillas de admisiones" subtitle="El correo que se envía con «Pedir documentos» desde el pipeline y la lista de documentos.">
+    <Card title="Plantillas de admisiones" subtitle="El correo que se envía con «Pedir documentos» desde el tablero y la lista de documentos.">
       <div className="space-y-2">
         <label className="block font-semibold text-ink" htmlFor="tpl-missing">Documentos faltantes</label>
         <PlaceholderChips placeholders={placeholders} label="Documentos faltantes" onInsert={insert} />

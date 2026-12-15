@@ -229,7 +229,7 @@ export const FIELD_LABEL: Record<string, string> = {
   transaction_type: 'Tipo de movimiento', status: 'Estado', state: 'Estado', bulk: 'Acción masiva', deleted: 'Eliminados',
   is_active: 'Puede entrar', archived: 'Archivado', via: 'Vía', outcome: 'Resultado',
   first_name: 'Nombre', last_name: 'Apellidos', name: 'Nombre', email: 'Correo', role: 'Rol',
-  is_staff: 'Consola', is_superuser: 'Superusuario', staff_areas: 'Áreas', staff_title: 'Puesto', puesto: 'Puesto', tipo: 'Tipo',
+  is_staff: 'Consola', is_superuser: 'Acceso total', staff_areas: 'Áreas', staff_title: 'Puesto', puesto: 'Puesto', tipo: 'Tipo',
   password: 'Contraseña', sessions_revoked: 'Sesiones cerradas', notify_email: 'Correo para avisos', attached_login: 'Acceso vinculado',
   student_id: 'Matrícula', loyverse_id: 'Loyverse', grade: 'Grado', group: 'Grupo', family: 'Familia', student: 'Alumno', students: 'Alumnos',
   birth_date: 'Nacimiento', curp: 'CURP', emergency_phone: 'Tel. de emergencia', enrollment_date: 'Ingreso',

@@ -48,7 +48,7 @@ export default function AdminPipeline() {
   return (
     <>
       <PageHeader
-        title="Pipeline de admisiones"
+        title="Tablero de admisiones"
         subtitle="Cada expediente en su etapa, del primer informe a la inscripción. Toque una tarjeta para abrir su expediente."
         secondary={(
           <Link to="/admin/admisiones" className="btn-secondary">

@@ -162,8 +162,8 @@ class AdminSetPasswordView(APIView):
                            'administradora desde aquí: un administrador que reescribe '
                            'la contraseña de otro se apropiaría de esa cuenta. '
                            'Un administrador con correo del colegio entra con '
-                           '«Continuar con Google»; si perdió el acceso, un '
-                           'superusuario restablece su contraseña desde el panel técnico.'},
+                           '«Continuar con Google»; si perdió el acceso, una '
+                           'persona con acceso total restablece su contraseña desde el panel técnico.'},
                 status=status.HTTP_403_FORBIDDEN,
             )
 

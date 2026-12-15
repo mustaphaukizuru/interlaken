@@ -507,7 +507,7 @@ describe('AdminStudents · Personal', () => {
     expect(screen.getByText('Solo cafetería')).toBeInTheDocument();
     expect(screen.getByText('Admisiones, Visitas y agenda, Mensajes y formularios')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Rosa Lince' })).toHaveAttribute('href', '/admin/personal/51');
-    expect(screen.getByRole('button', { name: /Nuevo personal/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Agregar persona' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Puesto' })).toHaveValue('docente');
   });
 

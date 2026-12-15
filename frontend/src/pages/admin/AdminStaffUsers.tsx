@@ -141,7 +141,7 @@ export default function AdminStaffUsers() {
             {displayName(u.full_name) || u.email}
           </button>
           {u.id === me?.id && <span className="text-xs font-normal text-subtle">(usted)</span>}
-          {u.is_superuser && <Badge variant="warning">Superusuario</Badge>}
+          {u.is_superuser && <Badge variant="warning">Acceso total</Badge>}
           {/* The address under the name: the account's identity, without a column of its own. */}
           {u.full_name && <span className="block w-full truncate text-xs text-subtle" title={u.email}>{u.email}</span>}
           {/* Their staff wallet lives on this same login (Personal, 2026-11-25). */}
@@ -165,7 +165,7 @@ export default function AdminStaffUsers() {
       id: 'role', header: 'Rol', sortKey: 'role', minWidth: 130, card: 'meta',
       // On a phone the role is plain words, with the address that identifies the
       // account: one badge per card (its state), not three.
-      cardCell: (u) => [ROLE[u.role] ?? u.role, u.is_superuser ? 'Superusuario' : '', u.full_name ? u.email : ''].filter(Boolean).join(' · '),
+      cardCell: (u) => [ROLE[u.role] ?? u.role, u.is_superuser ? 'Acceso total' : '', u.full_name ? u.email : ''].filter(Boolean).join(' · '),
       cell: (u) => <Badge variant={u.role === 'admin' ? 'info' : 'neutral'}>{ROLE[u.role] ?? u.role}</Badge>,
     },
     {
@@ -223,7 +223,7 @@ export default function AdminStaffUsers() {
     <>
       <PageHeader
         title="Usuarios del personal"
-        subtitle="Quién puede entrar a la consola y a qué áreas. Las cuentas superusuario se gestionan en el panel técnico."
+        subtitle="Quién puede entrar a la consola y a qué áreas. Las cuentas con acceso total se gestionan en el panel técnico."
         primary={<Button onClick={() => setInviteOpen(true)}><Plus size={16} aria-hidden="true" /> Invitar</Button>}
         secondary={(
           <>
@@ -553,9 +553,9 @@ function SuperuserNotice({ user, onClose }: { user: StaffUser; onClose: () => vo
       <dl className="grid gap-3 rounded-md bg-cream-2 p-4 text-sm">
         <div><dt className="text-xs font-semibold uppercase tracking-wide text-subtle">Nombre</dt><dd className="mt-0.5 text-ink">{user.full_name || '—'}</dd></div>
         <div><dt className="text-xs font-semibold uppercase tracking-wide text-subtle">Correo</dt><dd className="mt-0.5 break-all text-ink">{user.email}</dd></div>
-        <div><dt className="text-xs font-semibold uppercase tracking-wide text-subtle">Rol</dt><dd className="mt-0.5 text-ink">{ROLE[user.role] ?? user.role} · Superusuario</dd></div>
+        <div><dt className="text-xs font-semibold uppercase tracking-wide text-subtle">Rol</dt><dd className="mt-0.5 text-ink">{ROLE[user.role] ?? user.role} · Acceso total</dd></div>
       </dl>
-      <p className="text-sm text-muted">Las cuentas superusuario se administran desde el panel técnico: aquí no se pueden cambiar.</p>
+      <p className="text-sm text-muted">Las cuentas con acceso total se administran desde el panel técnico: aquí no se pueden cambiar.</p>
       <div className="flex justify-end">
         <Button type="button" onClick={onClose} className="min-h-[44px]">Cerrar</Button>
       </div>

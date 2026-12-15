@@ -66,7 +66,7 @@ export const navGroupsByRole: Record<Role, NavGroup[]> = {
         { icon: Briefcase,     label: 'Personal',   to: '/admin/personal' },
         { icon: House,         label: 'Familias',   to: '/admin/familias' },
         { icon: ClipboardList, label: 'Admisiones', to: '/admin/admisiones', end: true, badgeKey: 'admisiones' },
-        { icon: KanbanSquare, label: 'Pipeline', to: '/admin/admisiones/pipeline' },
+        { icon: KanbanSquare, label: 'Tablero', to: '/admin/admisiones/pipeline' },
         { icon: FolderCheck, label: 'Documentos requeridos', to: '/admin/admisiones/documentos' },
         // The red dot counts the people coming (every standing visit from today
         // on); «Por cerrar», past visits nobody marked «Asistió» / «No asistió»

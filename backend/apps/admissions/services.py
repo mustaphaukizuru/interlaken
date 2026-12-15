@@ -62,7 +62,7 @@ def change_status(
         from rest_framework.exceptions import ValidationError
 
         raise ValidationError(
-            {"status": ["La inscripción se completa con «Convertir en alumno» en el pipeline."]}
+            {"status": ["La inscripción se completa con «Convertir en alumno» en el tablero."]}
         )
     assert_transition(entity, current, target, note=note or "")
     stage = getattr(instance, "stage", None)

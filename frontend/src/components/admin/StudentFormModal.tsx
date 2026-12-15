@@ -73,7 +73,7 @@ export function StudentFormModal({ open, onClose, student, onSaved, defaultTipo 
   const staff = tipo === 'personal';
   const title = editing
     ? (staff ? 'Editar personal' : 'Editar alumno')
-    : (staff ? 'Nuevo personal del colegio' : 'Nuevo alumno');
+    : (staff ? 'Agregar persona al personal' : 'Nuevo alumno');
   // A roster row carries no medical fields: editing from it would show blanks
   // (and once saved them over the real allergies). Load the file first, the
   // same query the student page uses.
