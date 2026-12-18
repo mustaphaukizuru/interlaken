@@ -110,7 +110,15 @@ TEMPLATES = [
 # (development.py); no MySQL driver is installed.
 _DB_ENGINE = env('DB_ENGINE', default='django.db.backends.postgresql')
 if 'postgresql' in _DB_ENGINE or 'postgres' in _DB_ENGINE:
-    _DB_OPTIONS = {'sslmode': env('DB_SSLMODE', default='require')}
+    _DB_OPTIONS = {
+        'sslmode': env('DB_SSLMODE', default='require'),
+        # TCP keepalives: a connection the network or the pooler dropped while
+        # idle is noticed by the operating system instead of on the next query.
+        'keepalives': 1,
+        'keepalives_idle': 30,
+        'keepalives_interval': 10,
+        'keepalives_count': 3,
+    }
 else:
     _DB_OPTIONS = {}
 DATABASES = {
@@ -128,6 +136,12 @@ DATABASES = {
         # can hand each query a different server connection, so persistent
         # connections and server-side cursors both break.
         'CONN_MAX_AGE': env.int('CONN_MAX_AGE', default=60),
+        # Before a request reuses a persistent connection, check it still works
+        # and open a new one if not. Without it, a connection the remote side had
+        # closed failed the request: «SSL connection has been closed unexpectedly»
+        # (a 500 on /api/v1/core/badges/ on 2026-12-16, a 503 from /healthz on
+        # 2026-12-17). The check costs nothing on a fresh connection.
+        'CONN_HEALTH_CHECKS': True,
         'OPTIONS': _DB_OPTIONS,
     }
 }
