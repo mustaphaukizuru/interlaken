@@ -1119,6 +1119,21 @@ export interface ContactMessage {
   confirmation?: { sent: boolean; to: string; reason: '' | 'already_sent' | 'no_data' | 'failed' };
 }
 
+export type StatusLevel = 'ok' | 'warning' | 'problem';
+/** apps/core/system_status.py: plain words, no personal data. */
+export interface SystemStatus {
+  level: StatusLevel;
+  title: string;
+  checked_at: string;
+  items: { key: string; label: string; level: StatusLevel; text: string; at: string | null }[];
+  errors: {
+    days: number;
+    server: number;
+    browser: number;
+    recent: { summary: string; where: string; source: 'server' | 'browser'; count: number; last_at: string }[];
+  };
+}
+
 export const coreApi = {
   /** Audit export (Data Ops C3): same filters and ordering as the list, plus `fmt` and `ids`. */
   exportAuditLog: (params: ExportParams) =>
@@ -1136,6 +1151,8 @@ export const coreApi = {
     api.post<BulkResult>('/core/admin/contact-messages/bulk/', body),
   /** Live sidebar counters (BACKLOG P1-E3). */
   getBadges: () => api.get<Record<string, number>>('/core/badges/'),
+  /** «Estado del sistema» (accounts with «Acceso total»). */
+  getSystemStatus: () => api.get<SystemStatus>('/core/admin/system-status/'),
   /** Read-only admin audit log (append-only), paginated + filterable. */
   getAuditLog: (params?: {
     page?: number;
