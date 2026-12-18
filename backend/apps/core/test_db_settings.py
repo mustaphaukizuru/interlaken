@@ -13,6 +13,8 @@ def _production_db(**env):
         "DB_ENGINE": "django.db.backends.postgresql",
         "DB_NAME": "x",
         "DB_HOST": "db.example",
+        # Pinned: CI's PostgreSQL job sets DB_SSLMODE=disable for its local server.
+        "DB_SSLMODE": "require",
         **env,
     }
     with mock.patch.dict(os.environ, values):
