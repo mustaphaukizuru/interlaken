@@ -116,6 +116,28 @@ class HealthView(APIView):
         )
 
 
+class IsSuperuser(permissions.BasePermission):
+    """Accounts with «Acceso total» (``is_superuser``) only."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_superuser)
+
+
+class SystemStatusView(APIView):
+    """GET /api/v1/core/admin/system-status/ — «Estado del sistema» (2026-12-17).
+
+    Read-only summary of the database, backups, scheduled jobs and the errors of
+    the last 7 days (apps/core/system_status.py). «Acceso total» accounts only.
+    """
+    permission_classes = [IsSuperuser]
+
+    def get(self, request):
+        from .system_status import snapshot
+
+        return Response(snapshot())
+
+
 class AdminAuditLogView(AdminListMixin, generics.ListAPIView):
     """GET /api/v1/core/admin/audit/ — read-only, paginated audit trail (admin).
 

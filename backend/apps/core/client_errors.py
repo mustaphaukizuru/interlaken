@@ -188,6 +188,9 @@ class ClientErrorView(APIView):
                 "alert_fingerprint": f"{kind}|{message[:120]}",
                 "alert_summary": head,
                 "alert_lines": lines,
+                # For «Estado del sistema» (error_log.py): the kind and the page only.
+                "error_kind": kind,
+                "error_page": path or "",
             },
         )
         return Response(status=204)

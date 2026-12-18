@@ -135,3 +135,41 @@ class OpsStatus(models.Model):
     def get(cls, key: str, default=None):
         row = cls.objects.filter(pk=1).first()
         return (row.data or {}).get(key, default) if row else default
+
+
+class ErrorEvent(models.Model):
+    """One kind of error on one day, for «Estado del sistema» (2026-12-17).
+
+    Written by ``apps.core.error_log.ErrorRecordHandler`` for every ERROR the
+    site logs (server and browser reports). It holds no personal data by
+    design: the kind of error in plain words, the page (secret path segments
+    named, no query string), the HTTP status, a count and when it was first and
+    last seen that day. The masked detail goes by email (error_alerts.py); the
+    full trace stays in the server log. Rows older than ``KEEP_DAYS`` are
+    deleted by the handler itself.
+    """
+    KEEP_DAYS = 30
+
+    class Source(models.TextChoices):
+        SERVER = 'server', 'Servidor'
+        BROWSER = 'browser', 'Navegador'
+
+    day = models.DateField()
+    fingerprint = models.CharField(max_length=40)
+    source = models.CharField(max_length=10, choices=Source.choices)
+    summary = models.CharField(max_length=120)
+    where = models.CharField(max_length=160, blank=True)
+    status_code = models.PositiveSmallIntegerField(null=True, blank=True)
+    count = models.PositiveIntegerField(default=1)
+    first_at = models.DateTimeField()
+    last_at = models.DateTimeField()
+
+    class Meta:
+        verbose_name = 'Error registrado'
+        verbose_name_plural = 'Errores registrados'
+        ordering = ['-last_at']
+        constraints = [models.UniqueConstraint(fields=['day', 'fingerprint'], name='core_errorevent_day_fp')]
+        indexes = [models.Index(fields=['-last_at'], name='core_errorevent_last')]
+
+    def __str__(self):
+        return f'{self.day} {self.summary} ×{self.count}'
