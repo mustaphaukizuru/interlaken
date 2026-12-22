@@ -116,12 +116,15 @@ def test_the_handler_never_raises(monkeypatch):
 
 
 def test_production_counts_server_and_browser_errors():
-    from django.conf import settings
+    """Read from the file, like test_client_errors.py: importing production
+    settings needs the live environment, and a module imported earlier in the
+    run can hold another state."""
+    from pathlib import Path
 
-    import config.settings.production  # noqa: F401  (imports cleanly)
-
-    prod = sys.modules["config.settings.production"].LOGGING
-    assert prod["handlers"]["error_record"]["class"] == "apps.core.error_log.ErrorRecordHandler"
-    for name in ("django.request", "apps", "apps.core.client_errors"):
-        assert "error_record" in prod["loggers"][name]["handlers"]
-    assert settings.LOGGING  # the test settings are untouched
+    source = (Path(__file__).resolve().parents[2] / "config/settings/production.py").read_text(
+        encoding="utf-8"
+    )
+    assert "'class': 'apps.core.error_log.ErrorRecordHandler'" in source
+    assert "for _logger in ('django.request', 'apps'):" in source
+    assert "'error_record']" in source
+    assert "_client['handlers'] = [*_client['handlers'], 'error_record']" in source
