@@ -70,6 +70,11 @@ _client = LOGGING['loggers'].setdefault(
 )
 _client['handlers'] = [*_client['handlers'], 'error_record']
 
+# ── «Estado del sistema»: the encrypted daily copy in GitHub ──────────────
+# Where to look for it (apps/core/offsite_github.py). BACKUP_GITHUB_TOKEN in
+# the host's .env only if the repository is private.
+BACKUP_GITHUB_REPO = env('BACKUP_GITHUB_REPO', default='mustaphaukizuru/interlaken')
+
 # ── Rate-limit counter store ──────────────────────────────────────────────
 # django-ratelimit counts in the cache; the default LocMemCache is per-process,
 # so under gunicorn's multiple worker processes each worker keeps its OWN

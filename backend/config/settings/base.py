@@ -360,8 +360,8 @@ if AWS_STORAGE_BUCKET_NAME:
 # A bucket of its own on purpose, never the media bucket above (AWS_*): the
 # site serves media, so that bucket may be public. Nothing here falls back to
 # AWS_* or to default_storage (apps/core/backup_storage.py). Empty bucket = no
-# off-site copy; the console then says «sin copia externa». Setup (Cloudflare
-# R2 or Backblaze B2): docs/DEPLOY_HOSTINGER_VPS.md, "Off-site copy".
+# bucket copy; the console then looks for the GitHub copy (below). Setup
+# (Cloudflare R2 or Backblaze B2): docs/DEPLOY_HOSTINGER_VPS.md, "Off-site copy".
 BACKUP_S3_BUCKET = env('BACKUP_S3_BUCKET', default='')
 BACKUP_S3_ENDPOINT_URL = env('BACKUP_S3_ENDPOINT_URL', default='')
 BACKUP_S3_ACCESS_KEY_ID = env('BACKUP_S3_ACCESS_KEY_ID', default='')
@@ -370,6 +370,13 @@ BACKUP_S3_REGION = env('BACKUP_S3_REGION', default='')
 BACKUP_S3_PREFIX = env('BACKUP_S3_PREFIX', default='interlaken-db')
 # Encrypted dumps kept in the bucket (newest by name); older ones are deleted.
 BACKUP_S3_KEEP = env.int('BACKUP_S3_KEEP', default=30)
+# The encrypted daily copy GitHub Actions makes (.github/workflows/db-backup.yml).
+# «Estado del sistema» asks GitHub for the newest one (apps/core/offsite_github.py).
+# Empty = do not ask (tests, development); production names the repository. The
+# token is needed only for a private repository: fine-grained, read-only
+# "Actions" on that one repository.
+BACKUP_GITHUB_REPO = env('BACKUP_GITHUB_REPO', default='')
+BACKUP_GITHUB_TOKEN = env('BACKUP_GITHUB_TOKEN', default='')
 
 # ── EMAIL ─────────────────────────────────────────────────
 # Env-driven so the documented EMAIL_BACKEND key works (development.py still
