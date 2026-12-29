@@ -3,12 +3,15 @@ core/system_status.py — «Estado del sistema», the console card for accounts
 with «Acceso total» (2026-12-17).
 
 One read of what the site already records: the database answers, the nightly
-backups and the monthly restore test, the scheduled jobs that leave a marker
-in ``OpsStatus`` (cafetería sync, Banorte's daily check and probe, the wallet
-check, Loyverse's webhook), and the errors counted in ``ErrorEvent`` over the
-last 7 days. Every line is in plain Spanish and holds no personal data.
+backups, the copy outside the server (a bucket, or the encrypted daily copy in
+GitHub: apps/core/offsite_github.py) and the monthly restore test, the
+scheduled jobs that leave a marker in ``OpsStatus`` (cafetería sync, Banorte's
+daily check and probe, the wallet check, Loyverse's webhook), and the errors
+counted in ``ErrorEvent`` over the last 7 days. Every line is in plain Spanish
+and holds no personal data.
 
-Read-only. Thresholds are the ones the scheduled checks themselves use.
+Read-only. Thresholds are the ones the scheduled checks themselves use. The
+only request outside the site is the cached one to GitHub.
 """
 
 from __future__ import annotations
@@ -22,6 +25,8 @@ from django.utils import timezone
 OK, WARNING, PROBLEM = "ok", "warning", "problem"
 ERROR_DAYS = 7
 RECENT = 6
+# The GitHub copy is daily, and GitHub starts scheduled runs hours late at times.
+GITHUB_COPY_HOURS = 36
 
 
 def _parse(value) -> datetime | None:
@@ -63,6 +68,30 @@ def _database() -> dict:
     )
 
 
+def _github_copy(now) -> dict:
+    """The encrypted daily copy in GitHub Actions, when no bucket is set."""
+    from apps.core.offsite_github import newest_copy
+
+    label = "Copia fuera del servidor"
+    found = newest_copy()
+    if found is None:
+        return _item(
+            "offsite", label, WARNING, "Sin copia externa: las copias solo están en el servidor."
+        )
+    checked, at = found
+    if not checked:
+        return _item("offsite", label, WARNING, "No se pudo comprobar la copia cifrada en GitHub.")
+    if at is None:
+        return _item(
+            "offsite", label, WARNING, "Sin copia externa: no hay ninguna copia cifrada en GitHub."
+        )
+    if _hours(at, now) > GITHUB_COPY_HOURS:
+        return _item(
+            "offsite", label, WARNING, "La última copia cifrada en GitHub tiene más de un día.", at
+        )
+    return _item("offsite", label, OK, "Copia cifrada en GitHub.", at)
+
+
 def _backups(data, now) -> list[dict]:
     from apps.core.backups import offsite_configured
 
@@ -99,14 +128,7 @@ def _backups(data, now) -> list[dict]:
         )
 
     if not offsite_configured(backup):
-        items.append(
-            _item(
-                "offsite",
-                "Copia fuera del servidor",
-                WARNING,
-                "Sin copia externa: las copias solo están en el servidor.",
-            )
-        )
+        items.append(_github_copy(now))
 
     drill = data.get("restore_drill") or {}
     dat = _parse(drill.get("at"))
