@@ -56,9 +56,12 @@ if ERROR_ALERT_EMAILS:
 # ── «Estado del sistema»: a plain count of the errors ─────────────────────
 # Always on (it needs no address): every ERROR from the same loggers is counted
 # in ErrorEvent, with no personal data, for the console card (2026-12-17).
+# WARNING, not ERROR: the handler itself keeps only ERROR records and the
+# WARNING ones marked `error_count` (a visitor's failed page download, which
+# sends no email but is counted; apps/core/client_errors.py, 2026-12-29).
 LOGGING['handlers']['error_record'] = {
     'class': 'apps.core.error_log.ErrorRecordHandler',
-    'level': 'ERROR',
+    'level': 'WARNING',
 }
 for _logger in ('django.request', 'apps'):
     LOGGING['loggers'][_logger]['handlers'] = [*LOGGING['loggers'][_logger]['handlers'], 'error_record']

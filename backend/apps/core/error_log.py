@@ -167,12 +167,17 @@ _writer = _Writer()
 
 
 class ErrorRecordHandler(logging.Handler):
-    """Counts every ERROR record in ``ErrorEvent`` (see the module docstring)."""
+    """Counts every ERROR record in ``ErrorEvent`` (see the module docstring),
+    and the WARNING records marked ``error_count``: a visitor's page download
+    that failed sends no email (apps/core/client_errors.py) but still counts.
+    """
 
-    def __init__(self, level=logging.ERROR):
+    def __init__(self, level=logging.WARNING):
         super().__init__(level)
 
     def emit(self, record: logging.LogRecord) -> None:
+        if record.levelno < logging.ERROR and not getattr(record, "error_count", False):
+            return
         try:
             from django.utils import timezone
 

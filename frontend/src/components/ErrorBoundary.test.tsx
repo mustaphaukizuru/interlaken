@@ -131,7 +131,28 @@ describe('ErrorBoundary', () => {
       render(<ErrorBoundary variant="page" reload={reload}><Page error={gone} /></ErrorBoundary>);
       expect(reload).not.toHaveBeenCalled();
       expect(screen.getByRole('heading', { name: 'No se pudo cargar esta página' })).toBeInTheDocument();
-      expect(screen.getByText(/Revise su internet/)).toBeInTheDocument();
+      expect(screen.getByText(/se cargará sola cuando vuelva la conexión/)).toBeInTheDocument();
+    });
+
+    it('loads the page by itself when the signal comes back, once', () => {
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      failures = 99;
+      const reload = vi.fn();
+      const { unmount } = render(<ErrorBoundary variant="page" reload={reload}><Page error={gone} /></ErrorBoundary>);
+      expect(reload).not.toHaveBeenCalled();
+      window.dispatchEvent(new Event('online'));
+      expect(reload).toHaveBeenCalledTimes(1);
+      unmount();
+      window.dispatchEvent(new Event('online'));
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('a page that broke for another reason does not reload when the signal comes back', () => {
+      failures = 99;
+      const reload = vi.fn();
+      render(<ErrorBoundary variant="page" reload={reload}><Page /></ErrorBoundary>);
+      window.dispatchEvent(new Event('online'));
+      expect(reload).not.toHaveBeenCalled();
     });
 
     it('is never mounted again by itself: a failed import stays failed', () => {
