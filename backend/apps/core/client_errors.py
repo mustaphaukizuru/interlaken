@@ -16,6 +16,14 @@ view turns it into a log record:
 * ``unhandled`` (an error no screen showed) is WARNING and ``reload`` (a tab
   loaded the new version by itself after a deploy) is INFO: in the log, no email.
 
+A ``chunk`` report from a browser with no session (a visitor of the public
+site) is WARNING too, as long as it is one of the first two within about an
+hour: on 2026-12-27 a visitor's iPhone dropped its downloads for a moment and
+the maintainers got an email for one phone's signal. It is still counted in
+«Estado del sistema» (``error_count``). The third such report within the hour
+is ERROR again, with the count, because several visitors failing at once is a
+problem of the site, not of one phone.
+
 Public on purpose: a page can break for a visitor, or with an expired session.
 So nothing here trusts the body. It is size-limited, rate-limited per address,
 reduced to a few short strings, and emails and CURPs are masked. No IP is
@@ -45,6 +53,8 @@ KIND_LEVELS = {
     "reload": logging.INFO,
 }
 ROLES = {"admin", "staff", "parent", "student"}
+VISITOR_CHUNK_ALERT_AT = 3
+VISITOR_CHUNK_KEY = "client-errors:visitor-chunk"
 MAX_BODY_BYTES = 16_000
 MESSAGE_LIMIT = 300
 STACK_LINES = 8
@@ -87,6 +97,24 @@ def _path(value) -> str:
     from apps.core.sentry import mask_url
 
     return _clean(mask_url(value.split("?", 1)[0].split("#", 1)[0]), 200)
+
+
+def _visitor_chunk_failures() -> int:
+    """Failed page downloads of browsers with no session, this one included.
+
+    Kept in the rate limiter's cache, a file cache the gunicorn workers share in
+    production (config/settings/production.py), so the count is the site's and
+    not one worker's. It starts again from 1 about an hour after the last one.
+    """
+    from django.conf import settings
+    from django.core.cache import caches
+
+    cache = caches[getattr(settings, "RATELIMIT_USE_CACHE", "default")]
+    try:
+        cache.add(VISITOR_CHUNK_KEY, 0, 3600)
+        return int(cache.incr(VISITOR_CHUNK_KEY))
+    except Exception:  # noqa: BLE001 - no count: alert rather than stay silent
+        return VISITOR_CHUNK_ALERT_AT
 
 
 def _build_state(build: str) -> str:
@@ -145,6 +173,12 @@ class ClientErrorView(APIView):
         components = _frames(data.get("component_stack"))
 
         who = f"{user_id} ({role or 'sin rol'})" if user_id else "sin sesión"
+        level = KIND_LEVELS[kind]
+        visitor_failures = 0
+        if kind == "chunk" and not user_id:
+            visitor_failures = _visitor_chunk_failures()
+            if visitor_failures < VISITOR_CHUNK_ALERT_AT:
+                level = logging.WARNING
         version = _build_state(build)
         head = f"Error en el navegador ({kind}) en {path or '?'}: {message}"
         detail = [
@@ -155,6 +189,8 @@ class ClientErrorView(APIView):
         ]
         if not online:
             detail.append("sin conexión")
+        if visitor_failures:
+            detail.append(f"fallas de visitantes en la última hora: {visitor_failures}")
         if components:
             detail.append("componentes: " + " < ".join(components))
         if stack:
@@ -169,6 +205,11 @@ class ClientErrorView(APIView):
         ]
         if not online:
             lines.append("El navegador dijo que no tenía conexión.")
+        if visitor_failures >= VISITOR_CHUNK_ALERT_AT:
+            lines.append(
+                f"Es la falla número {visitor_failures} de visitantes sin sesión en la última hora: "
+                "ya no parece la señal de un solo teléfono."
+            )
         if components:
             lines += [
                 "",
@@ -179,7 +220,7 @@ class ClientErrorView(APIView):
             lines += ["", "Pila:", *(f"  {s}" for s in stack)]
 
         logger.log(
-            KIND_LEVELS[kind],
+            level,
             # One line, no arguments: the text is the record (logging skips `%` formatting).
             head + " | " + " | ".join(detail),
             extra={
@@ -191,6 +232,8 @@ class ClientErrorView(APIView):
                 # For «Estado del sistema» (error_log.py): the kind and the page only.
                 "error_kind": kind,
                 "error_page": path or "",
+                # Counted there even as a WARNING (a visitor's failed download).
+                "error_count": kind == "chunk",
             },
         )
         return Response(status=204)

@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChunkLoadError, importRetryInProgress, isChunkLoadError, reloadForNewVersion, retryImport } from './chunkRetry';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ChunkLoadError, importRetryInProgress, isChunkLoadError, reloadForNewVersion, retryImport, untilOnline } from './chunkRetry';
 
 const noWait = () => Promise.resolve();
 
@@ -84,5 +84,83 @@ describe('reloadForNewVersion', () => {
     expect(reloadForNewVersion(reload, 5)).toBe(false);
     expect(reload).not.toHaveBeenCalled();
     spy.mockRestore();
+  });
+});
+
+describe('untilOnline', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('does not wait when the browser says it is online', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    let done = false;
+    void untilOnline(15_000).then(() => { done = true; });
+    await Promise.resolve();
+    expect(done).toBe(true);
+  });
+
+  it('without signal waits until it comes back', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    let done = false;
+    void untilOnline(15_000).then(() => { done = true; });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(done).toBe(false);
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(true);
+  });
+
+  it('tries anyway after the longest wait (the browser’s flag can be wrong)', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    let done = false;
+    void untilOnline(15_000).then(() => { done = true; });
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toBe(true);
+  });
+});
+
+describe('retryImport by default', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('tries four times over about five and a half seconds before giving up', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    const load = vi.fn().mockRejectedValue(new TypeError('Importing a module script failed.'));
+    const result = retryImport(load).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(499);
+    expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(load).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(load).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(3_500);
+    expect(load).toHaveBeenCalledTimes(4);
+    expect(await result).toBeInstanceOf(ChunkLoadError);
+  });
+
+  it('without signal holds the next try until the signal comes back', async () => {
+    vi.useFakeTimers();
+    let online = false;
+    vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online);
+    const load = vi.fn()
+      .mockRejectedValueOnce(new TypeError('Importing a module script failed.'))
+      .mockResolvedValue({ default: 'page' });
+    const result = retryImport(load);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(load).toHaveBeenCalledTimes(1);
+    online = true;
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(result).resolves.toEqual({ default: 'page' });
+    expect(load).toHaveBeenCalledTimes(2);
   });
 });

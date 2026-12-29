@@ -10,14 +10,19 @@ import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
  *  - the file is gone because a new version was deployed while the page was
  *    open: only loading the app again helps.
  *
- * So a page import is tried up to three times first. If it still fails, the
- * error boundary (components/ErrorBoundary) loads the new version once, or
- * shows «Reintentar» when there is no signal.
+ * So a page import is tried up to four times first, over about 5.5 s, and a
+ * pause in which the browser says it has no signal lasts until the signal
+ * comes back (15 s at most). Before 2026-12-29 it was three tries in 1.6 s:
+ * on 2026-12-27 an iPhone dropped its downloads for longer than that and its
+ * visitor got the error screen. If it still fails, the error boundary
+ * (components/ErrorBoundary) loads the new version once, or shows
+ * «Reintentar» and loads the page by itself when the signal comes back.
  */
 
 const RELOAD_KEY = 'interlaken.reloadedAt';
 const RELOAD_EVERY_MS = 60_000;
-const DELAYS_MS: readonly number[] = [400, 1200];
+const DELAYS_MS: readonly number[] = [500, 1500, 3500];
+const SIGNAL_WAIT_MS = 15_000;
 
 let retrying = 0;
 
@@ -46,11 +51,35 @@ export function isChunkLoadError(error: unknown): boolean {
 
 const sleep = (ms: number) => new Promise<void>((resolve) => { window.setTimeout(resolve, ms); });
 
-/** `load()` with two more tries (after 0.4 s and 1.2 s). Rejects with ChunkLoadError. */
+/**
+ * Resolves at once when the browser says it is online; otherwise when the
+ * signal comes back, or after `maxMs` (the browser's flag can be wrong, so the
+ * next try happens anyway).
+ */
+export function untilOnline(maxMs: number = SIGNAL_WAIT_MS): Promise<void> {
+  if (typeof navigator === 'undefined' || navigator.onLine !== false) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('online', done);
+      resolve();
+    };
+    const timer = window.setTimeout(done, maxMs);
+    window.addEventListener('online', done);
+  });
+}
+
+/** The pause before another try: `ms`, then, without signal, until it comes back. */
+async function pauseBeforeRetry(ms: number): Promise<void> {
+  await sleep(ms);
+  await untilOnline();
+}
+
+/** `load()` with three more tries (after 0.5 s, 1.5 s and 3.5 s, each waiting for signal). Rejects with ChunkLoadError. */
 export async function retryImport<T>(
   load: () => Promise<T>,
   delays: readonly number[] = DELAYS_MS,
-  wait: (ms: number) => Promise<void> = sleep,
+  wait: (ms: number) => Promise<void> = pauseBeforeRetry,
 ): Promise<T> {
   retrying += 1;
   try {

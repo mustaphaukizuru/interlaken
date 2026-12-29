@@ -115,6 +115,22 @@ def test_the_handler_never_raises(monkeypatch):
     handler.emit(record())  # no exception
 
 
+def test_a_warning_counts_only_when_marked(monkeypatch):
+    """A visitor's failed download is a WARNING (no email) but is counted."""
+    seen = []
+    monkeypatch.setattr(error_log._writer, "put", seen.append)
+    handler = error_log.ErrorRecordHandler()
+    logger = logging.getLogger("apps.core.client_errors")
+    marked = logger.makeRecord(
+        logger.name, logging.WARNING, __file__, 1, "Error en el navegador (chunk) en /", None, None,
+        extra={"error_kind": "chunk", "error_page": "/", "error_count": True},
+    )
+    plain = logger.makeRecord(logger.name, logging.WARNING, __file__, 1, "aviso", None, None)
+    handler.handle(marked)
+    handler.handle(plain)
+    assert [item[:3] for item in seen] == [("browser", error_log.BROWSER["chunk"], "/")]
+
+
 def test_production_counts_server_and_browser_errors():
     """Read from the file, like test_client_errors.py: importing production
     settings needs the live environment, and a module imported earlier in the

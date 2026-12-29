@@ -23,6 +23,9 @@ interface State {
   reloading: boolean;
 }
 
+/** The «No se pudo cargar esta página» screen is up: the signal coming back loads the page again. */
+const waitingForSignal = (s: State): boolean => Boolean(s.error && !s.reloading && isChunkLoadError(s.error));
+
 /**
  * What a person sees when a page breaks, instead of a blank screen.
  *
@@ -37,7 +40,7 @@ interface State {
  *    (RouteTransition gives every page its own boundary);
  *  - code that could not be loaded is not a broken page: the new version is
  *    loaded once (a deploy removed the old files), or, without signal,
- *    «Reintentar» loads the page again;
+ *    «Reintentar» loads the page again, and so does the signal coming back;
  *  - every error that reaches the screen is reported to the server
  *    (lib/clientErrors), so it does not depend on someone sending a photo.
  */
@@ -66,6 +69,17 @@ export class ErrorBoundary extends Component<Props, State> {
       return;
     }
     reportClientError('render', error, info.componentStack);
+  }
+
+  componentDidUpdate(_prevProps: Props, prevState: State) {
+    const waiting = waitingForSignal(this.state);
+    if (waiting === waitingForSignal(prevState)) return;
+    if (waiting) window.addEventListener('online', this.reload);
+    else window.removeEventListener('online', this.reload);
+  }
+
+  componentWillUnmount() {
+    window.removeEventListener('online', this.reload);
   }
 
   private reload = () => (this.props.reload ?? (() => window.location.reload()))();
@@ -109,7 +123,9 @@ export class ErrorBoundary extends Component<Props, State> {
           </h1>
           <p className="mt-3 text-muted">
             {chunk
-              ? 'Puede ser la conexión. Revise su internet e intente de nuevo.'
+              ? navigator.onLine === false
+                ? 'No hay conexión a internet. La página se cargará sola cuando vuelva la conexión.'
+                : 'Puede ser la conexión. Revise su internet e intente de nuevo.'
               : app
                 ? 'Ocurrió un error inesperado. Intente de nuevo; si vuelve a pasar, avise al colegio.'
                 : 'Ocurrió un error inesperado. Intente de nuevo; si vuelve a pasar, puede seguir en otra sección del menú y avisar al colegio.'}
