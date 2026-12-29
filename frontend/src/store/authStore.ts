@@ -38,6 +38,8 @@ export interface User {
   };
   /** Admin-console areas this account may use (every one for an admin; lib/areas.ts). */
   staff_areas?: string[];
+  /** «Acceso total»: also sees «Estado del sistema» on Inicio. */
+  is_superuser?: boolean;
   /** Job title of a staff account ("Secretaría", "Recepción"...). */
   staff_title?: string;
   /** The caller's own staff cafetería account (drives «Mi cafetería»), else null. */

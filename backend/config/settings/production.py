@@ -53,6 +53,20 @@ if ERROR_ALERT_EMAILS:
         'propagate': False,
     }
 
+# ── «Estado del sistema»: a plain count of the errors ─────────────────────
+# Always on (it needs no address): every ERROR from the same loggers is counted
+# in ErrorEvent, with no personal data, for the console card (2026-12-17).
+LOGGING['handlers']['error_record'] = {
+    'class': 'apps.core.error_log.ErrorRecordHandler',
+    'level': 'ERROR',
+}
+for _logger in ('django.request', 'apps'):
+    LOGGING['loggers'][_logger]['handlers'] = [*LOGGING['loggers'][_logger]['handlers'], 'error_record']
+_client = LOGGING['loggers'].setdefault(
+    'apps.core.client_errors', {'handlers': ['console'], 'level': LOG_LEVEL, 'propagate': False},
+)
+_client['handlers'] = [*_client['handlers'], 'error_record']
+
 # ── Rate-limit counter store ──────────────────────────────────────────────
 # django-ratelimit counts in the cache; the default LocMemCache is per-process,
 # so under gunicorn's multiple worker processes each worker keeps its OWN

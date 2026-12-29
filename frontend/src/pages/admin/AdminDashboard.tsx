@@ -18,6 +18,7 @@ import { PriceYearsReminder } from '@/components/admin/pricing/PriceYearsReminde
 import { useAuthStore } from '@/store/authStore';
 import { areasOf, canOpen } from '@/lib/areas';
 import { PaymentAttemptsSummary } from '@/components/admin/payments/PaymentAttemptsSummary';
+import { SystemStatusCard } from '@/components/admin/SystemStatusCard';
 import { AREA_LABEL } from '@/lib/areaCatalog';
 import { audienceMeta } from '@/lib/status/AdminAnnouncementStatus';
 import type { DashboardData } from '@/types';
@@ -84,6 +85,7 @@ export default function AdminDashboard() {
 }
 
 function AdminHome() {
+  const isSuperuser = useAuthStore((st) => !!st.user?.is_superuser);
   const { data, isLoading, isError, refetch } = useQuery<DashboardData>({
     queryKey: ['dashboard'],
     queryFn: async () => (await portalApi.getDashboard()).data,
@@ -155,6 +157,9 @@ function AdminHome() {
 
       {/* Card payments in one glance; the charts are on Pagos (owner, 2026-12-10). */}
       <PaymentAttemptsSummary />
+
+      {/* «Acceso total» only: database, backups, scheduled jobs, errors of the week. */}
+      {isSuperuser && <SystemStatusCard />}
 
       {/* Large screens (P1-B10): activity and avisos side by side at 2xl */}
       <div className="grid gap-6 2xl:grid-cols-2">
