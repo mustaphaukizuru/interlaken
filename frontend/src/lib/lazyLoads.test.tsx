@@ -45,12 +45,19 @@ describe('lazyOptional', () => {
   });
 
   it('shows nothing, and breaks nothing, when its code never arrives', async () => {
-    const load = vi.fn(() => Promise.reject(new TypeError('Failed to fetch dynamically imported module')));
-    const Extra = lazyOptional(load);
-    const { container } = render(<div><p>la página</p><Extra /></div>);
-    await waitFor(() => expect(load).toHaveBeenCalledTimes(3), { timeout: 4000 });
-    await waitFor(() => expect(container.querySelectorAll('p')).toHaveLength(1));
-    expect(screen.getByText('la página')).toBeInTheDocument();
+    // Four tries over about 5.5 s (lib/chunkRetry): the clock is moved on, not waited for.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const load = vi.fn(() => Promise.reject(new TypeError('Failed to fetch dynamically imported module')));
+      const Extra = lazyOptional(load);
+      const { container } = render(<div><p>la página</p><Extra /></div>);
+      await vi.advanceTimersByTimeAsync(5_500);
+      await waitFor(() => expect(load).toHaveBeenCalledTimes(4));
+      await waitFor(() => expect(container.querySelectorAll('p')).toHaveLength(1));
+      expect(screen.getByText('la página')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

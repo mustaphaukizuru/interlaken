@@ -53,6 +53,28 @@ if ERROR_ALERT_EMAILS:
         'propagate': False,
     }
 
+# ── «Estado del sistema»: a plain count of the errors ─────────────────────
+# Always on (it needs no address): every ERROR from the same loggers is counted
+# in ErrorEvent, with no personal data, for the console card (2026-12-17).
+# WARNING, not ERROR: the handler itself keeps only ERROR records and the
+# WARNING ones marked `error_count` (a visitor's failed page download, which
+# sends no email but is counted; apps/core/client_errors.py, 2026-12-29).
+LOGGING['handlers']['error_record'] = {
+    'class': 'apps.core.error_log.ErrorRecordHandler',
+    'level': 'WARNING',
+}
+for _logger in ('django.request', 'apps'):
+    LOGGING['loggers'][_logger]['handlers'] = [*LOGGING['loggers'][_logger]['handlers'], 'error_record']
+_client = LOGGING['loggers'].setdefault(
+    'apps.core.client_errors', {'handlers': ['console'], 'level': LOG_LEVEL, 'propagate': False},
+)
+_client['handlers'] = [*_client['handlers'], 'error_record']
+
+# ── «Estado del sistema»: the encrypted daily copy in GitHub ──────────────
+# Where to look for it (apps/core/offsite_github.py). BACKUP_GITHUB_TOKEN in
+# the host's .env only if the repository is private.
+BACKUP_GITHUB_REPO = env('BACKUP_GITHUB_REPO', default='mustaphaukizuru/interlaken')
+
 # ── Rate-limit counter store ──────────────────────────────────────────────
 # django-ratelimit counts in the cache; the default LocMemCache is per-process,
 # so under gunicorn's multiple worker processes each worker keeps its OWN

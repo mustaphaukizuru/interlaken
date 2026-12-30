@@ -192,6 +192,53 @@ def test_only_post(client):
     assert client.get(URL).status_code == 405
 
 
+VISITOR_CHUNK = {
+    **REPORT,
+    "kind": "chunk",
+    "message": "ChunkLoadError: No se pudo cargar el código de la página: Importing a module script failed.",
+    "path": "/",
+    "user_id": None,
+    "role": "",
+}
+
+
+@pytest.mark.django_db
+def test_one_visitors_failed_download_is_counted_without_an_alarm(client, records):
+    """2026-12-27: one iPhone's signal dropped and the maintainers got an email."""
+    assert _post(client, VISITOR_CHUNK).status_code == 204
+    assert _post(client, VISITOR_CHUNK).status_code == 204
+    assert [r.levelno for r in records] == [logging.WARNING, logging.WARNING]
+    assert all(r.error_count for r in records)
+    assert "fallas de visitantes en la última hora: 2" in records[1].getMessage()
+
+
+@pytest.mark.django_db
+def test_the_third_visitor_failure_within_the_hour_is_an_error_again(client, records):
+    for _ in range(3):
+        _post(client, VISITOR_CHUNK)
+    assert [r.levelno for r in records] == [logging.WARNING, logging.WARNING, logging.ERROR]
+    assert any("Es la falla número 3" in line for line in records[2].alert_lines)
+
+
+@pytest.mark.django_db
+def test_a_signed_in_persons_failed_download_is_an_error_at_once(client, records):
+    assert _post(client, {**VISITOR_CHUNK, "user_id": 7, "role": "parent"}).status_code == 204
+    assert records[0].levelno == logging.ERROR
+    assert "fallas de visitantes" not in records[0].getMessage()
+
+
+@pytest.mark.django_db
+def test_without_a_count_a_visitor_failure_alerts_rather_than_stays_silent(client, records, monkeypatch):
+    from django.core.cache import cache
+
+    def broken(*_a, **_k):
+        raise RuntimeError("sin caché")
+
+    monkeypatch.setattr(cache, "incr", broken)
+    _post(client, VISITOR_CHUNK)
+    assert records[0].levelno == logging.ERROR
+
+
 # ── the email ──────────────────────────────────────────────────────────────
 
 
@@ -239,6 +286,17 @@ def test_a_page_crash_emails_the_maintainers_once_per_error(client, alerts):
     assert "Navegador: Mozilla/5.0 (Windows NT 10.0) Chrome/158.0.0.0" in body
     assert "  at ee (AdminStaffUsers-D1PrKw5N.js:1:77)" in body
     assert "  at ht (DataTable-CxErx4nn.js:1:5678)" in body
+
+
+@pytest.mark.django_db
+@override_settings(ERROR_ALERT_EMAILS=["dev@example.com"])
+def test_one_visitors_failed_download_sends_no_email(client, alerts):
+    _post(client, VISITOR_CHUNK)
+    _post(client, {**VISITOR_CHUNK, "message": "ChunkLoadError: otro archivo"})
+    assert mail.outbox == []
+    _post(client, VISITOR_CHUNK)
+    assert len(mail.outbox) == 1
+    assert "Es la falla número 3 de visitantes sin sesión" in mail.outbox[0].body
 
 
 @pytest.mark.django_db

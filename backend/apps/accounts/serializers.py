@@ -24,9 +24,11 @@ class UserSerializer(serializers.ModelSerializer):
             # A temporary password is still in use: the SPA asks for a new one
             # before any portal page (apps/accounts/authentication.py).
             'password_change_required',
+            # «Acceso total»: shows «Estado del sistema» on Inicio.
+            'is_superuser',
         ]
         read_only_fields = ['id', 'email', 'role', 'has_usable_password', 'notif_prefs', 'last_login',
-                            'password_change_required']
+                            'password_change_required', 'is_superuser']
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
