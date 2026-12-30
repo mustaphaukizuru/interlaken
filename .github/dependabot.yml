@@ -49,8 +49,9 @@ updates:
       # version is skipped: the next axios release is proposed again and the
       # budget check judges it then.
       - dependency-name: "axios"
-        versions: ["1.21.0", "1.21.1", "1.22.0"]  # 1.21.1 (#271, 2026-11-20): / 172.6 kB of 171, /admisiones 150.5 of 150
+        versions: ["1.21.0", "1.21.1", "1.22.0", "1.23.0"]  # 1.21.1 (#271, 2026-11-20): / 172.6 kB of 171, /admisiones 150.5 of 150
         # 1.22.0 (#344, 2026-12-09): / 170.3 kB of 170. The same three kB again.
+        # 1.23.0 (#377, 2026-12-29): / 170.7 kB of 170. npm audit reports nothing against 1.20.0.
 
   - package-ecosystem: github-actions
     directory: /
