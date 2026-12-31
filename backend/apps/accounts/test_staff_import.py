@@ -35,11 +35,11 @@ def _c(cid, name, code, email, points='0', visits=0):
 @pytest.fixture
 def store():
     return [
-        _c('u-rosa', 'ZP-Rosa Lince Vela', 'rlince', 'rlince@interlaken.com.mx', '50', 4),
+        _c('u-rosa', 'ZP-Rosa Ledezma Vera', 'rledezma', 'rledezma@interlaken.com.mx', '50', 4),
         _c('u-caja', 'ZP-Caja Central', '541999', 'caja.demo@interlaken.com.mx', '900', 2),
-        _c('u-tomas', 'ZP-Tomás Vela Ruiz', 'tvvela', 'tvela@interlaken.com.mx', '35', 6),
-        _c('u-nadie', 'ZP-Nora Sur Paz', 'ndsur', 'ndsur@interlaken.com.mx'),
-        _c('u-pupil', 'Lince Vela Leo-1PRI', 'ci55501', 'ci55501@interlaken.com.mx', '20', 3),
+        _c('u-tomas', 'ZP-Tomás Vela Ruiz', 'tvvela', 'tvera@interlaken.com.mx', '35', 6),
+        _c('u-nadie', 'ZP-Nora Sur Paz', 'ndsur', 'ndiaz@interlaken.com.mx'),
+        _c('u-pupil', 'Ledezma Vera Leo-1PRI', 'ci55501', 'ci55501@interlaken.com.mx', '20', 3),
     ]
 
 
@@ -47,7 +47,7 @@ def store():
 def tomas():
     """A staff member created by hand as a pupil, already linked by email."""
     p = StudentProfileFactory(student_id='TVVELA', grade='3° Secundaria', loyverse_id='u-tomas',
-                              user=UserFactory(email='tvela@interlaken.com.mx',
+                              user=UserFactory(email='tvera@interlaken.com.mx',
                                                role=User.Role.STUDENT))
     CafeteriaBalance.objects.create(student=p, balance=Decimal('35'),
                                     last_synced='2026-10-01T12:00:00Z')
@@ -70,17 +70,17 @@ class TestReview:
         rows = {r['loyverse_id']: r for r in report['rows']}
         assert 'u-pupil' not in rows                      # pupils are not staff
         assert rows['u-rosa']['action'] == 'crear'
-        assert rows['u-rosa']['name'] == 'Rosa Lince Vela'  # «ZP-» dropped
+        assert rows['u-rosa']['name'] == 'Rosa Ledezma Vera'  # «ZP-» dropped
         assert rows['u-rosa']['pending_receipts'] == 1
         assert rows['u-caja']['action'] == 'vincular_cuenta' and 'consola' in rows['u-caja']['flags']
         assert rows['u-tomas']['action'] == 'convertir'
         assert rows['u-tomas']['existing']['id'] == tomas.pk
-        assert 'codigo_distinto' in rows['u-tomas']['flags']   # tvvela vs tvela@
+        assert 'codigo_distinto' in rows['u-tomas']['flags']   # tvvela vs tvera@
         assert 'sin_actividad' in rows['u-nadie']['flags']
         assert not StudentProfile.objects.filter(tipo='personal').exists()   # nothing written
 
     def test_conflicts_are_never_repointed(self, store):
-        StudentProfileFactory(tipo='personal', grade='', loyverse_id='u-other', student_id='rlince')
+        StudentProfileFactory(tipo='personal', grade='', loyverse_id='u-other', student_id='rledezma')
         rows = {r['loyverse_id']: r for r in import_staff_from_loyverse(store)['rows']}
         assert rows['u-rosa']['action'] == 'conflicto'
 
@@ -92,7 +92,7 @@ class TestCommit:
         admin = AdminFactory()
         report = import_staff_from_loyverse(store, commit=True, actor=admin)
         assert (report['created'], report['attached'], report['converted']) == (2, 1, 0)
-        rosa = StudentProfile.objects.get(student_id='rlince')
+        rosa = StudentProfile.objects.get(student_id='rledezma')
         assert (rosa.tipo, rosa.puesto, rosa.grade, rosa.loyverse_id) == (
             'personal', 'sin_asignar', '', 'u-rosa')
         assert rosa.user.role == User.Role.STUDENT and rosa.user.first_name == 'Rosa'
@@ -120,7 +120,7 @@ class TestCommit:
         again = import_staff_from_loyverse(store, commit=True)
         assert again['counts']['al_dia'] == 4 and again['created'] == 0
         assert StudentProfile.objects.filter(tipo='personal').count() == 4
-        assert CafeteriaBalance.objects.get(student__student_id='rlince').balance == Decimal('50')
+        assert CafeteriaBalance.objects.get(student__student_id='rledezma').balance == Decimal('50')
 
 
 class TestEndpoint:
@@ -151,7 +151,7 @@ class TestLeaveRowsOut:
         report = import_staff_from_loyverse(store, commit=True, skip_ids=['u-nadie'])
         assert (report['created'], report['skipped']) == (3, 1)
         assert not StudentProfile.objects.filter(loyverse_id='u-nadie').exists()
-        assert not User.objects.filter(email='ndsur@interlaken.com.mx').exists()
+        assert not User.objects.filter(email='ndiaz@interlaken.com.mx').exists()
         assert not LoyverseProfile.objects.filter(loyverse_id='u-nadie').exists()
         rows = {r['loyverse_id']: r for r in report['rows']}
         assert rows['u-nadie']['skipped'] is True and rows['u-nadie']['done'] is False

@@ -10,7 +10,7 @@
   refused for the note it cannot have yet.
 - A rejected document counted as uploaded: «Pedir documentos» never asked
   for it again.
-- The matrícula typed at conversion was not normalised («ci09932»).
+- The matrícula typed at conversion was not normalised («ci08932»).
 - Bulk emails now leave once their chunk is committed.
 """
 
@@ -229,10 +229,10 @@ class TestConversion:
     def test_the_loyverse_spelling_is_stored_as_the_digits(self, admin_client):
         reg = _reg(status=Registration.Status.APPROVED)
         r = admin_client.post(
-            reverse("register-convert", args=[reg.pk]), {"student_id": " CI09932 "}, format="json"
+            reverse("register-convert", args=[reg.pk]), {"student_id": " CI08932 "}, format="json"
         )
         assert r.status_code == 201, r.data
-        assert StudentProfile.objects.get(pk=r.data["student"]).student_id == "09932"
+        assert StudentProfile.objects.get(pk=r.data["student"]).student_id == "08932"
 
     def test_a_matricula_too_long_is_a_400(self, admin_client):
         reg = _reg(status=Registration.Status.APPROVED)

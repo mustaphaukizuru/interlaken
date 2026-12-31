@@ -43,15 +43,15 @@ def roster():
     )
     b = StudentProfileFactory(
         user__first_name="Beto",
-        user__last_name="Alvarado",
-        student_id="09932",
+        user__last_name="Robles",
+        student_id="08932",
         grade="2° Secundaria",
         group="B",
         status="on_leave",
         is_active=False,
     )
     c = StudentProfileFactory(
-        user__first_name="Carla", user__last_name="Mora", student_id="09933", grade="1° Primaria"
+        user__first_name="Carla", user__last_name="Mora", student_id="08933", grade="1° Primaria"
     )
     CafeteriaBalance.objects.create(student=a, balance=Decimal("120.50"))
     CafeteriaBalance.objects.create(student=c, balance=Decimal("15.00"))
@@ -71,17 +71,17 @@ class TestCsv:
         by_name = {r[0]: dict(zip(rows[0], r, strict=True)) for r in rows[1:]}
         assert by_name["Ana Zuñiga"]["Tutores"] == "2"
         assert by_name["Ana Zuñiga"]["Saldo cafetería"] == "120.50"
-        assert by_name["Beto Alvarado"]["Saldo cafetería"] == "0.00"
-        assert by_name["Beto Alvarado"]["Estado"] == "Baja temporal"
+        assert by_name["Beto Robles"]["Saldo cafetería"] == "0.00"
+        assert by_name["Beto Robles"]["Estado"] == "Baja temporal"
 
     def test_honours_q_filters_and_ordering(self, admin_client, roster):
-        assert _names(admin_client.get(URL, {"q": "ci09932"})) == ["Beto Alvarado"]
+        assert _names(admin_client.get(URL, {"q": "ci08932"})) == ["Beto Robles"]
         assert _names(admin_client.get(URL, {"q": "mora"})) == ["Carla Mora"]
         assert _names(admin_client.get(URL, {"nivel": "primaria", "ordering": "-balance"})) == [
             "Ana Zuñiga",
             "Carla Mora",
         ]
-        assert _names(admin_client.get(URL, {"estado": "on_leave"})) == ["Beto Alvarado"]
+        assert _names(admin_client.get(URL, {"estado": "on_leave"})) == ["Beto Robles"]
         assert _names(admin_client.get(URL, {"status": "active", "ordering": "name"})) == [
             "Carla Mora",
             "Ana Zuñiga",

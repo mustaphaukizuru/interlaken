@@ -105,7 +105,7 @@ def terms_q(raw: str, *, text=(), codes=(), extra=None) -> Q | None:
 
     ``text`` fields match the term as typed (names, descriptions, emails);
     ``codes`` fields match the matrícula key too, so the Loyverse spelling
-    ``ci09932`` and the stored digits ``09932`` find the same student
+    ``ci08932`` and the stored digits ``08932`` find the same student
     (``apps.core.matricula.search_key``). ``extra(term)`` adds an OR clause
     (a subquery for guardian emails, which would duplicate rows as a join).
     """
@@ -169,7 +169,7 @@ def guardian_email_q(student_field: str):
 
 
 def loyverse_code(student) -> str:
-    """The matrícula as Loyverse spells it (``ci09932``); ``student_id`` otherwise."""
+    """The matrícula as Loyverse spells it (``ci08932``); ``student_id`` otherwise."""
     profile = getattr(student, "loyverse_profile", None)
     if profile is not None and profile.customer_code:
         return profile.customer_code
@@ -665,7 +665,7 @@ class AdminBalancesView(CodeSearchMixin, AdminListMixin, generics.ListAPIView):
     """GET /api/v1/cafeteria/admin/balances/?q=&grade=&group=&status=&low_balance=&unlinked=&ordering=
 
     ``q`` searches the whole roster server-side: student names, the canonical
-    matrícula and the Loyverse code (``09932`` and ``ci09932`` find the same
+    matrícula and the Loyverse code (``08932`` and ``ci08932`` find the same
     wallet) and guardian emails. Default order: student name.
     """
     admin_area = 'cafeteria'
@@ -928,7 +928,7 @@ def build_adjustment_spec(*, notify: bool = True, file_hash: str = "") -> Import
                 ("matrícula", "codigo", "código", "codigo_loyverse", "student_id", "alumno"),
                 required=True,
                 parse=_parse_matricula,
-                example="09932",
+                example="08932",
             ),
             ImportCol(
                 "monto",
@@ -1209,7 +1209,7 @@ class AdminTopUpLogView(DateRangeMixin, CodeSearchMixin, AdminListMixin, generic
         for prefix in ("folio", "pago", "#"):
             raw = raw.removeprefix(prefix)
         digits = raw.strip(" :#-")
-        # Matrículas are zero-padded (09932); payment ids never start with 0.
+        # Matrículas are zero-padded (08932); payment ids never start with 0.
         if not digits.isdigit() or digits.startswith("0") or len(digits) > 9:
             return None
         # Subquery, not a join: a top-up with two attempts would list twice.

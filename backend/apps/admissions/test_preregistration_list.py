@@ -49,7 +49,7 @@ def rows():
         ),
         _pre(
             child_first_name="Ana",
-            child_last_name="Alvarado",
+            child_last_name="Abarca",
             parent_email="ana@test.mx",
             level=PreRegistration.Level.SECONDARY,
         ),
@@ -64,7 +64,7 @@ class TestSearch:
     def test_q_over_child_parent_email_and_phone(self, admin_client, rows):
         assert _children(admin_client.get(URL, {"q": "gómez"})) == ["Lucía Gómez"]
         assert _children(admin_client.get(URL, {"q": "marta"})) == ["Pedro Ruiz"]
-        assert _children(admin_client.get(URL, {"q": "ana@test.mx"})) == ["Ana Alvarado"]
+        assert _children(admin_client.get(URL, {"q": "ana@test.mx"})) == ["Ana Abarca"]
         assert _children(admin_client.get(URL, {"q": "5553333333"})) == ["Pedro Ruiz"]
 
     def test_legacy_search_alias_is_ignored(self, admin_client, rows):
@@ -78,38 +78,38 @@ class TestSearch:
 
 class TestOrderingAndPaging:
     def test_default_is_newest_first(self, admin_client, rows):
-        assert _children(admin_client.get(URL)) == ["Ana Alvarado", "Pedro Ruiz", "Lucía Gómez"]
+        assert _children(admin_client.get(URL)) == ["Ana Abarca", "Pedro Ruiz", "Lucía Gómez"]
 
     def test_whitelisted_keys(self, admin_client, rows):
         assert _children(admin_client.get(URL, {"ordering": "child"})) == [
-            "Ana Alvarado",
+            "Ana Abarca",
             "Lucía Gómez",
             "Pedro Ruiz",
         ]
         assert _children(admin_client.get(URL, {"ordering": "-level"})) == [
-            "Ana Alvarado",
+            "Ana Abarca",
             "Pedro Ruiz",
             "Lucía Gómez",
         ]
         assert _children(admin_client.get(URL, {"ordering": "status"})) == [
             "Lucía Gómez",
-            "Ana Alvarado",
+            "Ana Abarca",
             "Pedro Ruiz",
         ]
         assert _children(admin_client.get(URL, {"ordering": "parent"})) == [
             "Pedro Ruiz",
-            "Ana Alvarado",
+            "Ana Abarca",
             "Lucía Gómez",
         ]
 
     def test_unknown_key_falls_back(self, admin_client, rows):
         resp = admin_client.get(URL, {"ordering": "registrations__session_token_hash"})
         assert resp.status_code == 200
-        assert _children(resp) == ["Ana Alvarado", "Pedro Ruiz", "Lucía Gómez"]
+        assert _children(resp) == ["Ana Abarca", "Pedro Ruiz", "Lucía Gómez"]
 
     def test_page_size(self, admin_client, rows):
         resp = admin_client.get(URL, {"page_size": 1, "ordering": "child"})
-        assert _children(resp) == ["Ana Alvarado"] and resp.data["count"] == 3
+        assert _children(resp) == ["Ana Abarca"] and resp.data["count"] == 3
 
 
 class TestBudget:

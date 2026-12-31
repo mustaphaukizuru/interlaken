@@ -168,7 +168,7 @@ def _resolve_google_user(email: str, *, defaults: dict) -> User | None:
     callers must refuse the login with a clear error (no silent portal account).
     """
     # Case-insensitive like the database's unique constraint (Lower(email)):
-    # Google may return «Ci09938@…» for an account stored as «ci09938@…».
+    # Google may return «Ci08938@…» for an account stored as «ci08938@…».
     user = User.objects.filter(email__iexact=email).first()
     if user is not None:
         return user
@@ -430,7 +430,7 @@ class RateLimitedTokenObtainView(TokenObtainPairView):
 
     def get_serializer(self, *args, **kwargs):
         # The typed email, matched like the database's unique constraint
-        # (Lower(email)): phones capitalize «Ci09938@…», and ModelBackend's
+        # (Lower(email)): phones capitalize «Ci08938@…», and ModelBackend's
         # lookup is exact, so the right password failed. Pass the stored address.
         data = kwargs.get('data')
         if isinstance(data, dict) or hasattr(data, 'getlist'):
@@ -603,7 +603,7 @@ class StudentListView(AdminListMixin, generics.ListAPIView):
     filters of ``StudentFilterSet`` (``status``/``estado``, ``access``/``acceso``,
     ``level``/``nivel``, ``grade``/``grado``, ``group``/``grupo``, ``linked``,
     ``enrolled_from``/``enrolled_to``; admin only). A term written the Loyverse
-    way (``ci09932``) is looked up as the digits the app stores (``09932``),
+    way (``ci08932``) is looked up as the digits the app stores (``08932``),
     so the office can paste either spelling (decision C3.1).
     """
     serializer_class = StudentProfileSerializer

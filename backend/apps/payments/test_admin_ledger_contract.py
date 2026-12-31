@@ -54,7 +54,7 @@ def ledger():
         user__first_name="Ana", user__last_name="Zuñiga", student_id="09931"
     )
     beto = StudentProfileFactory(
-        user__first_name="Beto", user__last_name="Alvarado", student_id="09932"
+        user__first_name="Beto", user__last_name="Robles", student_id="08932"
     )
     return {
         "p1": _pay(
@@ -102,12 +102,12 @@ class TestList:
         assert _ids(admin_client.get(LIST)) == [ledger["p3"].id, ledger["p2"].id, ledger["p1"].id]
 
     def test_q_over_student_matricula_and_gateway_refs(self, admin_client, ledger):
-        assert _ids(admin_client.get(LIST, {"q": "alvarado"})) == [ledger["p3"].id]
+        assert _ids(admin_client.get(LIST, {"q": "robles"})) == [ledger["p3"].id]
         assert set(_ids(admin_client.get(LIST, {"q": "09931"}))) == {
             ledger["p1"].id,
             ledger["p2"].id,
         }
-        assert _ids(admin_client.get(LIST, {"q": "ci09932"})) == [ledger["p3"].id]
+        assert _ids(admin_client.get(LIST, {"q": "ci08932"})) == [ledger["p3"].id]
         assert _ids(admin_client.get(LIST, {"q": "BN-222"})) == [ledger["p2"].id]
 
     def test_filters(self, admin_client, ledger):
@@ -135,7 +135,7 @@ class TestList:
             ledger["p1"].id,
             ledger["p3"].id,
         ]
-        # student: last name then first name (Alvarado before Zuñiga), -pk tiebreak.
+        # student: last name then first name (Robles before Zuñiga), -pk tiebreak.
         assert _ids(admin_client.get(LIST, {"ordering": "student"})) == [
             ledger["p3"].id,
             ledger["p2"].id,

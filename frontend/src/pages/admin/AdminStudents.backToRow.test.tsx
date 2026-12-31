@@ -25,10 +25,10 @@ import { stubViewport } from '@/test/viewport';
 import { lastOpenedScope, peekOpened } from '@/lib/lastOpened';
 
 const ana = {
-  id: 5, student_id: '09932', loyverse_code: 'ci09932', grade: '1° Primaria', group: 'A', status: 'active', balance: '80.00',
+  id: 5, student_id: '08932', loyverse_code: 'ci08932', grade: '1° Primaria', group: 'A', status: 'active', balance: '80.00',
   user: { id: 9, first_name: 'Ana', last_name: 'López', full_name: 'Ana López', email: 'ana@x.mx', last_login: null },
 };
-const beto = { ...ana, id: 6, student_id: '09933', loyverse_code: '09933', balance: '0.00', user: { ...ana.user, id: 10, first_name: 'Beto', full_name: 'Beto Ruiz' } };
+const beto = { ...ana, id: 6, student_id: '08933', loyverse_code: '08933', balance: '0.00', user: { ...ana.user, id: 10, first_name: 'Beto', full_name: 'Beto Ruiz' } };
 
 /** The ficha route, reduced to its two ways back: the browser's Back and «Volver». */
 function FichaStub() {

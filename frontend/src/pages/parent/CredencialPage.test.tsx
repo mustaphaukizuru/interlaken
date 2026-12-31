@@ -25,15 +25,15 @@ const getDashboard = vi.mocked(portalApi.getDashboard);
 // The production case: 274 visits, purchases paid with points, and Loyverse's
 // total_spent (cash/card only) at $0.00.
 const CARD: CafeteriaCard = {
-  student: { id: 10, name: 'Emma Quintana', grade: '4°', group: 'A', student_id: '09824' },
-  code: 'ci09824',
+  student: { id: 10, name: 'Emma Salas', grade: '4°', group: 'A', student_id: '08824' },
+  code: 'ci08824',
   linked: true,
   balance: '120.00',
   is_low_balance: false,
   points: '120.00',
   consumption: { total: '907.00', since: '2024-09-03' },
   loyverse: {
-    customer_code: 'ci09824', name: 'Quintana Emma-4PRI', email: '', phone_number: '',
+    customer_code: 'ci08824', name: 'Salas Emma-4PRI', email: '', phone_number: '',
     address_code: '4PRI', note: '', first_visit: '2024-08-26T14:00:00Z',
     last_visit: '2026-11-06T18:30:00Z', total_visits: 274, total_spent: '0.00',
     total_points: '120.00', loyverse_created_at: null, synced_at: '2026-11-07T12:00:00Z',
@@ -194,13 +194,13 @@ describe('CredencialPage «Saldo bajo» follows the paid top-ups on their way', 
 describe('CredencialPage follows the child picked anywhere in the portal (P0, 2026-11-21)', () => {
   const DIEGO: CafeteriaCard = {
     ...CARD,
-    student: { ...CARD.student, id: 12, name: 'Diego Quintana', grade: '1°', group: 'B', student_id: '09825' },
-    code: 'ci09825',
+    student: { ...CARD.student, id: 12, name: 'Diego Salas', grade: '1°', group: 'B', student_id: '08825' },
+    code: 'ci08825',
     balance: '45.00',
     points: '45.00',
   };
   const face = () => screen.getByTestId('credencial-face');
-  const PARENT = { id: 3, email: 'mama@example.com', first_name: 'Ana', last_name: 'Quintana', full_name: 'Ana Quintana', role: 'parent', avatar: '', whatsapp: '' } as User;
+  const PARENT = { id: 3, email: 'mama@example.com', first_name: 'Ana', last_name: 'Salas', full_name: 'Ana Salas', role: 'parent', avatar: '', whatsapp: '' } as User;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -213,32 +213,32 @@ describe('CredencialPage follows the child picked anywhere in the portal (P0, 20
     getCards.mockResolvedValue({ data: [CARD, DIEGO] } as never);
     renderWithProviders(<CredencialPage />, { route: '/portal/credencial' });
     await screen.findByTestId('credencial-face');
-    expect(within(face()).getByText('Diego Quintana')).toBeInTheDocument();
-    expect(within(face()).getByText('ci09825')).toBeInTheDocument();
-    expect(within(face()).queryByText('Emma Quintana')).toBeNull();
+    expect(within(face()).getByText('Diego Salas')).toBeInTheDocument();
+    expect(within(face()).getByText('ci08825')).toBeInTheDocument();
+    expect(within(face()).queryByText('Emma Salas')).toBeNull();
     // A labelled switch with the children's names (no anonymous dots), and it
     // writes the portal-wide pick the header switcher reads.
     const sw = screen.getByRole('group', { name: 'Credencial de' });
     expect(within(sw).getByRole('button', { name: 'Diego' })).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(within(sw).getByRole('button', { name: 'Emma' }));
     expect(useSelectedChildStore.getState().childId).toBe(10);
-    expect(await within(face()).findByText('ci09824')).toBeInTheDocument();
+    expect(await within(face()).findByText('ci08824')).toBeInTheDocument();
   });
 
   it('switching elsewhere (the shared store) moves the barcode to that child', async () => {
     act(() => useSelectedChildStore.setState({ childId: 10 }));
     getCards.mockResolvedValue({ data: [CARD, DIEGO] } as never);
     renderWithProviders(<CredencialPage />, { route: '/portal/credencial' });
-    await screen.findByText('ci09824');
+    await screen.findByText('ci08824');
     act(() => useSelectedChildStore.getState().setChildId(12));
-    expect(await within(face()).findByText('ci09825')).toBeInTheDocument();
-    expect(within(face()).queryByText('ci09824')).toBeNull();
+    expect(await within(face()).findByText('ci08825')).toBeInTheDocument();
+    expect(within(face()).queryByText('ci08824')).toBeNull();
   });
 
   it('nothing picked yet: shows the first card and adopts it, so the header agrees', async () => {
     getCards.mockResolvedValue({ data: [CARD, DIEGO] } as never);
     renderWithProviders(<CredencialPage />, { route: '/portal/credencial' });
-    await screen.findByText('ci09824');
+    await screen.findByText('ci08824');
     await waitFor(() => expect(useSelectedChildStore.getState().childId).toBe(10));
   });
 
@@ -246,38 +246,38 @@ describe('CredencialPage follows the child picked anywhere in the portal (P0, 20
     // The cards come unordered; Inicio and Cafetería list children by id.
     getCards.mockResolvedValue({ data: [DIEGO, CARD] } as never);
     renderWithProviders(<CredencialPage />, { route: '/portal/credencial' });
-    expect(await within(await screen.findByTestId('credencial-face')).findByText('ci09824')).toBeInTheDocument();
+    expect(await within(await screen.findByTestId('credencial-face')).findByText('ci08824')).toBeInTheDocument();
     await waitFor(() => expect(useSelectedChildStore.getState().childId).toBe(10));
   });
 
   it('a child’s own school login (role «student») waits for the family list like a parent’s', async () => {
     useAuthStore.setState({ user: { ...PARENT, role: 'student' }, accessToken: 't', isAuthenticated: true });
     getDashboard.mockResolvedValue({ data: { children: [
-      { id: 10, name: 'Emma Quintana', grade: '4°', group: 'A', student_id: '09824' },
-      { id: 12, name: 'Diego Quintana', grade: '1°', group: 'B', student_id: '09825' },
+      { id: 10, name: 'Emma Salas', grade: '4°', group: 'A', student_id: '08824' },
+      { id: 12, name: 'Diego Salas', grade: '1°', group: 'B', student_id: '08825' },
     ] } } as never);
     act(() => useSelectedChildStore.setState({ childId: 12 }));
     getCards.mockResolvedValue({ data: [CARD] } as never);
     renderWithProviders(<CredencialPage />, { route: '/portal/credencial' });
     expect(await screen.findByText('Diego aún no tiene credencial')).toBeInTheDocument();
-    expect(screen.queryByText('ci09824')).toBeNull();
+    expect(screen.queryByText('ci08824')).toBeNull();
   });
 
   it('a sibling without a credential: says so and never shows another child’s barcode', async () => {
     useAuthStore.setState({ user: PARENT, accessToken: 't', isAuthenticated: true });
     getDashboard.mockResolvedValue({ data: { children: [
-      { id: 10, name: 'Emma Quintana', grade: '4°', group: 'A', student_id: '09824' },
-      { id: 12, name: 'Diego Quintana', grade: '1°', group: 'B', student_id: '09825' },
+      { id: 10, name: 'Emma Salas', grade: '4°', group: 'A', student_id: '08824' },
+      { id: 12, name: 'Diego Salas', grade: '1°', group: 'B', student_id: '08825' },
     ] } } as never);
     act(() => useSelectedChildStore.setState({ childId: 12 }));
     getCards.mockResolvedValue({ data: [CARD] } as never);
     renderWithProviders(<CredencialPage />, { route: '/portal/credencial' });
     expect(await screen.findByText('Diego aún no tiene credencial')).toBeInTheDocument();
     expect(screen.queryByTestId('credencial-face')).toBeNull();
-    expect(screen.queryByText('ci09824')).toBeNull();
+    expect(screen.queryByText('ci08824')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Ver credencial de Emma' }));
     expect(useSelectedChildStore.getState().childId).toBe(10);
-    expect(await screen.findByText('ci09824')).toBeInTheDocument();
+    expect(await screen.findByText('ci08824')).toBeInTheDocument();
   });
 
   it('cold open: waits for the family list instead of flashing a sibling’s barcode (review 2026-11-22)', async () => {
@@ -289,14 +289,14 @@ describe('CredencialPage follows the child picked anywhere in the portal (P0, 20
     renderWithProviders(<CredencialPage />, { route: '/portal/credencial' });
     await waitFor(() => expect(getCards).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryByText('ci09824')).toBeNull();
+    expect(screen.queryByText('ci08824')).toBeNull();
     expect(useSelectedChildStore.getState().childId).toBe(12);
     await act(async () => release({ data: { children: [
-      { id: 10, name: 'Emma Quintana', grade: '4°', group: 'A', student_id: '09824' },
-      { id: 12, name: 'Diego Quintana', grade: '1°', group: 'B', student_id: '09825' },
+      { id: 10, name: 'Emma Salas', grade: '4°', group: 'A', student_id: '08824' },
+      { id: 12, name: 'Diego Salas', grade: '1°', group: 'B', student_id: '08825' },
     ] } }));
     expect(await screen.findByText('Diego aún no tiene credencial')).toBeInTheDocument();
-    expect(screen.queryByText('ci09824')).toBeNull();
+    expect(screen.queryByText('ci08824')).toBeNull();
     expect(useSelectedChildStore.getState().childId).toBe(12);
   });
 

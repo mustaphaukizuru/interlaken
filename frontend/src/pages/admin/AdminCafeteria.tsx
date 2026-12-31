@@ -298,7 +298,7 @@ function balanceColumns(name: string, fold = false): Column<CafeteriaBalance>[] 
     { id: 'balance', header: name, sortKey: 'balance', align: 'right', hideable: false, minWidth: 92, className: 'font-semibold text-ink', card: 'figure', cell: (b) => mxn(b.balance) },
     { id: 'threshold', header: 'Umbral', sortKey: 'threshold', align: 'right', defaultHidden: name === 'Saldo', className: 'text-muted', cell: (b) => mxn(b.low_balance_threshold ?? '20') },
     {
-      // The POS code under the matrícula when it is spelled differently (ci09932), as in Alumnos.
+      // The POS code under the matrícula when it is spelled differently (ci08932), as in Alumnos.
       id: 'matricula', priority: 'low', header: 'Matrícula', className: 'whitespace-nowrap text-muted tabular-nums', card: 'meta', cardCell: (b) => b.student.student_id,
       cell: (b) => (
         <>

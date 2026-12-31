@@ -3,7 +3,7 @@ accounts/notify_email.py — a family's personal email for notifications.
 
 Owner, 2026-10-20: "Every notification goes to the student's email, but if
 parents want to receive it on their personal email, is it possible?" Family
-logins are usually the student's school address (``ci09938@interlaken.com.mx``),
+logins are usually the student's school address (``ci08938@interlaken.com.mx``),
 so a parent may add one personal address. It receives every email the account
 receives, **once confirmed**: the address gets a signed link (valid 3 days)
 and only a confirmed address is ever mailed, so nobody can route a family's
@@ -65,7 +65,7 @@ def _state(user) -> dict:
 
 
 def mask_email(email: str) -> str:
-    """«mustaphaukizuru@gmail.com» → «mu…@gmail.com» (a forwarded link reveals little)."""
+    """«ana.perez@gmail.com» → «an…@gmail.com» (a forwarded link reveals little)."""
     name, _, domain = (email or '').partition('@')
     if not domain:
         return ''

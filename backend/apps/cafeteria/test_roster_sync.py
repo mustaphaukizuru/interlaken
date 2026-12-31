@@ -16,7 +16,7 @@ These tests pin the new contract:
 * skipped customers carry an es-MX reason, the preview lists every diff, and
   a linked customer without a grade code is a "posible baja", never a status
   change;
-* searches accept ``ci09932`` and ``09932`` as one key.
+* searches accept ``ci08932`` and ``08932`` as one key.
 """
 from decimal import Decimal
 from unittest.mock import patch
@@ -37,8 +37,8 @@ pytestmark = pytest.mark.django_db
 
 
 def cust(code, name, *, uuid=None, address='', points=0, email=None):
-    """A Loyverse customer as the live store writes it: ``ci09932`` code,
-    ``Apellidos Nombre-4PRI`` name, ``4PRI`` address, ``ci09932@`` mailbox."""
+    """A Loyverse customer as the live store writes it: ``ci08932`` code,
+    ``Apellidos Nombre-4PRI`` name, ``4PRI`` address, ``ci08932@`` mailbox."""
     digits = S._matricula(code)
     return {
         'id': uuid or f'uuid-{digits}', 'customer_code': code, 'name': name,
@@ -47,7 +47,7 @@ def cust(code, name, *, uuid=None, address='', points=0, email=None):
     }
 
 
-def student(code='09932', first='Juan Antonio', last='Chavez Lopez', *, applied=None, **kw):
+def student(code='08932', first='Luis Alberto', last='Ramirez Gomez', *, applied=None, **kw):
     """An existing pupil, linked, optionally with the Loyverse name the sync
     last applied (``applied``) recorded on its snapshot."""
     kw.setdefault('loyverse_id', f'uuid-{code}')
@@ -67,68 +67,68 @@ def student(code='09932', first='Juan Antonio', last='Chavez Lopez', *, applied=
 
 class TestNameRefresh:
     def test_a_console_correction_survives_a_sync_that_reads_the_same_loyverse_name(self):
-        s = student(first='Juan Antonio', last='Chávez López',      # corrected accents
-                    grade='4° Primaria', applied='Chavez Lopez Juan Antonio')
+        s = student(first='Luis Alberto', last='Ramírez Gómez',      # corrected accents
+                    grade='4° Primaria', applied='Ramirez Gomez Luis Alberto')
 
         report = S.import_students_from_loyverse(
-            [cust('ci09932', 'Chavez Lopez Juan Antonio-4PRI', address='4PRI')], commit=True)
+            [cust('ci08932', 'Ramirez Gomez Luis Alberto-4PRI', address='4PRI')], commit=True)
 
         s.user.refresh_from_db()
-        assert (s.user.first_name, s.user.last_name) == ('Juan Antonio', 'Chávez López')
+        assert (s.user.first_name, s.user.last_name) == ('Luis Alberto', 'Ramírez Gómez')
         assert report['renamed'] == 0 and report['unchanged'] == 1
         assert report['changes'] == []
         assert not AuditLog.objects.filter(object_type='accounts.user', action='update').exists()
 
     def test_a_rename_in_loyverse_is_applied_and_audited(self):
-        s = student(applied='Chavez Lopez Juan Antonio')
+        s = student(applied='Ramirez Gomez Luis Alberto')
 
         preview = S.import_students_from_loyverse(
-            [cust('ci09932', 'Chavez Lopez Juan Pablo-4PRI', address='4PRI')])
+            [cust('ci08932', 'Ramirez Gomez Juan Pablo-4PRI', address='4PRI')])
         assert [c for c in preview['changes'] if c['field'] == 'nombre'] == [{
-            'matricula': '09932', 'name': 'Juan Antonio Chavez Lopez', 'field': 'nombre',
-            'before': 'Juan Antonio Chavez Lopez', 'after': 'Juan Pablo Chavez Lopez',
+            'matricula': '08932', 'name': 'Luis Alberto Ramirez Gomez', 'field': 'nombre',
+            'before': 'Luis Alberto Ramirez Gomez', 'after': 'Juan Pablo Ramirez Gomez',
             'action': 'actualizar'}]
         assert preview['renamed'] == 1
 
         report = S.import_students_from_loyverse(
-            [cust('ci09932', 'Chavez Lopez Juan Pablo-4PRI', address='4PRI')], commit=True)
+            [cust('ci08932', 'Ramirez Gomez Juan Pablo-4PRI', address='4PRI')], commit=True)
 
         s.user.refresh_from_db()
-        assert (s.user.first_name, s.user.last_name) == ('Juan Pablo', 'Chavez Lopez')
+        assert (s.user.first_name, s.user.last_name) == ('Juan Pablo', 'Ramirez Gomez')
         assert report['renamed'] == 1 and report['updated'] == 1
         entry = AuditLog.objects.get(object_type='accounts.user', object_id=str(s.user.pk),
                                      action='update')
         assert entry.context == 'import:loyverse'
-        assert entry.changes == {'first_name': ['Juan Antonio', 'Juan Pablo'],
-                                 'last_name': ['Chavez Lopez', 'Chavez Lopez']}
+        assert entry.changes == {'first_name': ['Luis Alberto', 'Juan Pablo'],
+                                 'last_name': ['Ramirez Gomez', 'Ramirez Gomez']}
         # The marker moves with it, so the next run is a no-op again.
-        assert LoyverseProfile.objects.get(student=s).applied_name == 'Chavez Lopez Juan Pablo'
+        assert LoyverseProfile.objects.get(student=s).applied_name == 'Ramirez Gomez Juan Pablo'
         again = S.import_students_from_loyverse(
-            [cust('ci09932', 'Chavez Lopez Juan Pablo-4PRI', address='4PRI')], commit=True)
+            [cust('ci08932', 'Ramirez Gomez Juan Pablo-4PRI', address='4PRI')], commit=True)
         assert again['unchanged'] == 1 and again['changes'] == []
 
     def test_first_run_records_the_baseline_without_touching_the_console_name(self):
         """No marker yet (first run after this shipped): the console keeps its
         name, the marker is stamped, and only a later rename is applied."""
-        s = student(first='Juan Antonio', last='Chávez López')
+        s = student(first='Luis Alberto', last='Ramírez Gómez')
 
         S.import_students_from_loyverse(
-            [cust('ci09932', 'Chavez Lopez Juan Antonio-4PRI', address='4PRI')], commit=True)
+            [cust('ci08932', 'Ramirez Gomez Luis Alberto-4PRI', address='4PRI')], commit=True)
         s.user.refresh_from_db()
-        assert s.user.last_name == 'Chávez López'
-        assert LoyverseProfile.objects.get(student=s).applied_name == 'Chavez Lopez Juan Antonio'
+        assert s.user.last_name == 'Ramírez Gómez'
+        assert LoyverseProfile.objects.get(student=s).applied_name == 'Ramirez Gomez Luis Alberto'
 
         S.import_students_from_loyverse(
-            [cust('ci09932', 'Chavez Lopez Juan Antonio Jose-4PRI', address='4PRI')], commit=True)
+            [cust('ci08932', 'Ramirez Gomez Luis Alberto Jose-4PRI', address='4PRI')], commit=True)
         s.user.refresh_from_db()
-        assert s.user.first_name == 'Juan Antonio Jose'
+        assert s.user.first_name == 'Luis Alberto Jose'
 
     def test_a_two_word_name_is_split_apellido_then_nombre(self):
-        assert S._split_loyverse_name('Alvarado Alejandro-1SEC') == ('Alejandro', 'Alvarado')
+        assert S._split_loyverse_name('Robles Andres-1SEC') == ('Andres', 'Robles')
         S.import_students_from_loyverse(
-            [cust('ci09950', 'Alvarado Alejandro-1SEC')], commit=True)
+            [cust('ci09950', 'Robles Andres-1SEC')], commit=True)
         u = StudentProfile.objects.get(student_id='09950').user
-        assert (u.first_name, u.last_name) == ('Alejandro', 'Alvarado')
+        assert (u.first_name, u.last_name) == ('Andres', 'Robles')
 
 
 # ── Grade and group from the Loyverse code (decision C3.3) ───────────────────
@@ -136,36 +136,36 @@ class TestNameRefresh:
 
 class TestGradeAndGroup:
     def test_bare_code_updates_grade_and_keeps_the_group(self):
-        s = student(grade='3° Primaria', group='B', applied='Chavez Lopez Juan Antonio')
+        s = student(grade='3° Primaria', group='B', applied='Ramirez Gomez Luis Alberto')
         report = S.import_students_from_loyverse(
-            [cust('ci09932', 'Chavez Lopez Juan Antonio-4PRI', address='4PRI')], commit=True)
+            [cust('ci08932', 'Ramirez Gomez Luis Alberto-4PRI', address='4PRI')], commit=True)
         s.refresh_from_db()
         assert (s.grade, s.group) == ('4° Primaria', 'B')
         assert [(c['field'], c['before'], c['after']) for c in report['changes']] == [
             ('grado', '3° Primaria', '4° Primaria')]
 
     def test_lettered_code_sets_the_group(self):
-        s = student(grade='4° Primaria', group='B', applied='Chavez Lopez Juan Antonio')
+        s = student(grade='4° Primaria', group='B', applied='Ramirez Gomez Luis Alberto')
         S.import_students_from_loyverse(
-            [cust('ci09932', 'Chavez Lopez Juan Antonio', address='4APRI')], commit=True)
+            [cust('ci08932', 'Ramirez Gomez Luis Alberto', address='4APRI')], commit=True)
         s.refresh_from_db()
         assert (s.grade, s.group) == ('4° Primaria', 'A')
 
     def test_name_suffix_is_the_fallback_when_address_is_blank(self):
-        s = student(grade='N/D', group='', applied='Chavez Lopez Juan Antonio')
+        s = student(grade='N/D', group='', applied='Ramirez Gomez Luis Alberto')
         S.import_students_from_loyverse(
-            [cust('ci09932', 'Chavez Lopez Juan Antonio-2BSEC')], commit=True)
+            [cust('ci08932', 'Ramirez Gomez Luis Alberto-2BSEC')], commit=True)
         s.refresh_from_db()
         assert (s.grade, s.group) == ('2° Secundaria', 'B')
 
     def test_no_code_at_all_keeps_the_grade_and_nd_only_on_create(self):
-        s = student(grade='5° Primaria', group='A', applied='Chavez Lopez Juan Antonio')
+        s = student(grade='5° Primaria', group='A', applied='Ramirez Gomez Luis Alberto')
         S.import_students_from_loyverse(
-            [cust('ci09932', 'Chavez Lopez Juan Antonio'), cust('ci09960', 'Nuevo Alumno')],
+            [cust('ci08932', 'Ramirez Gomez Luis Alberto'), cust('ci08960', 'Nuevo Alumno')],
             commit=True)
         s.refresh_from_db()
         assert (s.grade, s.group) == ('5° Primaria', 'A')
-        assert StudentProfile.objects.get(student_id='09960').grade == 'N/D'
+        assert StudentProfile.objects.get(student_id='08960').grade == 'N/D'
 
 
 # ── Skip reasons and the preview ─────────────────────────────────────────────
@@ -174,18 +174,18 @@ class TestGradeAndGroup:
 class TestSkipReasonsAndPreview:
     def test_every_skipped_customer_says_why_in_spanish(self):
         report = S.import_students_from_loyverse([
-            cust('177', 'ZP-Jessica Soto', email='jsoto@interlaken.com.mx'),
+            cust('177', 'ZP-Julia Prado', email='jprado@interlaken.com.mx'),
             cust('ci-abc', 'Tarjeta rara', email='ci1@interlaken.com.mx'),
-            cust('ci09932', 'Chavez Lopez Juan Antonio-4PRI', uuid='u-a'),
-            cust('ci09932', 'Chavez Lopez Juan Antonio-4PRI', uuid='u-b'),
+            cust('ci08932', 'Ramirez Gomez Luis Alberto-4PRI', uuid='u-a'),
+            cust('ci08932', 'Ramirez Gomez Luis Alberto-4PRI', uuid='u-b'),
         ])
         assert report['skipped_non_student'] == 2 and report['skipped_duplicate'] == 1
         assert report['candidates'] == 1
         assert report['skipped'] == [
-            {'customer_code': '177', 'name': 'ZP-Jessica Soto',
+            {'customer_code': '177', 'name': 'ZP-Julia Prado',
              'reason': 'correo no tiene la forma ci…@interlaken.com.mx'},
             {'customer_code': 'ci-abc', 'name': 'Tarjeta rara', 'reason': 'código no numérico'},
-            {'customer_code': 'ci09932', 'name': 'Chavez Lopez Juan Antonio-4PRI',
+            {'customer_code': 'ci08932', 'name': 'Ramirez Gomez Luis Alberto-4PRI',
              'reason': 'matrícula duplicada en Loyverse'},
         ]
 
@@ -196,14 +196,14 @@ class TestSkipReasonsAndPreview:
 
     def test_dry_run_lists_exactly_what_the_commit_changes(self):
         s = student(grade='3° Primaria', group='', loyverse_id='')
-        customers = [cust('ci09932', 'Chavez Lopez Juan Antonio-4APRI', address='4APRI',
+        customers = [cust('ci08932', 'Ramirez Gomez Luis Alberto-4APRI', address='4APRI',
                           uuid='uuid-new')]
 
         preview = S.import_students_from_loyverse(customers)
         assert preview['commit'] is False and preview['updated'] == 1
         assert {(c['field'], c['before'], c['after']) for c in preview['changes']} == {
             ('grado', '3° Primaria', '4° Primaria'), ('grupo', '', 'A'),
-            ('codigo', '09932', 'ci09932'), ('vinculo', '', 'uuid-new')}
+            ('codigo', '08932', 'ci08932'), ('vinculo', '', 'uuid-new')}
         s.refresh_from_db()
         assert s.grade == '3° Primaria' and s.loyverse_id == ''
 
@@ -212,17 +212,17 @@ class TestSkipReasonsAndPreview:
             [(c['field'], c['before'], c['after']) for c in preview['changes']]
         s.refresh_from_db()
         assert (s.grade, s.group, s.loyverse_id) == ('4° Primaria', 'A', 'uuid-new')
-        # The snapshot now exists, so "Código Loyverse" reads ci09932 at once.
-        assert LoyverseProfile.objects.get(student=s).customer_code == 'ci09932'
+        # The snapshot now exists, so "Código Loyverse" reads ci08932 at once.
+        assert LoyverseProfile.objects.get(student=s).customer_code == 'ci08932'
         assert S.import_students_from_loyverse(customers, commit=True)['changes'] == []
 
     def test_a_new_pupil_previews_as_a_create_with_its_fields(self):
         preview = S.import_students_from_loyverse(
-            [cust('ci09970', 'Ruiz Soto Ana-2PRI', address='2PRI')])
+            [cust('ci08970', 'Ruiz Soto Ana-2PRI', address='2PRI')])
         assert preview['created'] == 1
         assert [(c['field'], c['after'], c['action']) for c in preview['changes']] == [
             ('nombre', 'Ana Ruiz Soto', 'crear'), ('grado', '2° Primaria', 'crear'),
-            ('codigo', 'ci09970', 'crear'), ('vinculo', 'uuid-09970', 'crear')]
+            ('codigo', 'ci08970', 'crear'), ('vinculo', 'uuid-08970', 'crear')]
 
     def test_changes_are_capped_at_500_rows(self):
         many = [cust(f'ci{20000 + i}', f'Apellido Nombre{i}-1PRI') for i in range(150)]
@@ -237,12 +237,12 @@ class TestLinkReport:
     def test_possible_leavers_are_linked_customers_without_a_grade_code(self):
         gone = student('09901', applied=None)
         CafeteriaBalance.objects.create(student=gone, balance=Decimal('12.50'))
-        still = student('09902', applied=None)
+        still = student('08902', applied=None)
         suffix_only = student('09903', applied=None)
 
         report = S.link_students_to_loyverse([
-            cust('ci09901', 'Duran Castillo Sara', uuid='uuid-09901'),               # no code at all
-            cust('ci09902', 'Bravo Vazquez Mayoli-3SEC', address='3SEC', uuid='uuid-09902'),
+            cust('ci09901', 'Navarro Leal Sara', uuid='uuid-09901'),               # no code at all
+            cust('ci08902', 'Campos Vela Mireya-3SEC', address='3SEC', uuid='uuid-08902'),
             cust('ci09903', 'Perez Lopez Ana-1PRI', uuid='uuid-09903'),              # suffix only
         ])
 
@@ -259,7 +259,7 @@ class TestLinkReport:
         missing = StudentProfileFactory(student_id='09911', loyverse_id='')
 
         report = S.link_students_to_loyverse(
-            [cust('ci09910', 'Calles Lopez Sebastian-1PRI', address='1PRI', uuid='u-910')])
+            [cust('ci09910', 'Montes Ruiz Tomas-1PRI', address='1PRI', uuid='u-910')])
 
         assert report['changes'] == [{
             'matricula': '09910', 'loyverse_code': 'ci09910', 'name': unlinked.user.full_name,
@@ -274,12 +274,12 @@ class TestLinkReport:
 
 class TestSyncRosterService:
     def test_written_run_stamps_the_state_and_audits_a_summary(self):
-        existing = student(applied='Chavez Lopez Juan Antonio')
+        existing = student(applied='Ramirez Gomez Luis Alberto')
         CafeteriaBalance.objects.create(student=existing, balance=Decimal('10'))
         customers = [
-            cust('ci09932', 'Chavez Lopez Juan Antonio-4PRI', address='4PRI', points=10),
+            cust('ci08932', 'Ramirez Gomez Luis Alberto-4PRI', address='4PRI', points=10),
             cust('ci10777', 'Ruiz Soto Ana-2PRI', address='2PRI', points=40),
-            cust('170', 'ZP-Nadia', email='nrivera@interlaken.com.mx'),
+            cust('170', 'ZP-Nadia', email='nrios@interlaken.com.mx'),
         ]
         with patch('apps.cafeteria.services.get_all_customers', return_value=customers):
             report = S.sync_roster(customers, commit=True)
@@ -343,8 +343,8 @@ class TestSyncRosterEndpoint:
         """The 60 s gunicorn budget: one ``get_all_customers`` (handed in by the
         view, mocked here) and row work only. Any other HTTP call fails the
         test (``_get`` is the only way out to Loyverse)."""
-        existing = student(applied='Chavez Lopez Juan Antonio')
-        customers = [cust('ci09932', 'Chavez Lopez Juan Antonio-4PRI', address='4PRI')] + [
+        existing = student(applied='Ramirez Gomez Luis Alberto')
+        customers = [cust('ci08932', 'Ramirez Gomez Luis Alberto-4PRI', address='4PRI')] + [
             cust(f'ci{30000 + i}', f'Apellido Uno Nombre{i}-1PRI', address='1PRI', points=i % 7)
             for i in range(499)]
         cache.set(AdminSyncHealthView.CACHE_KEY, {'stale': 'payload'}, 60)
@@ -395,8 +395,8 @@ class TestSyncRosterEndpoint:
 
 class TestSearchesAcceptBothSpellings:
     def test_balances_q_matches_matricula_loyverse_code_and_name(self, api_client):
-        juan = student('09932', 'Juan Antonio', 'Chavez Lopez', applied='Chavez Lopez Juan Antonio')
-        ana = student('09933', 'Ana', 'Ruiz Soto', applied='Ruiz Soto Ana')
+        juan = student('08932', 'Luis Alberto', 'Ramirez Gomez', applied='Ramirez Gomez Luis Alberto')
+        ana = student('08933', 'Ana', 'Ruiz Soto', applied='Ruiz Soto Ana')
         for s in (juan, ana):
             CafeteriaBalance.objects.create(student=s, balance=Decimal('5'))
         api_client.force_authenticate(AdminFactory())
@@ -405,29 +405,29 @@ class TestSearchesAcceptBothSpellings:
         def ids(q):
             return [r['student']['id'] for r in api_client.get(url, {'q': q}).json()['results']]
 
-        assert ids('ci09932') == [juan.id]
-        assert ids('09932') == [juan.id]
-        assert ids('CI09933') == [ana.id]
+        assert ids('ci08932') == [juan.id]
+        assert ids('08932') == [juan.id]
+        assert ids('CI08933') == [ana.id]
         assert ids('ruiz') == [ana.id]
         assert ids('') == [juan.id, ana.id]                     # ordered by last name
-        row = api_client.get(url, {'q': '09932'}).json()['results'][0]
-        assert row['student']['loyverse_code'] == 'ci09932'
+        row = api_client.get(url, {'q': '08932'}).json()['results'][0]
+        assert row['student']['loyverse_code'] == 'ci08932'
 
     def test_customers_q_matches_either_spelling_against_either_store(self, api_client):
-        prefixed = student('09932', applied='Chavez Lopez Juan Antonio')      # card says ci09932
-        bare = StudentProfileFactory(student_id='09940', loyverse_id='uuid-bare')
-        refresh_all_profiles([cust('09940', 'Soto Ruiz Ana-1PRI', uuid='uuid-bare',
-                                   email='ci09940@interlaken.com.mx')])
+        prefixed = student('08932', applied='Ramirez Gomez Luis Alberto')      # card says ci08932
+        bare = StudentProfileFactory(student_id='08940', loyverse_id='uuid-bare')
+        refresh_all_profiles([cust('08940', 'Soto Ruiz Ana-1PRI', uuid='uuid-bare',
+                                   email='ci08940@interlaken.com.mx')])
         api_client.force_authenticate(AdminFactory())
         url = reverse('admin-customers')
 
         def ids(q):
             return {r['loyverse_id'] for r in api_client.get(url, {'q': q}).json()['results']}
 
-        assert ids('09932') == {prefixed.loyverse_id}
-        assert ids('ci09932') == {prefixed.loyverse_id}
-        assert ids('ci09940') == {'uuid-bare'}                  # bare card, prefixed search
-        assert ids('09940') == {'uuid-bare'}
+        assert ids('08932') == {prefixed.loyverse_id}
+        assert ids('ci08932') == {prefixed.loyverse_id}
+        assert ids('ci08940') == {'uuid-bare'}                  # bare card, prefixed search
+        assert ids('08940') == {'uuid-bare'}
         assert bare.loyverse_id == 'uuid-bare'
 
 

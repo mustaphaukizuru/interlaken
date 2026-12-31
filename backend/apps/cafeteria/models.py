@@ -441,7 +441,7 @@ class LoyverseProfile(models.Model):
         verbose_name_plural = 'Perfiles de Loyverse'
         ordering = ['-last_visit']
         indexes = [
-            # Matrícula lookups (ci09938 / 09938) from search and the importers.
+            # Matrícula lookups (ci08938 / 08938) from search and the importers.
             models.Index(fields=['customer_code'], name='caf_loyprofile_code'),
         ]
 

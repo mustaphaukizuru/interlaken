@@ -357,7 +357,7 @@ class TestStart:
 class TestBanorteFields:
     def test_control_number_has_the_matricula_or_multi_and_fits_banorte(self):
         parent, (ana, luis) = family()
-        ana.student_id = "ci09938"
+        ana.student_id = "ci08938"
         ana.save(update_fields=["student_id"])
         topup = TopUpRequest.objects.create(
             student=ana, amount=Decimal("100"), method=TopUpRequest.Method.ONLINE
@@ -371,7 +371,7 @@ class TestBanorteFields:
         group = group_payment(parent, [ana, luis], ["100", "100"])
         one = new_control_number(single)
         many = new_control_number(group)
-        assert one.startswith(f"IK{single.pk}CI09938") and many.startswith(f"IK{group.pk}MULTI")
+        assert one.startswith(f"IK{single.pk}CI08938") and many.startswith(f"IK{group.pk}MULTI")
         numbers = {new_control_number(group) for _ in range(50)}
         assert len(numbers) == 50  # never reused
         # Letters and digits ONLY: a hyphen made Banorte refuse every card

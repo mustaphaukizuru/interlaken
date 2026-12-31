@@ -65,8 +65,8 @@ const account = {
   id: 1,
   student: {
     id: 10,
-    user: { full_name: 'Emma Quintana' },
-    student_id: '09824',
+    user: { full_name: 'Emma Salas' },
+    student_id: '08824',
     grade: '4°',
     group: 'A',
     loyverse_id: 'loy-emma',
@@ -191,7 +191,7 @@ describe('CafeteriaPage states', () => {
 });
 
 describe('CafeteriaPage history: URL filters, sort and export (Data Ops Phase 9)', () => {
-  const sibling = { ...account, id: 3, student: { ...account.student, id: 12, user: { full_name: 'Leo Quintana' } } };
+  const sibling = { ...account, id: 3, student: { ...account.student, id: 12, user: { full_name: 'Leo Salas' } } };
   const oneRow = {
     data: { count: 1, results: [{
       id: 1, transaction_type: 'purchase', amount: '25.00',
@@ -293,8 +293,8 @@ describe('CafeteriaPage history: URL filters, sort and export (Data Ops Phase 9)
 
     // Both wallets, alike (D2: the second child is never buried); Emma's
     // movements only, no «Todos» anywhere.
-    const cardNames = () => screen.queryAllByRole('heading', { level: 2, name: /Quintana$/ }).map((el) => el.textContent);
-    await waitFor(() => expect(cardNames()).toEqual(['Emma Quintana', 'Leo Quintana']));
+    const cardNames = () => screen.queryAllByRole('heading', { level: 2, name: /Salas$/ }).map((el) => el.textContent);
+    await waitFor(() => expect(cardNames()).toEqual(['Emma Salas', 'Leo Salas']));
     await waitFor(() => expect(mockedTx).toHaveBeenLastCalledWith(expect.objectContaining({ student: 10 })));
     expect(mockedTx).not.toHaveBeenCalledWith(expect.objectContaining({ student: undefined }));
     // One child selector for the whole portal (D2): the header's, not a second
@@ -308,7 +308,7 @@ describe('CafeteriaPage history: URL filters, sort and export (Data Ops Phase 9)
     act(() => useSelectedChildStore.getState().setChildId(12));
     await waitFor(() => expect(mockedTx).toHaveBeenLastCalledWith(expect.objectContaining({ student: 12 })));
     await waitFor(() => expect(urlParams().get('alumno')).toBe('12'));
-    expect(cardNames()).toEqual(['Emma Quintana', 'Leo Quintana']);
+    expect(cardNames()).toEqual(['Emma Salas', 'Leo Salas']);
     expect(screen.getByRole('heading', { name: 'Movimientos de Leo' })).toBeInTheDocument();
   });
 
@@ -650,21 +650,21 @@ describe('CafeteriaPage scheduled application of card top-ups', () => {
     renderWithProviders(<CafeteriaPage />, { route: '/portal/cafeteria?recarga=200' });
     const dialog = await screen.findByRole('dialog', { name: 'Recargar cafetería' });
     expect(within(dialog).getByRole('option')).toHaveTextContent(
-      'Emma Quintana · saldo $150.00, $350.00 con la recarga pagada');
+      'Emma Salas · saldo $150.00, $350.00 con la recarga pagada');
   });
 
   it('two children: only the one with a paid top-up shows the arrow', async () => {
     const sibling = {
       ...account, id: 3, balance: '80.00', pending_topups: [],
-      student: { ...account.student, id: 12, loyverse_id: 'loy-leo', user: { full_name: 'Leo Quintana' } },
+      student: { ...account.student, id: 12, loyverse_id: 'loy-leo', user: { full_name: 'Leo Salas' } },
     };
     mockedBalance.mockResolvedValue({ data: [{ ...account, pending_topups: [topup(7, '200.00')] }, sibling] } as never);
     renderWithProviders(<CafeteriaPage />, { route: '/portal/cafeteria' });
     // Both wallets show (D2); only Emma's, with the paid top-up, carries the projection.
-    const emma = await screen.findByRole('group', { name: 'Monedero de Emma Quintana' });
+    const emma = await screen.findByRole('group', { name: 'Monedero de Emma Salas' });
     await waitFor(() => expect(within(emma).getByText('$350.00')).toBeInTheDocument());
     expect(emma.querySelector('.sr-only')).not.toBeNull();
-    const leo = screen.getByRole('group', { name: 'Monedero de Leo Quintana' });
+    const leo = screen.getByRole('group', { name: 'Monedero de Leo Salas' });
     expect(within(leo).getByText('Saldo')).toBeInTheDocument();
     expect(within(leo).getByText('$80.00')).toBeInTheDocument();
     expect(within(leo).queryByText('Saldo en caja')).toBeNull();
@@ -732,7 +732,7 @@ describe('CafeteriaPage «Titular de la tarjeta» (Banorte requires it)', () => 
 });
 
 describe('CafeteriaPage launch fixes (2026-11-09)', () => {
-  const sibling = { ...account, id: 3, student: { ...account.student, id: 12, user: { full_name: 'Leo Quintana' } } };
+  const sibling = { ...account, id: 3, student: { ...account.student, id: 12, user: { full_name: 'Leo Salas' } } };
   beforeEach(() => {
     vi.clearAllMocks();
     useSelectedChildStore.setState({ childId: null });
@@ -822,12 +822,12 @@ describe('CafeteriaPage launch fixes (2026-11-09)', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: /Alerta de saldo bajo/ }));
     const alert = await screen.findByRole('dialog', { name: 'Alerta de saldo bajo' });
-    expect(alert).toHaveTextContent('Le avisaremos cuando el saldo de Emma Quintana baje de este monto.');
+    expect(alert).toHaveTextContent('Le avisaremos cuando el saldo de Emma Salas baje de este monto.');
     await userEvent.click(within(alert).getByRole('button', { name: 'Cancelar' }));
 
     await userEvent.click(screen.getByRole('button', { name: /Establecer presupuesto/ }));
     const budget = await screen.findByRole('dialog', { name: 'Presupuesto de cafetería' });
-    expect(budget).toHaveTextContent('Establezca cuánto puede gastar Emma Quintana en cafetería. Le avisaremos cuando una compra supere el límite. Deje un campo vacío');
+    expect(budget).toHaveTextContent('Establezca cuánto puede gastar Emma Salas en cafetería. Le avisaremos cuando una compra supere el límite. Deje un campo vacío');
     expect(budget.textContent).not.toMatch(/\b(Te|Establece|Deja)\b/);
     await userEvent.click(within(budget).getByRole('button', { name: 'Cancelar' }));
 

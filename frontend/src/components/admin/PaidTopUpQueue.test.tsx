@@ -32,7 +32,7 @@ const refundPaid = vi.mocked(cafeteriaAdminApi.refundPaidTopUp);
 const ok = (data: unknown) => ({ data }) as never;
 
 const row = {
-  id: 7, student_id: 3, student_name: 'Luis Pérez', student_code: '09938', amount: '200.00',
+  id: 7, student_id: 3, student_name: 'Luis Pérez', student_code: '08938', amount: '200.00',
   method: 'online' as const, method_display: 'Pago en Línea', status: 'paid' as const, status_display: 'Pagada · por aplicar',
   gateway: 'banorte', payment_status: 'success', gateway_tx_id: 'IK41', payment_id: 41,
   banorte: {
@@ -44,7 +44,7 @@ const row = {
   pos_loaded_at: null, pos_loaded_by_name: '', needs_pos_load: false,
   pos_unload_needed_at: null, pos_unloaded_at: null, pos_unloaded_by_name: '', needs_pos_unload: false,
   apply_due_at: '2026-10-19T13:30:00Z', applied_at: null, applied_via: '' as const, applied_by_name: '',
-  needs_apply: true, apply_overdue: true, loyverse_code: 'ci09938', loyverse_points: '50.00', wallet_balance: '50.00',
+  needs_apply: true, apply_overdue: true, loyverse_code: 'ci08938', loyverse_points: '50.00', wallet_balance: '50.00',
   payer: { name: 'Ana Pérez', email: 'ana@familia.mx', phone: '5512345678', paid_at: '2026-10-19T03:00:00Z', card_brand: 'VISA' },
 };
 
@@ -63,7 +63,7 @@ describe('PaidTopUpQueue («Por aplicar»)', () => {
     renderWithProviders(<PaidTopUpQueue />);
     expect(await screen.findByText('Luis Pérez')).toBeInTheDocument();
     expect(api.topups).toHaveBeenCalledWith(expect.objectContaining({ needs_apply: 1 }));
-    expect(screen.getAllByText('ci09938').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('ci08938').length).toBeGreaterThan(0);
     expect(screen.getByText('1 vencida')).toBeInTheDocument();
     expect(screen.getAllByText('Vencida').length).toBeGreaterThan(0);
     // Who paid (owner, 2026-10-20).
@@ -196,7 +196,7 @@ describe('PaidTopUpQueue («Por aplicar»)', () => {
       const { dialog } = await verifyIt({ payment_id: 41, verified_at: 'x', verified_by_name: '', apply_state: 'waiting_pos', balance: null });
       const status = await within(dialog).findByRole('status');
       expect(status).toHaveTextContent('Verificada · se aplicará cuando esté cargada en Loyverse');
-      expect(status).toHaveTextContent('Cargue $200.00 al cliente ci09938 en el POS');
+      expect(status).toHaveTextContent('Cargue $200.00 al cliente ci08938 en el POS');
     });
 
     it('when Loyverse could not be read, still promises the automatic apply', async () => {

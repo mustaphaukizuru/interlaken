@@ -20,21 +20,21 @@ def roster():
         StudentProfileFactory(
             user__first_name="Ana",
             user__last_name="Zuñiga",
-            student_id="09931",
+            student_id="08931",
             grade="1° Primaria",
             group="A",
         ),
         StudentProfileFactory(
             user__first_name="Beto",
-            user__last_name="Alvarado",
-            student_id="09932",
+            user__last_name="Abarca",
+            student_id="08932",
             grade="2° Primaria",
             group="B",
         ),
         StudentProfileFactory(
             user__first_name="Carla",
             user__last_name="Mora",
-            student_id="09933",
+            student_id="08933",
             grade="1° Primaria",
             group="B",
             user__email="carla.mora@alumnos.test",
@@ -48,8 +48,8 @@ def _names(resp):
 
 class TestSearch:
     def test_q_matches_name_matricula_and_email(self, admin_client, roster):
-        assert _names(admin_client.get(URL, {"q": "alvarado"})) == ["Beto"]
-        assert _names(admin_client.get(URL, {"q": "09933"})) == ["Carla"]
+        assert _names(admin_client.get(URL, {"q": "abarca"})) == ["Beto"]
+        assert _names(admin_client.get(URL, {"q": "08933"})) == ["Carla"]
         assert _names(admin_client.get(URL, {"q": "carla.mora@"})) == ["Carla"]
 
     def test_legacy_search_alias_is_ignored(self, admin_client, roster):
@@ -58,23 +58,23 @@ class TestSearch:
         assert _names(admin_client.get(URL, {"q": "Zuñiga"})) == ["Ana"]
 
     def test_loyverse_spelling_finds_the_stored_digits(self, admin_client, roster):
-        # Decision C3.1 (Phase 0): ci09932 and 09932 are one matrícula; the
+        # Decision C3.1 (Phase 0): ci08932 and 08932 are one matrícula; the
         # mixin's normalize_search_term hook carries search_key over to ``q``.
-        assert _names(admin_client.get(URL, {"q": "ci09932"})) == ["Beto"]
-        assert _names(admin_client.get(URL, {"q": "CI09932 primaria"})) == ["Beto"]
+        assert _names(admin_client.get(URL, {"q": "ci08932"})) == ["Beto"]
+        assert _names(admin_client.get(URL, {"q": "CI08932 primaria"})) == ["Beto"]
         # A name that merely starts with "ci" is not a Loyverse code.
         assert _names(admin_client.get(URL, {"q": "carla"})) == ["Carla"]
 
     def test_terms_are_anded(self, admin_client, roster):
-        assert _names(admin_client.get(URL, {"q": "primaria 09932"})) == ["Beto"]
-        assert _names(admin_client.get(URL, {"q": "ana alvarado"})) == []
+        assert _names(admin_client.get(URL, {"q": "primaria 08932"})) == ["Beto"]
+        assert _names(admin_client.get(URL, {"q": "ana abarca"})) == []
 
     def test_parent_search_stays_scoped_to_own_children(self, api_client, roster):
         parent = ParentFactory()
         roster[0].parents.add(parent)
         api_client.force_authenticate(parent)
         assert _names(api_client.get(URL, {"q": "a"})) == ["Ana"]
-        assert api_client.get(URL, {"q": "alvarado"}).data["count"] == 0
+        assert api_client.get(URL, {"q": "abarca"}).data["count"] == 0
 
 
 class TestOrderingAndPaging:

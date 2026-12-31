@@ -1,10 +1,10 @@
 """
 core/matricula.py — the one place that knows how a matrícula is spelled.
 
-Loyverse writes the student code as ``ci09932`` (the office added the ``ci``
+Loyverse writes the student code as ``ci08932`` (the office added the ``ci``
 prefix after Loyverse's bulk import dropped leading zeros and the barcode
 stopped matching at the register). The app stores the canonical digits
-``09932`` in ``StudentProfile.student_id`` and shows the Loyverse spelling
+``08932`` in ``StudentProfile.student_id`` and shows the Loyverse spelling
 under "Código Loyverse". Every search and every importer must treat the two as
 one key, so they all normalise through here instead of each keeping its own
 regex (the cafetería import, the CSV import and the roster search each had a
@@ -17,7 +17,7 @@ _CI_CODE_RE = re.compile(r'^ci\d+$', re.IGNORECASE)
 
 
 def normalize_matricula(code) -> str:
-    """``ci09932`` → ``09932``; ``09932`` and ``''`` are returned unchanged
+    """``ci08932`` → ``08932``; ``08932`` and ``''`` are returned unchanged
     (stripped). This is the key ``student_id`` is compared and stored by."""
     return _CI_PREFIX_RE.sub('', (code or '').strip())
 

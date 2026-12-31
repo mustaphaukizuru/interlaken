@@ -1,6 +1,6 @@
 """Pre-launch fixes (2026-11-09): sign-in with a capitalized email, and per-account rate limits.
 
-- Phones capitalize the first letter («Ci09938@…»). ModelBackend matched the
+- Phones capitalize the first letter («Ci08938@…»). ModelBackend matched the
   email exactly, so the right password failed; the login now passes the stored
   address (matched like the Lower(email) unique constraint). Google too.
 - django-ratelimit's key='user' on dispatch() ran before DRF authenticated:
@@ -27,18 +27,18 @@ class _FrozenTime:
 
 
 class TestCapitalizedEmail:
-    @pytest.mark.parametrize('typed', ['Ci09938@Interlaken.com.mx', ' CI09938@INTERLAKEN.COM.MX ', 'ci09938@interlaken.com.mx'])
+    @pytest.mark.parametrize('typed', ['Ci08938@Interlaken.com.mx', ' CI08938@INTERLAKEN.COM.MX ', 'ci08938@interlaken.com.mx'])
     def test_the_right_password_signs_in_whatever_the_case(self, api_client, typed):
-        ParentFactory(email='ci09938@interlaken.com.mx')
+        ParentFactory(email='ci08938@interlaken.com.mx')
         r = api_client.post(reverse('token-obtain'), {'email': typed, 'password': DEFAULT_PASSWORD}, format='json')
         assert r.status_code == 200, r.data
         assert 'access' in r.data
         from apps.accounts.models import User
-        assert User.objects.get(email='ci09938@interlaken.com.mx').last_login is not None
+        assert User.objects.get(email='ci08938@interlaken.com.mx').last_login is not None
 
     def test_a_wrong_password_is_still_refused(self, api_client):
-        ParentFactory(email='ci09938@interlaken.com.mx')
-        r = api_client.post(reverse('token-obtain'), {'email': 'Ci09938@interlaken.com.mx', 'password': 'nope'},
+        ParentFactory(email='ci08938@interlaken.com.mx')
+        r = api_client.post(reverse('token-obtain'), {'email': 'Ci08938@interlaken.com.mx', 'password': 'nope'},
                             format='json')
         assert r.status_code == 401
 

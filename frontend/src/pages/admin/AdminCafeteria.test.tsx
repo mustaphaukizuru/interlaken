@@ -114,14 +114,14 @@ beforeEach(() => {
 
 describe('AdminCafeteria people filters and staff accounts (A8 + A9, 2026-11-18)', () => {
   const staffRow = () => ({
-    ...balanceRow(9, ['Rosa', 'Lince'], '35.00'),
-    student: { ...balanceRow(9, ['Rosa', 'Lince'], '35.00').student, grade: '', group: '', tipo: 'personal', puesto: 'docente', puesto_label: 'Docente' },
+    ...balanceRow(9, ['Rosa', 'Ledezma'], '35.00'),
+    student: { ...balanceRow(9, ['Rosa', 'Ledezma'], '35.00').student, grade: '', group: '', tipo: 'personal', puesto: 'docente', puesto_label: 'Docente' },
   });
 
   it('opens on active people, tags staff rows and shows their puesto', async () => {
     api.balances.mockResolvedValue(page([balanceRow(1, ['Ana', 'Alvarez'], '20.00'), staffRow()]));
     renderWithProviders(<AdminCafeteria />, { route: '/admin/cafeteria' });
-    expect(await screen.findByText('Rosa Lince')).toBeInTheDocument();
+    expect(await screen.findByText('Rosa Ledezma')).toBeInTheDocument();
     expect(api.balances).toHaveBeenCalledWith(expect.objectContaining({ student_status: 'active' }));
     expect(screen.getByText('Personal')).toBeInTheDocument();
     expect(screen.getByText('Docente')).toBeInTheDocument();
@@ -172,10 +172,10 @@ describe('AdminCafeteria people filters and staff accounts (A8 + A9, 2026-11-18)
 describe('AdminCafeteria Saldos (DataTable v2 + server filters)', () => {
   it('sends q, filters and ordering from the URL to the balances API', async () => {
     api.balances.mockResolvedValue(page([balanceRow(1, ['Ana', 'Alvarez'], '20.00')]));
-    renderWithProviders(<AdminCafeteria />, { route: '/admin/cafeteria?q=ci09932&saldo=bajo&vinculo=sin&grado=4%C2%B0%20Primaria&orden=-balance' });
+    renderWithProviders(<AdminCafeteria />, { route: '/admin/cafeteria?q=ci08932&saldo=bajo&vinculo=sin&grado=4%C2%B0%20Primaria&orden=-balance' });
     expect(await screen.findByText('Ana Alvarez')).toBeInTheDocument();
     expect(api.balances).toHaveBeenCalledWith(expect.objectContaining({
-      q: 'ci09932', low_balance: 'true', unlinked: 'true', grade: '4° Primaria', ordering: '-balance', page: 1,
+      q: 'ci08932', low_balance: 'true', unlinked: 'true', grade: '4° Primaria', ordering: '-balance', page: 1,
     }));
     expect(screen.getByRole('columnheader', { name: /Saldo/ })).toHaveAttribute('aria-sort', 'descending');
   });
@@ -216,7 +216,7 @@ describe('AdminCafeteria Saldos (DataTable v2 + server filters)', () => {
 
   it('ajuste masivo posts the notify flag the person chose', async () => {
     const upload = vi.fn().mockResolvedValue(ok({ dry_run: true, total_rows: 1, counts: { crear: 1, actualizar: 0, omitir: 0, error: 0 }, rows: [
-      { line: 2, key: '09932', action: 'crear', errors: [], warnings: [], data: { alumno: 'Ana Alvarez', monto: '50.00', saldo_actual: '10.00', saldo_resultante: '60.00' } },
+      { line: 2, key: '08932', action: 'crear', errors: [], warnings: [], data: { alumno: 'Ana Alvarez', monto: '50.00', saldo_actual: '10.00', saldo_resultante: '60.00' } },
     ] }));
     vi.mocked(adjustmentImportApi).mockImplementation(() => ({ template: vi.fn(), upload }));
     const u = userEvent.setup();
@@ -224,7 +224,7 @@ describe('AdminCafeteria Saldos (DataTable v2 + server filters)', () => {
     await u.click(await screen.findByRole('button', { name: /Ajuste masivo/ }));
     await u.click(screen.getByLabelText('Notificar a las familias'));
     expect(adjustmentImportApi).toHaveBeenLastCalledWith({ notify: false });
-    const file = new File(['matricula,monto,motivo\n09932,50,Beca\n'], 'ajustes.csv', { type: 'text/csv' });
+    const file = new File(['matricula,monto,motivo\n08932,50,Beca\n'], 'ajustes.csv', { type: 'text/csv' });
     const dialog = screen.getByRole('dialog');
     await u.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, file);
     expect(await within(dialog).findByText('$60.00')).toBeInTheDocument(); // resulting balance column
@@ -523,7 +523,7 @@ describe('AdminCafeteria Clientes Loyverse tab (every card, not only pupils)', (
   const getReceipts = vi.mocked(cafeteriaApi.getLoyverseCustomerReceipts);
   const staff = {
     loyverse_id: 's1', kind: 'staff' as const, kind_display: 'Personal', customer_code: '170',
-    name: 'ZP-Rivero Montes de Oca Nadia', email: 'nrivero@interlaken.com.mx', phone_number: '',
+    name: 'ZP-Rivero Montes de Oca Nadia', email: 'nrivas@interlaken.com.mx', phone_number: '',
     address_code: '', note: '', first_visit: null, last_visit: '2026-09-17T16:00:00Z',
     total_visits: 177, total_spent: '9000.00', total_points: '178.00', loyverse_created_at: null,
     loyverse_updated_at: null, synced_at: '2026-09-23T14:00:00Z', missing_since: null,

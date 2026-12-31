@@ -192,7 +192,7 @@ describe('AdminStudentDetail: archiving, removing and history', () => {
 
   it('Historial lists who changed what', async () => {
     vi.mocked(portalApi.getStudentHistory).mockResolvedValue({ data: [{
-      id: 1, actor: 3, actor_label: 'paola@interlaken.com.mx', action: 'update', action_display: 'Modificación',
+      id: 1, actor: 3, actor_label: 'paula@interlaken.com.mx', action: 'update', action_display: 'Modificación',
       object_type: 'accounts.studentprofile', object_id: '7', context: 'portal: edición de alumno',
       changes: { grade: ['1° Primaria', '2° Primaria'], via: 'portal' }, created_at: '2026-11-08T16:00:00Z',
     }] } as never);
@@ -200,7 +200,7 @@ describe('AdminStudentDetail: archiving, removing and history', () => {
     openFile();
     await user.click(await screen.findByRole('tab', { name: 'Historial' }));
     expect(await screen.findByText('Grado: 1° Primaria → 2° Primaria')).toBeInTheDocument();
-    expect(screen.getByText(/paola@interlaken.com.mx/)).toBeInTheDocument();
+    expect(screen.getByText(/paula@interlaken.com.mx/)).toBeInTheDocument();
   });
 });
 
@@ -281,8 +281,8 @@ describe('AdminStudentDetail: hierarchy and missing data', () => {
 // «Personal» (2026-11-25): a staff wallet's file, from its own section.
 describe('AdminStudentDetail: a staff member', () => {
   const STAFF = {
-    ...STUDENT, id: 51, student_id: 'rlince', grade: '', group: '', tipo: 'personal', puesto: 'docente', puesto_label: 'Docente',
-    user: { ...STUDENT.user, id: 61, full_name: 'Rosa Lince', email: 'rlince@interlaken.test', role: 'student', staff_areas: [] },
+    ...STUDENT, id: 51, student_id: 'rledezma', grade: '', group: '', tipo: 'personal', puesto: 'docente', puesto_label: 'Docente',
+    user: { ...STUDENT.user, id: 61, full_name: 'Rosa Ledezma', email: 'rledezma@interlaken.test', role: 'student', staff_areas: [] },
   };
   const openStaff = (staff: unknown = STAFF) => {
     getStudent.mockResolvedValue({ data: staff } as never);
@@ -329,8 +329,8 @@ describe('AdminStudentDetail: a staff member', () => {
 
   it('reads as Personal: code and puesto, no guardians or family, back to Personal', async () => {
     openStaff();
-    expect(await screen.findByRole('heading', { name: 'Rosa Lince' })).toBeInTheDocument();
-    expect(screen.getByText('Código rlince · Docente')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Rosa Ledezma' })).toBeInTheDocument();
+    expect(screen.getByText('Código rledezma · Docente')).toBeInTheDocument();
     expect(screen.getByText('Datos del personal')).toBeInTheDocument();
     // The back link (and the breadcrumb) lead to Personal, never to Alumnos.
     const back = screen.getAllByRole('link', { name: 'Personal' });

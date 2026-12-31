@@ -172,7 +172,7 @@ def search_q(fields, raw: str, *, normalize=None) -> Q | None:
     """AND of per-term ORs across ``fields``; ``None`` when there is nothing to search.
 
     ``normalize(term) -> str`` rewrites each term before matching (the roster
-    passes ``apps.core.matricula.search_key`` so ``ci09932`` finds ``09932``).
+    passes ``apps.core.matricula.search_key`` so ``ci08932`` finds ``08932``).
     """
     terms = split_terms(raw)
     if normalize is not None:
@@ -274,7 +274,7 @@ class AdminListMixin:
         """Hook: rewrite one search term before matching (identity by default).
 
         The roster sets it to ``apps.core.matricula.search_key`` so the
-        Loyverse spelling ``ci09932`` finds the stored digits ``09932``.
+        Loyverse spelling ``ci08932`` finds the stored digits ``08932``.
         """
         return term
 

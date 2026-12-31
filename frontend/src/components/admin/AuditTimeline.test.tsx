@@ -4,7 +4,7 @@ import { AuditTimeline } from './AuditTimeline';
 import type { AuditLogEntry } from '@/types';
 
 const entry = (over: Partial<AuditLogEntry>): AuditLogEntry => ({
-  id: 1, actor: 3, actor_label: 'paola@interlaken.com.mx', action: 'update', action_display: 'Modificación',
+  id: 1, actor: 3, actor_label: 'paula@interlaken.com.mx', action: 'update', action_display: 'Modificación',
   object_type: 'accounts.studentprofile', object_id: '7', context: '', changes: {}, created_at: '2026-11-08T16:00:00Z',
   ...over,
 } as AuditLogEntry);
@@ -69,7 +69,7 @@ describe('AuditTimeline', () => {
     const { rerender } = render(<AuditTimeline entries={[entry({ actor_label: 'system:sync_roster', changes: { group: ['A', 'B'] } })]} />);
     expect(screen.getByText('· Sistema')).toBeInTheDocument();
     rerender(<AuditTimeline showActor={false} entries={[entry({ changes: { group: ['A', 'B'] } })]} />);
-    expect(screen.queryByText(/paola@/)).toBeNull();
+    expect(screen.queryByText(/paula@/)).toBeNull();
   });
 
   it('shows the empty message when there is nothing yet', () => {

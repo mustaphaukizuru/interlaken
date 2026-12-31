@@ -205,8 +205,8 @@ oficina edita ahí, y la app la sigue así:
 
 | Lo que edita la oficina en Loyverse | Cómo lo guarda la app | Dónde se ve |
 | --- | --- | --- |
-| **Código de cliente** `ci09932` (el prefijo `ci` que hace que el código de barras vuelva a leerse en caja) | `Matrícula` sigue siendo `09932` (clave interna, clave del CSV); el código exacto de Loyverse se guarda aparte | Columna y campo **Código Loyverse** en Alumnos, en el expediente, en Cafetería (Saldos, Saldo bajo) y en la credencial de la familia. Buscar `ci09932` o `09932` encuentra al mismo alumno en Alumnos, Cafetería y Clientes Loyverse; el CSV acepta las dos formas |
-| **Nombre** con sufijo de grado: `Chavez Lopez Juan Antonio-4PRI` | El sufijo se quita; la app muestra "Nombre Apellidos" (`Juan Antonio Chavez Lopez`) | El nombre **solo se reescribe cuando cambió en Loyverse** desde la última sincronización. Una corrección hecha en la consola sobrevive hasta que la oficina vuelva a cambiar ese nombre en Loyverse. Cada cambio de nombre queda en Auditoría (`import:loyverse`) |
+| **Código de cliente** `ci08932` (el prefijo `ci` que hace que el código de barras vuelva a leerse en caja) | `Matrícula` sigue siendo `08932` (clave interna, clave del CSV); el código exacto de Loyverse se guarda aparte | Columna y campo **Código Loyverse** en Alumnos, en el expediente, en Cafetería (Saldos, Saldo bajo) y en la credencial de la familia. Buscar `ci08932` o `08932` encuentra al mismo alumno en Alumnos, Cafetería y Clientes Loyverse; el CSV acepta las dos formas |
+| **Nombre** con sufijo de grado: `Ramirez Gomez Luis Alberto-4PRI` | El sufijo se quita; la app muestra "Nombre Apellidos" (`Luis Alberto Ramirez Gomez`) | El nombre **solo se reescribe cuando cambió en Loyverse** desde la última sincronización. Una corrección hecha en la consola sobrevive hasta que la oficina vuelva a cambiar ese nombre en Loyverse. Cada cambio de nombre queda en Auditoría (`import:loyverse`) |
 | **Código de grado** en la dirección (`4PRI`, `4APRI`) o como sufijo del nombre | `4PRI` → grado 4° Primaria, el grupo se conserva; `4APRI` → grado y grupo A | Grado y grupo del alumno |
 | Cliente **sin código de grado** (ni dirección ni sufijo) | No cambia nada solo | Alumnos → Vincular Loyverse → "Sin grado en Loyverse (posible baja)"; la oficina confirma con *Dar de baja* |
 
@@ -243,7 +243,7 @@ silencio, así que `sync_roster` nunca había corrido en producción.
 
 **Ajuste masivo** (Cafetería → botón *Ajuste masivo*) aplica muchos ajustes de
 saldo desde un archivo CSV o Excel con tres columnas: `matricula` (acepta
-`09932` o `ci09932`), `monto` (positivo abona, negativo descuenta) y `motivo`.
+`08932` o `ci08932`), `monto` (positivo abona, negativo descuenta) y `motivo`.
 Descargue la plantilla desde el mismo diálogo. Antes de escribir nada, la
 vista previa muestra por fila el alumno, el saldo actual y el **saldo
 resultante**; una fila que dejaría el saldo en negativo, una matrícula que no

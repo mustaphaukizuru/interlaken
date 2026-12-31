@@ -34,7 +34,7 @@ export interface NotifyEmailLink {
    * 2026-11-24) says which; `is_student` stays for older answers.
    */
   account?: { name: string; detail: string; is_student: boolean; kind?: 'alumno' | 'personal' | 'cuenta' };
-  /** Masked: «mu…@gmail.com». */
+  /** Masked: «an…@gmail.com». */
   email?: string;
   expires_at?: string | null;
   /** The address also has its own portal login (they stay separate). */

@@ -85,7 +85,7 @@ describe('CafeteriaTopupReturn polling', () => {
       id: 77, status: 'success', amount: '250.00', student_name: 'Ana, Luis', gateway_tx_id: 'IK77',
       topup: null,
       children: [
-        { id: 1, student_id: 10, student_name: 'Ana Quintana', amount: '100.00', status: 'completed',
+        { id: 1, student_id: 10, student_name: 'Ana Salas', amount: '100.00', status: 'completed',
           apply_due_at: null, applied_at: '2030-01-07T15:00:00Z', applied_via: 'auto_pos', loyverse_push_state: 'pushed' },
         { id: 2, student_id: 12, student_name: 'Luis Quintana', amount: '150.00', status: 'paid',
           apply_due_at: null, applied_at: null, applied_via: '', loyverse_push_state: 'waiting', loyverse_auto: true },
@@ -94,7 +94,7 @@ describe('CafeteriaTopupReturn polling', () => {
     renderAt('?payment_id=77');
 
     expect(await screen.findByText('Pago confirmado')).toBeInTheDocument();
-    expect(screen.getByText('Ana Quintana')).toBeInTheDocument();
+    expect(screen.getByText('Ana Salas')).toBeInTheDocument();
     expect(screen.getByText('Ya está en la cafetería')).toBeInTheDocument();
     expect(screen.getByText('Luis Quintana')).toBeInTheDocument();
     expect(screen.getByText('Se carga en unos minutos')).toBeInTheDocument();
@@ -109,7 +109,7 @@ describe('CafeteriaTopupReturn polling', () => {
       topup: null,
       children: [
         // Over the unverified maximum: held for «Verificar en MultiCobros».
-        { id: 1, student_id: 10, student_name: 'Ana Quintana', amount: '800.00', status: 'paid',
+        { id: 1, student_id: 10, student_name: 'Ana Salas', amount: '800.00', status: 'paid',
           apply_due_at: null, applied_at: null, applied_via: '', loyverse_push_state: '', loyverse_auto: false },
         // The app gave up on this card.
         { id: 2, student_id: 12, student_name: 'Luis Quintana', amount: '700.00', status: 'paid',

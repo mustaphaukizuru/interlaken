@@ -22,38 +22,38 @@ def _cust(code='', cid='', email=''):
 @pytest.mark.django_db
 class TestMatching:
     def test_links_by_matricula_on_commit(self):
-        s = StudentProfileFactory(student_id='09628', loyverse_id='')
+        s = StudentProfileFactory(student_id='08628', loyverse_id='')
         report = link_students_to_loyverse(
-            [_cust(code='09628', cid='uuid-abc')], commit=True)
+            [_cust(code='08628', cid='uuid-abc')], commit=True)
         assert report['linked'] == 1
         s.refresh_from_db()
         assert s.loyverse_id == 'uuid-abc'
 
     def test_dry_run_writes_nothing(self):
-        s = StudentProfileFactory(student_id='09628', loyverse_id='')
-        report = link_students_to_loyverse([_cust(code='09628', cid='uuid-abc')])
+        s = StudentProfileFactory(student_id='08628', loyverse_id='')
+        report = link_students_to_loyverse([_cust(code='08628', cid='uuid-abc')])
         assert report['linked'] == 1 and report['commit'] is False
         s.refresh_from_db()
         assert s.loyverse_id == ''      # preview only
 
     def test_already_linked_is_noop(self):
-        StudentProfileFactory(student_id='09628', loyverse_id='uuid-abc')
+        StudentProfileFactory(student_id='08628', loyverse_id='uuid-abc')
         report = link_students_to_loyverse(
-            [_cust(code='09628', cid='uuid-abc')], commit=True)
+            [_cust(code='08628', cid='uuid-abc')], commit=True)
         assert report['already_linked'] == 1 and report['linked'] == 0
 
     def test_conflict_skipped_without_overwrite(self):
-        s = StudentProfileFactory(student_id='09628', loyverse_id='old-uuid')
+        s = StudentProfileFactory(student_id='08628', loyverse_id='old-uuid')
         report = link_students_to_loyverse(
-            [_cust(code='09628', cid='new-uuid')], commit=True)
+            [_cust(code='08628', cid='new-uuid')], commit=True)
         assert report['skipped_conflict'] == 1 and report['linked'] == 0
         s.refresh_from_db()
         assert s.loyverse_id == 'old-uuid'      # never silently repointed
 
     def test_overwrite_relinks(self):
-        s = StudentProfileFactory(student_id='09628', loyverse_id='old-uuid')
+        s = StudentProfileFactory(student_id='08628', loyverse_id='old-uuid')
         report = link_students_to_loyverse(
-            [_cust(code='09628', cid='new-uuid')], overwrite=True, commit=True)
+            [_cust(code='08628', cid='new-uuid')], overwrite=True, commit=True)
         assert report['linked'] == 1
         s.refresh_from_db()
         assert s.loyverse_id == 'new-uuid'
@@ -75,14 +75,14 @@ class TestMatching:
         assert report['unmatched_customer_count'] == 1
 
     def test_duplicate_customer_codes_flagged(self):
-        StudentProfileFactory(student_id='09628', loyverse_id='')
+        StudentProfileFactory(student_id='08628', loyverse_id='')
         report = link_students_to_loyverse([
-            _cust(code='09628', cid='first'),
-            _cust(code='09628', cid='second'),
+            _cust(code='08628', cid='first'),
+            _cust(code='08628', cid='second'),
         ], commit=True)
-        assert report['duplicate_codes'] == ['09628']
+        assert report['duplicate_codes'] == ['08628']
         # Deterministic: the FIRST customer with that code wins.
-        assert StudentProfile.objects.get(student_id='09628').loyverse_id == 'first'
+        assert StudentProfile.objects.get(student_id='08628').loyverse_id == 'first'
 
 
 @pytest.mark.django_db
@@ -93,18 +93,18 @@ class TestLinkLoyverseEndpoint:
         assert api_client.post(URL, {'commit': '0'}, format='json').status_code == 403
 
     def test_admin_preview_then_commit(self, api_client, monkeypatch):
-        StudentProfileFactory(student_id='09628', loyverse_id='')
+        StudentProfileFactory(student_id='08628', loyverse_id='')
         monkeypatch.setattr('apps.accounts.loyverse_link.get_all_customers',
-                            lambda: [_cust(code='09628', cid='uuid-abc')])
+                            lambda: [_cust(code='08628', cid='uuid-abc')])
         api_client.force_authenticate(AdminFactory())
 
         preview = api_client.post(URL, {'commit': '0'}, format='json')
         assert preview.status_code == 200 and preview.json()['linked'] == 1
-        assert StudentProfile.objects.get(student_id='09628').loyverse_id == ''
+        assert StudentProfile.objects.get(student_id='08628').loyverse_id == ''
 
         applied = api_client.post(URL, {'commit': '1'}, format='json')
         assert applied.status_code == 200
-        assert StudentProfile.objects.get(student_id='09628').loyverse_id == 'uuid-abc'
+        assert StudentProfile.objects.get(student_id='08628').loyverse_id == 'uuid-abc'
 
     def test_loyverse_unreachable_is_502(self, api_client, monkeypatch):
         from apps.cafeteria.services import LoyverseError

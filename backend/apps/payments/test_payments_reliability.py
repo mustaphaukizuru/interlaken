@@ -617,7 +617,7 @@ class TestDryRun:
         monkeypatch.setattr("apps.payments.gateways.banorte.check_params", spy)
         assert dry_run_checkouts() == []
         one, several = seen
-        assert one["customerRef2"] == "ci09628N" and "CI09628" in one["controlNumber"]
+        assert one["customerRef2"] == "ci08628N" and "CI08628" in one["controlNumber"]
         assert several["customerRef2"] == "VARIOS" and "MULTI" in several["controlNumber"]
         assert one["amount"] == "1000.00" and several["amount"] == "2000.00"
 

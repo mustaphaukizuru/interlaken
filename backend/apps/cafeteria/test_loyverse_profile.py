@@ -21,9 +21,9 @@ pytestmark = pytest.mark.django_db
 
 SAMPLE = {
     'id': '2076c9a6-6e8a-4be2-b892-ed594020447b',
-    'name': 'Quintana Castilla Emma',
-    'email': 'ci09824@interlaken.com.mx',
-    'customer_code': '09824',
+    'name': 'Salas Pena Emma',
+    'email': 'ci08824@interlaken.com.mx',
+    'customer_code': '08824',
     'address': '4BPRI',
     'phone_number': None,
     'note': None,
@@ -41,9 +41,9 @@ class TestParse:
     def test_maps_every_field(self):
         s = parse_customer_snapshot(SAMPLE)
         assert s['loyverse_id'] == '2076c9a6-6e8a-4be2-b892-ed594020447b'
-        assert s['customer_code'] == '09824'
-        assert s['name'] == 'Quintana Castilla Emma'
-        assert s['email'] == 'ci09824@interlaken.com.mx'
+        assert s['customer_code'] == '08824'
+        assert s['name'] == 'Salas Pena Emma'
+        assert s['email'] == 'ci08824@interlaken.com.mx'
         assert s['address_code'] == '4BPRI'
         assert s['total_visits'] == 36
         assert s['total_spent'] == Decimal('52.0')
@@ -73,7 +73,7 @@ class TestParse:
 
 class TestUpsert:
     def test_creates_then_refreshes_in_place(self):
-        student = StudentProfileFactory(student_id='09824')
+        student = StudentProfileFactory(student_id='08824')
 
         profile, created = upsert_loyverse_profile(student, SAMPLE)
         assert created is True
@@ -96,12 +96,12 @@ class TestRefreshAll:
     def test_matches_by_id_then_code(self):
         s_by_id = StudentProfileFactory(student_id='11111',
                                         loyverse_id='2076c9a6-6e8a-4be2-b892-ed594020447b')
-        s_by_code = StudentProfileFactory(student_id='09824', loyverse_id='')
+        s_by_code = StudentProfileFactory(student_id='08824', loyverse_id='')
         # First customer matches s_by_id (by loyverse id, code differs);
         # second matches s_by_code (by matrícula).
         customers = [
             SAMPLE,
-            {**SAMPLE, 'id': 'other-uuid', 'customer_code': '09824',
+            {**SAMPLE, 'id': 'other-uuid', 'customer_code': '08824',
              'total_visits': 5},
         ]
         report = refresh_all_profiles(customers)
@@ -119,7 +119,7 @@ class TestRefreshAll:
     def test_blank_customer_code_does_not_bind_a_student(self):
         # A customer with a blank code must not match a student — an empty
         # matrícula key would otherwise collide on ''.strip() == ''.
-        StudentProfileFactory(student_id='09824', loyverse_id='')
+        StudentProfileFactory(student_id='08824', loyverse_id='')
         report = refresh_all_profiles(
             [{**SAMPLE, 'id': 'z', 'customer_code': ''},
              {**SAMPLE, 'id': 'y', 'customer_code': None}])
@@ -132,10 +132,10 @@ class TestRefreshAll:
     def test_duplicate_customer_code_binds_student_once(self):
         # Two customers claiming the same matrícula: the student (OneToOne) is
         # bound to the first only — no overwrite, no inflated counters.
-        student = StudentProfileFactory(student_id='09824', loyverse_id='')
+        student = StudentProfileFactory(student_id='08824', loyverse_id='')
         customers = [
-            {**SAMPLE, 'id': 'first', 'customer_code': '09824', 'total_visits': 10},
-            {**SAMPLE, 'id': 'second', 'customer_code': '09824', 'total_visits': 99},
+            {**SAMPLE, 'id': 'first', 'customer_code': '08824', 'total_visits': 10},
+            {**SAMPLE, 'id': 'second', 'customer_code': '08824', 'total_visits': 99},
         ]
         report = refresh_all_profiles(customers)
         assert report['matched'] == 1
@@ -147,7 +147,7 @@ class TestRefreshAll:
         assert LoyverseProfile.objects.get(loyverse_id='second').student is None
 
     def test_one_bad_customer_does_not_abort_the_batch(self, monkeypatch):
-        good = StudentProfileFactory(student_id='09824', loyverse_id='')
+        good = StudentProfileFactory(student_id='08824', loyverse_id='')
         StudentProfileFactory(student_id='11111', loyverse_id='')
         real_upsert = upsert_loyverse_profile
 
@@ -160,7 +160,7 @@ class TestRefreshAll:
             'apps.cafeteria.loyverse_profile.upsert_loyverse_profile', _flaky)
         report = refresh_all_profiles([
             {**SAMPLE, 'id': 'boom', 'customer_code': '11111'},
-            {**SAMPLE, 'id': 'ok', 'customer_code': '09824'},
+            {**SAMPLE, 'id': 'ok', 'customer_code': '08824'},
         ])
         assert report['errors'] == 1
         assert report['matched'] == 1
@@ -169,7 +169,7 @@ class TestRefreshAll:
 
 class TestThrottle:
     def test_skips_when_fresh(self, monkeypatch):
-        student = StudentProfileFactory(student_id='09824')
+        student = StudentProfileFactory(student_id='08824')
         upsert_loyverse_profile(student, SAMPLE)  # synced_at = now (fresh)
 
         def _boom(*a, **k):
@@ -181,7 +181,7 @@ class TestThrottle:
         assert result['reason'] == 'fresh'
 
     def test_runs_when_stale(self, monkeypatch):
-        StudentProfileFactory(student_id='09824')  # no profile yet → stale
+        StudentProfileFactory(student_id='08824')  # no profile yet → stale
         monkeypatch.setattr('apps.cafeteria.services.get_all_customers',
                             lambda *a, **k: [SAMPLE])
 
@@ -192,7 +192,7 @@ class TestThrottle:
         assert LoyverseProfile.objects.count() == 1
 
     def test_loyverse_error_is_soft(self, monkeypatch):
-        StudentProfileFactory(student_id='09824')
+        StudentProfileFactory(student_id='08824')
         from apps.cafeteria.services import LoyverseError
 
         def _fail(*a, **k):
@@ -216,7 +216,7 @@ class TestThrottle:
         assert result['reason'] == 'no-students'
 
     def test_refresh_error_is_soft(self, monkeypatch):
-        StudentProfileFactory(student_id='09824')
+        StudentProfileFactory(student_id='08824')
         monkeypatch.setattr('apps.cafeteria.services.get_all_customers',
                             lambda *a, **k: [SAMPLE])
 
@@ -234,7 +234,7 @@ class TestThrottle:
         # no profile row is written. The heavy fetch must still self-throttle —
         # a persisted last-attempt marker, not the (empty) profile table, gates
         # the next 10-min cron tick. Without this it re-fetched every tick.
-        StudentProfileFactory(student_id='09824', loyverse_id='')
+        StudentProfileFactory(student_id='08824', loyverse_id='')
         calls = {'n': 0}
 
         def _fetch(*a, **k):

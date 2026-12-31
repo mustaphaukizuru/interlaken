@@ -81,9 +81,9 @@ Las listas y descargas del portal (filtros, orden, CSV y Excel) se prueban en la
 
 4.1. Cafetería → Estado de la sincronización: la luz **Roster** está verde ("Roster sincronizado hace …"). Si está en rojo ("El roster no se ha sincronizado desde …" o "nunca"), presione **Sincronizar roster ahora**: aparece un aviso con altas, actualizados, nombres, vinculados y posibles bajas, y la luz pasa a verde sin recargar.
 
-4.2. Alumnos: la columna **Código Loyverse** (activable en Columnas) muestra `ci09932` mientras **Matrícula** muestra `09932`; lo mismo en la tarjeta móvil y en el expediente del alumno. Buscar `ci09932` y `09932` encuentra al mismo alumno.
+4.2. Alumnos: la columna **Código Loyverse** (activable en Columnas) muestra `ci08932` mientras **Matrícula** muestra `08932`; lo mismo en la tarjeta móvil y en el expediente del alumno. Buscar `ci08932` y `08932` encuentra al mismo alumno.
 
-4.3. Cafetería → Saldos y Saldo bajo: columna Código Loyverse; la búsqueda cubre todo el plantel (no solo la página) y acepta las dos formas. Clientes Loyverse: buscar `09932` encuentra la tarjeta `ci09932`.
+4.3. Cafetería → Saldos y Saldo bajo: columna Código Loyverse; la búsqueda cubre todo el plantel (no solo la página) y acepta las dos formas. Clientes Loyverse: buscar `08932` encuentra la tarjeta `ci08932`.
 
 4.4. Portal familia → Cafetería: la credencial dice **Código Loyverse** sobre el código de barras.
 
@@ -123,7 +123,7 @@ Estos controles son iguales en todas las tablas de Dirección. Pruébelos una ve
 
 6.4. Exportar: CSV, Excel y PDF de la vista filtrada (Excel trae el saldo como número); con filas seleccionadas, "Solo seleccionados (N)" o "Exportar seleccionados" descarga solo esas. Ninguna exportación trae datos médicos, CURP ni contacto de emergencia. Auditoría registra `export:students` con sus filtros.
 
-6.5. Importar: Más acciones → Importar archivo → Descargar plantilla (CSV y Excel) → subir un archivo con una fila nueva, una existente escrita `ci09932`, una fila sin matrícula y una con tutor sin correo. La revisión muestra Crear / Actualizar / Error con el motivo; "Descargar reporte de errores" baja el mismo formato con las columnas fila, resultado, errores y avisos. Importar solo las filas válidas; el resumen enlaza a Auditoría. Volver a subir el mismo archivo: todas las filas salen "Omitir: Sin cambios".
+6.5. Importar: Más acciones → Importar archivo → Descargar plantilla (CSV y Excel) → subir un archivo con una fila nueva, una existente escrita `ci08932`, una fila sin matrícula y una con tutor sin correo. La revisión muestra Crear / Actualizar / Error con el motivo; "Descargar reporte de errores" baja el mismo formato con las columnas fila, resultado, errores y avisos. Importar solo las filas válidas; el resumen enlaza a Auditoría. Volver a subir el mismo archivo: todas las filas salen "Omitir: Sin cambios".
 
 6.6. Expediente del alumno: con 3 o más tutores aparecen "Buscar tutores" y "Ordenar tutores".
 
@@ -167,7 +167,7 @@ Estos controles son iguales en todas las tablas de Dirección. Pruébelos una ve
 
 ## 9. Cafetería (Data Ops fase 6) (20 min)
 
-9.1. Saldos: buscar por nombre, `ci09932`, `09932` y correo de un tutor; filtrar por grado, estado del alumno, Saldo bajo y Sin vincular; ordenar por Saldo (flecha y `aria-sort`); la URL conserva todo al recargar. Columnas: ocultar Umbral, cambiar densidad, Restablecer.
+9.1. Saldos: buscar por nombre, `ci08932`, `08932` y correo de un tutor; filtrar por grado, estado del alumno, Saldo bajo y Sin vincular; ordenar por Saldo (flecha y `aria-sort`); la URL conserva todo al recargar. Columnas: ocultar Umbral, cambiar densidad, Restablecer.
 
 9.2. Saldos, exportar: CSV, Excel y PDF de la vista filtrada traen solo las filas filtradas y en el mismo orden; "Solo seleccionados (N)" solo las marcadas; el botón de encabezado *Toda la escuela* trae todos los saldos sin filtros. Cada descarga aparece en Auditoría como `export:cafeteria.balances`.
 
@@ -193,7 +193,7 @@ Estos controles son iguales en todas las tablas de Dirección. Pruébelos una ve
 
 ## 10. Pagos (Data Ops fase 7) (5 min)
 
-10.1. Buscar por alumno, matrícula (`ci09932` y `09932`), correo del pagador o referencia de la pasarela; filtrar por estado, pasarela y fechas; ordenar por columna. Recargar: la URL conserva todo.
+10.1. Buscar por alumno, matrícula (`ci08932` y `08932`), correo del pagador o referencia de la pasarela; filtrar por estado, pasarela y fechas; ordenar por columna. Recargar: la URL conserva todo.
 
 10.2. Exportar CSV, Excel y PDF de la vista filtrada; seleccionar filas → "Solo seleccionados (N)" o "Exportar seleccionados". Auditoría registra `export:payments`. No hay acciones en lote ni importación (el estado de un pago lo fija la pasarela).
 

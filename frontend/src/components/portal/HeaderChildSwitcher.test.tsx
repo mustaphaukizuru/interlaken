@@ -90,8 +90,8 @@ describe('HeaderChildSwitcher', () => {
   it('a staff member’s own wallet login (one account, «personal») still sees nothing', async () => {
     useAuthStore.setState({ user: user('student'), accessToken: 't', isAuthenticated: true });
     getDashboard.mockResolvedValue({ data: {
-      children: [{ id: 21, name: 'Rosa Lince', grade: '', group: '', student_id: 'rlince', tipo: 'personal', puesto_label: 'Docente' }],
-      cafeteria_balances: [{ student: 21, student_name: 'Rosa Lince', balance: '50.00', low: false, last_synced: '' }],
+      children: [{ id: 21, name: 'Rosa Ledezma', grade: '', group: '', student_id: 'rledezma', tipo: 'personal', puesto_label: 'Docente' }],
+      cafeteria_balances: [{ student: 21, student_name: 'Rosa Ledezma', balance: '50.00', low: false, last_synced: '' }],
     } } as never);
     const { container } = renderWithProviders(<HeaderChildSwitcher />);
     await vi.waitFor(() => expect(getDashboard).toHaveBeenCalled());

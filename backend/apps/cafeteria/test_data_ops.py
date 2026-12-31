@@ -96,7 +96,7 @@ def test_ordering_whitelists_match_the_console_sort_keys():
 class TestBalancesList:
     def test_search_filters_and_ordering(self, api_client, admin):
         parent = ParentFactory(email="mama.rivera@example.mx")
-        a = _student("Ana", "Alvarez", student_id="09932", grade="4° Primaria", group="A")
+        a = _student("Ana", "Alvarez", student_id="08932", grade="4° Primaria", group="A")
         b = _student("Beto", "Rivera", grade="4° Primaria", group="B", parents=[parent])
         c = _student("Caro", "Zapata", grade="1° Secundaria", loyverse_id="")
         c.apply_status(StudentProfile.Status.WITHDRAWN)
@@ -109,8 +109,8 @@ class TestBalancesList:
         def rows(**p):
             return [r["student"]["id"] for r in api_client.get(url, p).json()["results"]]
 
-        assert rows(q="ci09932") == [a.id]
-        assert rows(q="09932") == [a.id]
+        assert rows(q="ci08932") == [a.id]
+        assert rows(q="08932") == [a.id]
         assert rows(q="mama.rivera") == [b.id]
         assert rows(grade="4° Primaria", group="b") == [b.id]
         assert rows(status="withdrawn") == [c.id]
@@ -250,16 +250,16 @@ class TestAjusteMasivo:
         assert load_workbook(io.BytesIO(xlsx.content)).active["A1"].value == "matricula"
 
     def test_dry_run_shows_resulting_balance_and_rejects_negative(self, api_client, admin):
-        a = _student(student_id="09932")
+        a = _student(student_id="08932")
         b = _student(student_id="10001")
         _balance(a, 100)
         _balance(b, 20)
         text = (
             "matricula,monto,motivo\n"
-            "ci09932,50,Beca\n"
+            "ci08932,50,Beca\n"
             "10001,-30,Corrección\n"
             "99999,10,No existe\n"
-            "09932,5,Repetida\n"
+            "08932,5,Repetida\n"
             "10001,0,Cero\n"
         )
         report = self._post(api_client, text).json()
@@ -274,11 +274,11 @@ class TestAjusteMasivo:
 
     def test_commit_refused_with_errors_unless_valid_only(self, api_client, admin):
         parent = ParentFactory()
-        a = _student(student_id="09932", parents=[parent])
+        a = _student(student_id="08932", parents=[parent])
         b = _student(student_id="10001")
         _balance(a, 100)
         _balance(b, 20)
-        text = "matricula,monto,motivo\n09932,-40,Ajuste\n10001,-30,Excede\n"
+        text = "matricula,monto,motivo\n08932,-40,Ajuste\n10001,-30,Excede\n"
         refused = self._post(api_client, text, dry_run="0")
         assert refused.status_code == 400
         # The debit is checked against Loyverse (one store-wide read, never a
@@ -312,9 +312,9 @@ class TestAjusteMasivo:
         self, api_client, admin, django_capture_on_commit_callbacks
     ):
         parent = ParentFactory()
-        a = _student(student_id="09932", parents=[parent])
+        a = _student(student_id="08932", parents=[parent])
         _balance(a, 0)
-        text = "matricula,monto,motivo\n09932,25,Beca octubre\n"
+        text = "matricula,monto,motivo\n08932,25,Beca octubre\n"
         # Families are told after the import COMMITS.
         with django_capture_on_commit_callbacks(execute=True):
             self._post(api_client, text, dry_run="0")
@@ -345,12 +345,12 @@ class TestTransactions:
         )
 
     def test_search_filters_and_export(self, api_client, admin):
-        a = _student("Ana", "Álvarez", student_id="09932")
+        a = _student("Ana", "Álvarez", student_id="08932")
         b = _student("Beto", "Rivera")
         t1 = self._tx(a, "purchase", "30", "R-1001", "Torta", days=10)
         t2 = self._tx(b, "topup", "100", "topup-payment-9", "Recarga", days=1)
         url = reverse("admin-transactions")
-        assert _ids(api_client.get(url, {"q": "ci09932"})) == [t1.id]
+        assert _ids(api_client.get(url, {"q": "ci08932"})) == [t1.id]
         assert _ids(api_client.get(url, {"q": "R-1001"})) == [t1.id]
         assert _ids(api_client.get(url, {"q": "torta"})) == [t1.id]
         assert _ids(api_client.get(url, {"type": "topup"})) == [t2.id]
