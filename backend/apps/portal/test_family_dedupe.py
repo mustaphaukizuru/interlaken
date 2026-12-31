@@ -31,7 +31,7 @@ pytestmark = pytest.mark.django_db
 NOW = timezone.now()
 
 
-def _family(*, student_email='ci09938@interlaken.com.mx', student_notify='mama@gmail.com',
+def _family(*, student_email='ci08938@interlaken.com.mx', student_notify='mama@gmail.com',
             guardian_email='mama@gmail.com', guardian_notify=''):
     mom = ParentFactory(email=guardian_email, notify_email=guardian_notify,
                         notify_email_verified_at=NOW if guardian_notify else None)
@@ -64,7 +64,7 @@ class TestFamilyLoop:
             balance_after=Decimal('75.00'))
         mail.outbox.clear()
         _notify_purchase(tx)
-        assert sorted(_sent_to()) == ['ci09938@interlaken.com.mx', 'mama@gmail.com']
+        assert sorted(_sent_to()) == ['ci08938@interlaken.com.mx', 'mama@gmail.com']
         # Both still get the in-app notice: only the duplicate email is gone.
         assert Notification.objects.filter(user__in=[kid, mom]).count() == 2
 
@@ -73,31 +73,31 @@ class TestFamilyLoop:
                               guardian_notify='familia@gmail.com')
         mail.outbox.clear()
         _notify_balance_change(profile, 'Ajuste de saldo', 'Se acreditaron $30.00.')
-        assert sorted(_sent_to()) == ['ci09938@interlaken.com.mx', 'familia@gmail.com', 'papa@test.mx']
+        assert sorted(_sent_to()) == ['ci08938@interlaken.com.mx', 'familia@gmail.com', 'papa@test.mx']
 
     def test_comparison_ignores_case(self):
         profile, *_ = _family(student_notify='Mama@Gmail.com', guardian_email='mama@gmail.com')
         mail.outbox.clear()
         _notify_balance_change(profile, 'Ajuste de saldo', 'Se acreditaron $30.00.')
-        assert sorted(_sent_to()) == ['ci09938@interlaken.com.mx', 'mama@gmail.com']
+        assert sorted(_sent_to()) == ['ci08938@interlaken.com.mx', 'mama@gmail.com']
 
     def test_guardian_with_email_off_still_gets_one_copy_through_the_student(self):
         profile, kid, mom = _family()
         _off(mom, email_enabled=False)
         mail.outbox.clear()
         _notify_balance_change(profile, 'Ajuste de saldo', 'Se acreditaron $30.00.')
-        assert sorted(_sent_to()) == ['ci09938@interlaken.com.mx', 'mama@gmail.com']
+        assert sorted(_sent_to()) == ['ci08938@interlaken.com.mx', 'mama@gmail.com']
 
     def test_inactive_guardian_does_not_cover_the_address(self):
         profile, kid, mom = _family()
         mom.is_active = False
         mom.save(update_fields=['is_active'])
-        assert own_copy_mailboxes(kid, 'cafeteria') == ['ci09938@interlaken.com.mx', 'mama@gmail.com']
+        assert own_copy_mailboxes(kid, 'cafeteria') == ['ci08938@interlaken.com.mx', 'mama@gmail.com']
 
     def test_a_guardian_keeps_their_own_addresses(self):
         _, kid, mom = _family()
         assert own_copy_mailboxes(mom, 'cafeteria') == ['mama@gmail.com']
-        assert own_copy_mailboxes(kid, 'cafeteria') == ['ci09938@interlaken.com.mx']
+        assert own_copy_mailboxes(kid, 'cafeteria') == ['ci08938@interlaken.com.mx']
 
 
 class TestDispatcher:
@@ -109,7 +109,7 @@ class TestDispatcher:
         mail.outbox.clear()
         with mock.patch('pywebpush.webpush') as wp:
             assert dispatch_pending_notifications() == 2
-        assert sorted(_sent_to()) == ['ci09938@interlaken.com.mx', 'mama@gmail.com']
+        assert sorted(_sent_to()) == ['ci08938@interlaken.com.mx', 'mama@gmail.com']
         assert wp.call_count == 1                     # her own row only, not the student's too
 
     def test_comunicado_student_row_leaves_out_the_guardians_address(self):
@@ -118,7 +118,7 @@ class TestDispatcher:
         assert fanout_announcement(ann) == 2          # the student login and the guardian login
         mail.outbox.clear()
         dispatch_pending_notifications()
-        assert sorted(_sent_to()) == ['ci09938@interlaken.com.mx', 'mama@gmail.com']
+        assert sorted(_sent_to()) == ['ci08938@interlaken.com.mx', 'mama@gmail.com']
 
     def test_a_different_notice_still_reaches_the_guardian(self):
         profile, kid, mom = _family(student_notify='')
@@ -128,7 +128,7 @@ class TestDispatcher:
                                     message='Carla: compra de $25.00.')
         mail.outbox.clear()
         dispatch_pending_notifications()
-        assert sorted(_sent_to()) == ['ci09938@interlaken.com.mx', 'mama@gmail.com']
+        assert sorted(_sent_to()) == ['ci08938@interlaken.com.mx', 'mama@gmail.com']
 
     def test_same_text_long_ago_is_another_notice(self):
         profile, kid, mom = _family(student_notify='')
@@ -139,4 +139,4 @@ class TestDispatcher:
                                     message='Saldo de $10.00.')
         mail.outbox.clear()
         dispatch_pending_notifications()
-        assert sorted(_sent_to()) == ['ci09938@interlaken.com.mx', 'mama@gmail.com']
+        assert sorted(_sent_to()) == ['ci08938@interlaken.com.mx', 'mama@gmail.com']

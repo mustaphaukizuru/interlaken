@@ -169,8 +169,8 @@ describe('ParentDashboard', () => {
       data: {
         ...LINKED_DATA,
         children_count: 1,
-        children: [{ id: 21, name: 'Rosa Lince', grade: '', group: '', student_id: 'rlince', tipo: 'personal', puesto_label: 'Docente' }],
-        cafeteria_balances: [{ student: 21, student_name: 'Rosa Lince', balance: '50.00', low: false, last_synced: '2026-11-18T00:00:00Z' }],
+        children: [{ id: 21, name: 'Rosa Ledezma', grade: '', group: '', student_id: 'rledezma', tipo: 'personal', puesto_label: 'Docente' }],
+        cafeteria_balances: [{ student: 21, student_name: 'Rosa Ledezma', balance: '50.00', low: false, last_synced: '2026-11-18T00:00:00Z' }],
       },
     } as never);
     renderPage();
@@ -494,11 +494,11 @@ describe('ParentDashboard', () => {
   it('a staff member’s own login without a wallet: their card says the cafetería is not active yet', async () => {
     getDashboard.mockResolvedValue({ data: {
       ...LINKED_DATA, children_count: 1, cafeteria_balances: [], unread_notifications: 0,
-      children: [{ id: 21, name: 'Rosa Lince', grade: '', group: '', student_id: 'rlince', tipo: 'personal', puesto_label: 'Docente' }],
+      children: [{ id: 21, name: 'Rosa Ledezma', grade: '', group: '', student_id: 'rledezma', tipo: 'personal', puesto_label: 'Docente' }],
     } } as never);
     renderPage();
     const section = await screen.findByRole('region', { name: 'Su cuenta' });
-    const card = within(section).getByRole('article', { name: 'Monedero de Rosa Lince' });
+    const card = within(section).getByRole('article', { name: 'Monedero de Rosa Ledezma' });
     expect(within(card).getByText('Docente')).toBeInTheDocument();
     expect(within(card).getByText('Cafetería aún no activa')).toBeInTheDocument();
     // A staff account has no «familia».

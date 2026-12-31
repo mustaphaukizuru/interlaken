@@ -925,13 +925,13 @@ class TestCafeteriaCards:
         student = StudentProfileFactory(loyverse_id="loy-card-1", parents=[parent])
         CafeteriaBalance.objects.create(student=student, balance=Decimal("120"))
         LoyverseProfile.objects.create(
-            student=student, loyverse_id="loy-card-1", customer_code="10020",
+            student=student, loyverse_id="loy-card-1", customer_code="18020",
             total_visits=267, total_spent=Decimal("111"), total_points=Decimal("70"))
         api_client.force_authenticate(user=parent)
         resp = api_client.get(reverse("cafeteria-cards"))
         assert resp.status_code == 200
         card = resp.data[0]
-        assert card["code"] == "10020"           # POS scans this
+        assert card["code"] == "18020"           # POS scans this
         assert card["balance"] == "120.00"
         assert card["linked"] is True
         assert card["loyverse"]["total_visits"] == 267

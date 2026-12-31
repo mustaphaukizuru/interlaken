@@ -30,7 +30,7 @@ const ok = (data: unknown) => ({ data }) as never;
 // Invented data only.
 function row(outcome: McOutcome, over: Partial<McRow> = {}): McRow {
   return {
-    line: 2, control_number: 'IK41TST000001', pago_id: 41, student_name: 'Luis Pérez', student_code: '09938',
+    line: 2, control_number: 'IK41TST000001', pago_id: 41, student_name: 'Luis Pérez', student_code: '08938',
     amount: '200.00', date: '2026-11-18', time: '09:15', outcome, message: 'Aprobada en MultiCobros.',
     card_last4: '9876', tipo: 'Venta', resultado: 'A', apply_state: '', prefill: null, reconcile: null, ...over,
   };

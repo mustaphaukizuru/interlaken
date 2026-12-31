@@ -11,7 +11,7 @@ vi.mock('@/services/api', async () => {
   const emptyPage = { results: [], count: 0 };
   const payment = {
     id: 11, payment_type: 'cafeteria', amount: '150.00', currency: 'MXN', description: 'Ana Tutor', status: 'success',
-    gateway: 'banorte', gateway_label: 'Banorte', gateway_tx_id: 'TX-1', student_id: 10, student_name: 'Emma Quintana',
+    gateway: 'banorte', gateway_label: 'Banorte', gateway_tx_id: 'TX-1', student_id: 10, student_name: 'Emma Salas',
     created_at: '2026-09-20T10:00:00Z', updated_at: '2026-09-20T10:00:00Z',
   };
   const auditEntry = {
@@ -22,8 +22,8 @@ vi.mock('@/services/api', async () => {
     id: 1,
     student: {
       id: 10,
-      user: { full_name: 'Emma Quintana' },
-      student_id: '09824',
+      user: { full_name: 'Emma Salas' },
+      student_id: '08824',
       grade: '4°',
       group: 'A',
       loyverse_id: 'loy-emma',
@@ -43,7 +43,7 @@ vi.mock('@/services/api', async () => {
     portalApi: {
       getDashboard: ok({
         children_count: 1,
-        children: [{ id: 10, name: 'Emma Quintana' }],
+        children: [{ id: 10, name: 'Emma Salas' }],
         cafeteria_balances: [],
         recent_payments: [],
         needs_family_link: false,
@@ -127,7 +127,7 @@ vi.mock('@/services/AdminContentApi', () => {
 vi.mock('@/services/cafeteriaAdmin', () => {
   const balance = {
     id: 1, balance: '150.00', low_balance_threshold: '50', last_synced: '2026-08-01T12:00:00Z',
-    student: { id: 10, user: { full_name: 'Emma Quintana' }, student_id: '09824', loyverse_code: 'ci09824', grade: '4°', group: 'A', loyverse_id: 'loy-emma' },
+    student: { id: 10, user: { full_name: 'Emma Salas' }, student_id: '08824', loyverse_code: 'ci08824', grade: '4°', group: 'A', loyverse_id: 'loy-emma' },
   };
   return {
     cafeteriaAdminApi: { balances: vi.fn().mockResolvedValue({ data: { count: 1, next: null, previous: null, results: [balance] } }) },

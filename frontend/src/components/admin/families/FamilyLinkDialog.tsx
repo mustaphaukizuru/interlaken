@@ -136,7 +136,7 @@ function PickStep({ mode, picked, setPicked, minimum, onCancel, onNext }: {
           {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog's only task starts here */}
           <input id={inputId} type="text" inputMode="search" autoComplete="off" autoFocus
             className="input-field min-h-[44px] pl-9 text-base sm:text-sm"
-            placeholder="Nombre, apellidos o matrícula (también ci09932)"
+            placeholder="Nombre, apellidos o matrícula (también ci08932)"
             aria-describedby={hintId}
             value={term} onChange={(e) => setTerm(e.target.value)} />
         </div>

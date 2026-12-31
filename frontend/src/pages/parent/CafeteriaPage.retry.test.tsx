@@ -46,10 +46,10 @@ import { attemptFor, cancelAutoRetry, rememberAttempt, resetSafeRetryForTests } 
 
 const emma = {
   id: 1,
-  student: { id: 10, user: { full_name: 'Emma Quintana' }, student_id: '09824', grade: '4°', group: 'A', loyverse_id: 'loy-emma' },
+  student: { id: 10, user: { full_name: 'Emma Salas' }, student_id: '08824', grade: '4°', group: 'A', loyverse_id: 'loy-emma' },
   balance: '150.00', low_balance_threshold: '50', last_synced: '2026-07-17T12:00:00Z',
 };
-const leo = { ...emma, id: 3, balance: '20.00', student: { ...emma.student, id: 12, user: { full_name: 'Leo Quintana' }, loyverse_id: 'loy-leo' } };
+const leo = { ...emma, id: 3, balance: '20.00', student: { ...emma.student, id: 12, user: { full_name: 'Leo Salas' }, loyverse_id: 'loy-leo' } };
 const lightbox = {
   kind: 'lightbox' as const, params: 'RSA:::AES', env: 'pro', control_number: 'IK55ABCDEFGHIJ',
   script_url: 'https://multicobros.banorte.com/orquestador/lightbox/checkoutV2.js',
@@ -117,8 +117,8 @@ describe('«Intentar de nuevo» re-opens the same top-up, never paying by itself
   it('several children: the same children and amounts in one payment', async () => {
     const u = await render('/portal/cafeteria?recarga=varios&hijos=10:100,12:150&motivo=sin_confirmar');
     const fieldset = await screen.findByRole('group', { name: 'Alumnos y montos' });
-    expect(within(fieldset).getByLabelText(/Emma Quintana/)).toHaveValue(100);
-    expect(within(fieldset).getByLabelText(/Leo Quintana/)).toHaveValue(150);
+    expect(within(fieldset).getByLabelText(/Emma Salas/)).toHaveValue(100);
+    expect(within(fieldset).getByLabelText(/Leo Salas/)).toHaveValue(150);
     expect(screen.getByText(
       'El pago anterior quedó sin confirmación del banco. Si lo completó, no pague de nuevo: aparecerá en unos minutos.',
     )).toBeInTheDocument();
@@ -447,7 +447,7 @@ describe('«Reintento seguro» in Cafetería (2026-12-07)', () => {
 
   it('?reintento= without this tab\'s data (another device): nothing is sent', async () => {
     await render('/portal/cafeteria?reintento=55');
-    await screen.findByText('Emma Quintana');
+    await screen.findByText('Emma Salas');
     await waitFor(() => expect(screen.getByTestId('path').textContent).not.toContain('reintento'));
     expect(cafeteriaApi.requestTopUp).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();

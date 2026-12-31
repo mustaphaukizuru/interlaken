@@ -35,36 +35,36 @@ def admin_client(api_client):
     return api_client
 
 
-def _cust(cid, code, email, name='ZP-Rosa Prueba Lince', points='35'):
+def _cust(cid, code, email, name='ZP-Rosa Prueba Ledezma', points='35'):
     return {'id': cid, 'customer_code': code, 'email': email, 'name': name,
             'total_points': points, 'total_visits': 3}
 
 
 def _create(client, **data):
-    body = {'first_name': 'Rosa', 'last_name': 'Lince Vela', 'student_id': 'rlince',
-            'email': 'rlince@interlaken.com.mx', 'tipo': 'personal', **data}
+    body = {'first_name': 'Rosa', 'last_name': 'Ledezma Vera', 'student_id': 'rledezma',
+            'email': 'rledezma@interlaken.com.mx', 'tipo': 'personal', **data}
     return client.post(reverse('admin-student-create'), body, format='json')
 
 
 class TestNames:
     def test_prefix_and_split(self):
-        assert strip_staff_prefix('ZP-Rosa Lince Vela') == 'Rosa Lince Vela'
+        assert strip_staff_prefix('ZP-Rosa Ledezma Vera') == 'Rosa Ledezma Vera'
         assert strip_staff_prefix(' zp - Rosa') == 'Rosa'
-        assert split_staff_name('ZP-Rosa Lince Vela') == ('Rosa', 'Lince Vela')
-        assert split_staff_name('ZP-Ana Sofía Lince Vela') == ('Ana Sofía', 'Lince Vela')
+        assert split_staff_name('ZP-Rosa Ledezma Vera') == ('Rosa', 'Ledezma Vera')
+        assert split_staff_name('ZP-Ana Sofía Ledezma Vera') == ('Ana Sofía', 'Ledezma Vera')
         assert split_staff_name('ZP-Dirección') == ('Dirección', '')
 
     def test_codes(self):
-        assert normalize_code('ci09932') == '09932'                 # pupils unchanged
+        assert normalize_code('ci08932') == '08932'                 # pupils unchanged
         assert normalize_code('cisneros', 'personal') == 'cisneros'  # staff never stripped
-        assert code_key('TLINCE', 'personal') == code_key('tlince', 'personal')
+        assert code_key('TLEDEZMA', 'personal') == code_key('tledezma', 'personal')
 
 
 class TestCreateStaff:
     def test_staff_needs_no_grade_and_keeps_code_as_typed(self, admin_client):
         resp = _create(admin_client)
         assert resp.status_code == 201, resp.data
-        p = StudentProfile.objects.get(student_id='rlince')
+        p = StudentProfile.objects.get(student_id='rledezma')
         assert (p.tipo, p.puesto, p.grade, p.group) == ('personal', 'sin_asignar', '', '')
         assert p.user.role == User.Role.STUDENT          # portal only, never the console
         assert not p.user.has_usable_password()
@@ -78,10 +78,10 @@ class TestCreateStaff:
         assert resp.status_code == 400 and 'grade' in resp.data
 
     def test_duplicate_code_is_case_insensitive(self, admin_client):
-        StudentProfileFactory(student_id='RLINCE')
+        StudentProfileFactory(student_id='RLEDEZMA')
         resp = _create(admin_client)
         assert resp.status_code == 400 and 'student_id' in resp.data
-        assert resp.data['existing']['student_id'] == 'RLINCE'
+        assert resp.data['existing']['student_id'] == 'RLEDEZMA'
 
     def test_attaches_to_an_existing_console_login(self, admin_client):
         console = AdminFactory(email='caja.demo@interlaken.com.mx')
@@ -92,7 +92,7 @@ class TestCreateStaff:
         assert console.student_profile.tipo == 'personal'
 
     def test_email_with_a_cafeteria_account_is_refused(self, admin_client):
-        taken = StudentProfileFactory(user=UserFactory(email='rlince@interlaken.com.mx'))
+        taken = StudentProfileFactory(user=UserFactory(email='rledezma@interlaken.com.mx'))
         resp = _create(admin_client)
         assert resp.status_code == 400 and 'email' in resp.data
         assert StudentProfile.objects.filter(user=taken.user).count() == 1
@@ -126,10 +126,10 @@ class TestEdit:
     def test_changing_code_relinks_on_save(self, admin_client):
         p = StudentProfileFactory(tipo='personal', grade='', loyverse_id='', student_id='rlinze',
                                   user=UserFactory(email='otra.demo@interlaken.com.mx'))
-        with patch(CUSTOMERS, return_value=[_cust('uuid-r', 'rlince', 'rlince@x.mx')]), \
+        with patch(CUSTOMERS, return_value=[_cust('uuid-r', 'rledezma', 'rledezma@x.mx')]), \
                 patch(CUSTOMER, return_value={'total_points': '35'}):
             resp = admin_client.patch(reverse('admin-student-update', args=[p.pk]),
-                                      {'student_id': 'rlince'}, format='json')
+                                      {'student_id': 'rledezma'}, format='json')
         assert resp.data['loyverse_link']['status'] == 'linked'
         p.refresh_from_db()
         assert p.loyverse_id == 'uuid-r'
@@ -151,15 +151,15 @@ class TestLinkOnSave:
                                                  'receipt_date': '2026-11-10T15:00:00Z',
                                                  'total_money': 0, 'points_deducted': 12,
                                                  'line_items': []})
-        customers = [_cust('uuid-r', 'rlinze', 'rlince@interlaken.com.mx'),   # code typo
-                     _cust('uuid-x', 'rlince', 'otro@interlaken.com.mx', name='ZP-Otro Demo')]
+        customers = [_cust('uuid-r', 'rlinze', 'rledezma@interlaken.com.mx'),   # code typo
+                     _cust('uuid-x', 'rledezma', 'otro@interlaken.com.mx', name='ZP-Otro Demo')]
         with patch(CUSTOMERS, return_value=customers), \
                 patch(CUSTOMER, return_value={'total_points': '35'}):
             resp = _create(admin_client)
         link = resp.data['loyverse_link']
         assert link['status'] == 'linked' and link['matched_by'] == 'correo'
         assert link['message'] == 'Vinculado a Loyverse ✓ · saldo $35.00'
-        p = StudentProfile.objects.get(student_id='rlince')
+        p = StudentProfile.objects.get(student_id='rledezma')
         assert p.loyverse_id == 'uuid-r'
         assert p.cafeteria_balance.balance == Decimal('35')
         assert UnmatchedReceipt.objects.get(receipt_number='R-1').resolved_student == p
@@ -177,12 +177,12 @@ class TestLinkOnSave:
         assert StudentProfile.objects.get(student_id='55502').loyverse_id == 'uuid-p'
 
     def test_two_customers_with_the_code_link_nobody(self, admin_client):
-        customers = [_cust('uuid-a', 'rlince', ''), _cust('uuid-b', 'RLINCE', '')]
+        customers = [_cust('uuid-a', 'rledezma', ''), _cust('uuid-b', 'RLEDEZMA', '')]
         with patch(CUSTOMERS, return_value=customers):
             resp = _create(admin_client, email='')
         assert resp.data['loyverse_link']['status'] == 'duplicate_code'
         assert 'dos clientes' in resp.data['loyverse_link']['message']
-        assert StudentProfile.objects.get(student_id='rlince').loyverse_id == ''
+        assert StudentProfile.objects.get(student_id='rledezma').loyverse_id == ''
 
     def test_not_found(self, admin_client):
         with patch(CUSTOMERS, return_value=[]):
@@ -192,17 +192,17 @@ class TestLinkOnSave:
 
     def test_never_takes_a_customer_from_someone_else(self, admin_client):
         StudentProfileFactory(loyverse_id='uuid-r')
-        with patch(CUSTOMERS, return_value=[_cust('uuid-r', 'rlince', 'rlince@interlaken.com.mx')]):
+        with patch(CUSTOMERS, return_value=[_cust('uuid-r', 'rledezma', 'rledezma@interlaken.com.mx')]):
             resp = _create(admin_client)
         assert resp.data['loyverse_link']['status'] == 'taken'
-        assert StudentProfile.objects.get(student_id='rlince').loyverse_id == ''
+        assert StudentProfile.objects.get(student_id='rledezma').loyverse_id == ''
 
     def test_never_repoints_an_existing_link(self, admin_client):
         p = StudentProfileFactory(tipo='personal', grade='', loyverse_id='uuid-old', student_id='rlinze',
-                                  user=UserFactory(email='rlince@interlaken.com.mx'))
-        with patch(CUSTOMERS, return_value=[_cust('uuid-new', 'rlince', 'rlince@interlaken.com.mx')]):
+                                  user=UserFactory(email='rledezma@interlaken.com.mx'))
+        with patch(CUSTOMERS, return_value=[_cust('uuid-new', 'rledezma', 'rledezma@interlaken.com.mx')]):
             resp = admin_client.patch(reverse('admin-student-update', args=[p.pk]),
-                                      {'student_id': 'rlince'}, format='json')
+                                      {'student_id': 'rledezma'}, format='json')
         assert resp.data['loyverse_link']['status'] == 'conflict'
         p.refresh_from_db()
         assert p.loyverse_id == 'uuid-old'

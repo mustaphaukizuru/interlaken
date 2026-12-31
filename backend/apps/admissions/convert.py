@@ -88,7 +88,7 @@ def convert_registration(
     from apps.accounts.models import ParentProfile, StudentProfile, User
     from apps.core.matricula import normalize_matricula
 
-    # Spelled like every other matrícula input: «ci09932» is stored as «09932».
+    # Spelled like every other matrícula input: «ci08932» is stored as «08932».
     student_id_in = normalize_matricula(str(student_id or ""))
     if len(student_id_in) > StudentProfile._meta.get_field("student_id").max_length:
         raise ConvertError({"student_id": ["La matrícula es demasiado larga."]})

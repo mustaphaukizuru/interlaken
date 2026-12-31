@@ -47,8 +47,8 @@ describe('StudentFormModal', () => {
 
   it('creates a staff member with a puesto instead of a grade, then shows the Loyverse outcome', async () => {
     createStudent.mockResolvedValue({ data: {
-      id: 12, tipo: 'personal', user: { full_name: 'Rosa Lince Vela', email: 'rlince@interlaken.com.mx' },
-      loyverse_link: { status: 'linked', message: 'Vinculado a Loyverse ✓ · saldo $35.00', customer_code: 'rlince', matched_by: 'correo' },
+      id: 12, tipo: 'personal', user: { full_name: 'Rosa Ledezma Vera', email: 'rledezma@interlaken.com.mx' },
+      loyverse_link: { status: 'linked', message: 'Vinculado a Loyverse ✓ · saldo $35.00', customer_code: 'rledezma', matched_by: 'correo' },
     } } as never);
     const onClose = vi.fn();
     renderWithProviders(<StudentFormModal open onClose={onClose} />);
@@ -57,13 +57,13 @@ describe('StudentFormModal', () => {
     expect(screen.queryByLabelText(/grado/i)).toBeNull();
     expect(screen.queryByLabelText(/^grupo/i)).toBeNull();
     await userEvent.type(screen.getByLabelText(/^nombre\(s\)/i), 'Rosa');
-    await userEvent.type(screen.getByLabelText(/apellidos/i), 'Lince Vela');
-    await userEvent.type(screen.getByLabelText(/^código loyverse/i), 'rlince');
+    await userEvent.type(screen.getByLabelText(/apellidos/i), 'Ledezma Vera');
+    await userEvent.type(screen.getByLabelText(/^código loyverse/i), 'rledezma');
     await userEvent.selectOptions(screen.getByLabelText(/puesto/i), 'docente');
-    await userEvent.type(screen.getByLabelText(/correo escolar/i), 'rlince@interlaken.com.mx');
+    await userEvent.type(screen.getByLabelText(/correo escolar/i), 'rledezma@interlaken.com.mx');
     await userEvent.click(screen.getByRole('button', { name: /crear personal/i }));
     await waitFor(() => expect(createStudent).toHaveBeenCalledTimes(1));
-    expect(createStudent.mock.calls[0][0]).toMatchObject({ tipo: 'personal', puesto: 'docente', student_id: 'rlince', grade: '', group: '' });
+    expect(createStudent.mock.calls[0][0]).toMatchObject({ tipo: 'personal', puesto: 'docente', student_id: 'rledezma', grade: '', group: '' });
     expect(await screen.findByText('Vinculado a Loyverse ✓ · saldo $35.00')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Listo' }));

@@ -210,7 +210,7 @@ def _control_tag(payment) -> str:
 
 def new_control_number(payment) -> str:
     """Single-use Payworks ``controlNumber``, never reused:
-    ``IK{payment}{MATRICULA or MULTI}{random}``, e.g. ``IK118CI09628Q7K2ZD``.
+    ``IK{payment}{MATRICULA or MULTI}{random}``, e.g. ``IK118CI08628Q7K2ZD``.
 
     Letters and digits only, no separators (see ``CONTROL_NUMBER_RE``), at most
     30 characters, unique in the database (``BanorteCheckout.control_number``).
@@ -303,7 +303,7 @@ def dry_run_checkouts(config: BanorteConfig | None = None) -> list[str]:
     one = Payment(pk=999999, amount=Decimal("1000.00"))
     one.related_topup = TopUpRequest(
         pk=999998, amount=Decimal("1000.00"),
-        student=StudentProfile(student_id="ci-09628 Ñ"),  # a matrícula with every trap
+        student=StudentProfile(student_id="ci-08628 Ñ"),  # a matrícula with every trap
     )
     several = Payment(pk=999997, amount=Decimal("2000.00"))
     problems = []

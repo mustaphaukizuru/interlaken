@@ -31,7 +31,7 @@ Every admin list and export is pinned by a `django_assert_num_queries` test: the
 
 | | |
 | --- | --- |
-| Search | `user__first_name`, `user__last_name`, `user__email`, `student_id`, `grade`; a Loyverse spelling (`ci09932`) is searched as `09932` |
+| Search | `user__first_name`, `user__last_name`, `user__email`, `student_id`, `grade`; a Loyverse spelling (`ci08932`) is searched as `08932` |
 | Ordering | `name` (last, first), `student_id`, `grade` (grade, group), `group` (group, grade), `status`, `last_login`, `enrollment_date`, `balance`; default `name` ascending |
 | Filters | English key = Spanish alias (the console uses the Spanish one): `status` = `estado` (active, on_leave, graduated, withdrawn); `access` = `acceso` (never, nopass, active); `level` = `nivel` (maternal, preescolar, primaria, secundaria); `grade` = `grado` (exact text); `group` = `grupo` (case-insensitive); `linked` = `vinculado` (1 / 0, Loyverse); `enrolled_from`, `enrolled_to` (dates). Unknown values are ignored, never 400. Filters apply to admins only; families always see just their own children. |
 | Extra fields | `balance` (wallet, `0.00` without a wallet) on admin rows |
@@ -122,7 +122,7 @@ Notes:
 
 ## Cafetería
 
-All under `/cafeteria/admin/` (`backend/apps/cafeteria/admin_data.py`). Matrícula search accepts the Loyverse spelling (`ci09932`) and the stored digits (`09932`).
+All under `/cafeteria/admin/` (`backend/apps/cafeteria/admin_data.py`). Matrícula search accepts the Loyverse spelling (`ci08932`) and the stored digits (`08932`).
 
 ### Saldos: `GET /cafeteria/admin/balances/`
 
@@ -218,7 +218,7 @@ Notes:
 
 | | |
 | --- | --- |
-| Search | student first/last name, matrícula (`ci09932` accepted), payer email/first/last name, `gateway_tx_id`, `gateway_ref`, description |
+| Search | student first/last name, matrícula (`ci08932` accepted), payer email/first/last name, `gateway_tx_id`, `gateway_ref`, description |
 | Ordering | `date`, `amount`, `status`, `gateway`, `student` (last, first name); default `-date` |
 | Filters | `status`, `gateway`, `type`, `student` (profile id), `from`, `to`. Unknown values are ignored. |
 | Export | `GET /payments/admin/export/` CSV, XLSX, PDF. Entity `payments`. |

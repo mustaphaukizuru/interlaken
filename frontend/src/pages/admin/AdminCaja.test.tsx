@@ -167,7 +167,7 @@ describe('AdminCaja', () => {
   });
 
   it('a single name match still waits for the desk to choose it; staff are marked «Personal»', async () => {
-    const staff = { ...OLIVIA_A, tipo: 'personal' as const, grade: '', group: '', puesto_label: 'Docente', name: 'Rosa Lince' };
+    const staff = { ...OLIVIA_A, tipo: 'personal' as const, grade: '', group: '', puesto_label: 'Docente', name: 'Rosa Ledezma' };
     api.lookup.mockResolvedValue({ data: { results: [staff], more: true } } as never);
     const user = userEvent.setup();
     renderWithProviders(<AdminCaja />, { route: '/admin/caja' });

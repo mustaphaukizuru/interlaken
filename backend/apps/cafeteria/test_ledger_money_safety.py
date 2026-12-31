@@ -203,9 +203,9 @@ class TestAdjustmentImport:
                                format='multipart')
 
     def test_recommitting_the_same_file_skips_applied_rows(self, api_client, admin):
-        s = StudentProfileFactory(student_id='09932', loyverse_id='')
+        s = StudentProfileFactory(student_id='08932', loyverse_id='')
         _wallet(s, 0)
-        text = 'matricula,monto,motivo\n09932,25,Beca octubre\n'
+        text = 'matricula,monto,motivo\n08932,25,Beca octubre\n'
 
         first = self._post(api_client, text, dry_run='0', notify='0').json()
         preview = self._post(api_client, text).json()
@@ -220,9 +220,9 @@ class TestAdjustmentImport:
     def test_families_are_told_only_after_the_import_commits(
             self, api_client, admin, django_capture_on_commit_callbacks):
         parent = ParentFactory()
-        s = StudentProfileFactory(student_id='09932', loyverse_id='', parents=[parent])
+        s = StudentProfileFactory(student_id='08932', loyverse_id='', parents=[parent])
         _wallet(s, 0)
-        text = 'matricula,monto,motivo\n09932,25,Beca octubre\n'
+        text = 'matricula,monto,motivo\n08932,25,Beca octubre\n'
 
         with django_capture_on_commit_callbacks(execute=False) as callbacks:
             self._post(api_client, text, dry_run='0')
@@ -233,9 +233,9 @@ class TestAdjustmentImport:
         assert Notification.objects.filter(user=parent).count() == 1
 
     def test_a_debit_loyverse_would_recredit_is_an_error_row(self, api_client, admin):
-        s = StudentProfileFactory(student_id='09932', loyverse_id='u1')
+        s = StudentProfileFactory(student_id='08932', loyverse_id='u1')
         _wallet(s, 100)
-        text = 'matricula,monto,motivo\n09932,-40,Devolución\n'
+        text = 'matricula,monto,motivo\n08932,-40,Devolución\n'
 
         with patch('apps.cafeteria.services.get_all_customers',
                    return_value=[{'id': 'u1', 'total_points': 100}]) as store:

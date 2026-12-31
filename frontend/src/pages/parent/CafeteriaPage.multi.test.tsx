@@ -40,10 +40,10 @@ import { useSelectedChildStore } from '@/store/selectedChildStore';
 
 const emma = {
   id: 1,
-  student: { id: 10, user: { full_name: 'Emma Quintana' }, student_id: '09824', grade: '4°', group: 'A', loyverse_id: 'loy-emma' },
+  student: { id: 10, user: { full_name: 'Emma Salas' }, student_id: '08824', grade: '4°', group: 'A', loyverse_id: 'loy-emma' },
   balance: '150.00', low_balance_threshold: '50', last_synced: '2026-07-17T12:00:00Z',
 };
-const leo = { ...emma, id: 3, balance: '20.00', student: { ...emma.student, id: 12, user: { full_name: 'Leo Quintana' }, loyverse_id: 'loy-leo' } };
+const leo = { ...emma, id: 3, balance: '20.00', student: { ...emma.student, id: 12, user: { full_name: 'Leo Salas' }, loyverse_id: 'loy-leo' } };
 const lightbox = {
   kind: 'lightbox' as const, params: 'RSA:::AES', env: 'pro', control_number: 'IK77-MULTI-ABCDEF',
   script_url: 'https://multicobros.banorte.com/orquestador/lightbox/checkoutV2.js',
@@ -76,8 +76,8 @@ describe('CafeteriaPage · varios hijos en un solo pago', () => {
     const u = await openMulti();
     const fieldset = screen.getByRole('group', { name: 'Alumnos y montos' });
     // The amount typed for the selected child carries over.
-    expect(within(fieldset).getByLabelText(/Emma Quintana/)).toHaveValue(100);
-    await u.type(within(fieldset).getByLabelText(/Leo Quintana/), '150');
+    expect(within(fieldset).getByLabelText(/Emma Salas/)).toHaveValue(100);
+    await u.type(within(fieldset).getByLabelText(/Leo Salas/), '150');
     expect(within(fieldset).getByText('$250.00 MXN')).toBeInTheDocument();
     expect(within(fieldset).getByText(/Total \(2 alumnos\)/)).toBeInTheDocument();
 
@@ -102,11 +102,11 @@ describe('CafeteriaPage · varios hijos en un solo pago', () => {
   it('checks each child amount against the per-child limits', async () => {
     const u = await openMulti();
     const fieldset = screen.getByRole('group', { name: 'Alumnos y montos' });
-    await u.type(within(fieldset).getByLabelText(/Leo Quintana/), '5');
+    await u.type(within(fieldset).getByLabelText(/Leo Salas/), '5');
     expect(within(fieldset).getByText('El mínimo por alumno es $20.00.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continuar' })).toBeDisabled();
-    await u.clear(within(fieldset).getByLabelText(/Leo Quintana/));
-    await u.type(within(fieldset).getByLabelText(/Leo Quintana/), '1500');
+    await u.clear(within(fieldset).getByLabelText(/Leo Salas/));
+    await u.type(within(fieldset).getByLabelText(/Leo Salas/), '1500');
     expect(within(fieldset).getByText('El máximo por alumno es $1,000.00.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continuar' })).toBeDisabled();
   });
@@ -154,12 +154,12 @@ describe('CafeteriaPage · varios hijos en un solo pago', () => {
       // D14: both limits are said up front, before any error.
       expect(screen.getByText((_, el) => el?.tagName === 'P'
         && (el.textContent ?? '') === 'De $20.00 a $1,000.00 por alumno, y hasta $300.00 en total por pago.')).toBeInTheDocument();
-      await u.type(within(fieldset).getByLabelText(/Leo Quintana/), '250');
+      await u.type(within(fieldset).getByLabelText(/Leo Salas/), '250');
       expect(await within(fieldset).findByText('El total de un solo pago no puede pasar de $300.00. Haga dos pagos.'))
         .toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Continuar' })).toBeDisabled();
-      await u.clear(within(fieldset).getByLabelText(/Leo Quintana/));
-      await u.type(within(fieldset).getByLabelText(/Leo Quintana/), '200');
+      await u.clear(within(fieldset).getByLabelText(/Leo Salas/));
+      await u.type(within(fieldset).getByLabelText(/Leo Salas/), '200');
       expect(within(fieldset).queryByText(/no puede pasar de/)).toBeNull();
       expect(screen.getByRole('button', { name: 'Continuar' })).toBeEnabled();
     } finally {

@@ -76,7 +76,7 @@ class TestTemplate:
         if fmt == "csv":
             rows = list(csv.reader(io.StringIO(resp.content.decode("utf-8-sig"))))
             assert rows[0][:4] == ["matricula", "nombre", "apellidos", "grado"]
-            assert rows[1][0] == "09932"
+            assert rows[1][0] == "08932"
         else:
             assert resp.content[:2] == b"PK"
 
@@ -161,11 +161,11 @@ class TestDryRunAndCommit:
     def test_xlsx_upload(self, admin):
         rows = [
             ["Matrícula", "Nombre", "Apellidos", "Grado"],
-            ["ci09940", "Sara", "Durán", "2° Secundaria"],
+            ["ci08940", "Sara", "Durán", "2° Secundaria"],
         ]
         body = _post(admin, _xlsx(rows), dry_run="0").json()
         assert body["counts"]["crear"] == 1
-        assert StudentProfile.objects.filter(student_id="09940").exists()
+        assert StudentProfile.objects.filter(student_id="08940").exists()
 
     def test_error_report_in_the_upload_format(self, admin):
         resp = _post(admin, _csv("A1,Ana,Ruiz,1° Primaria,,,,,,", ",X,Y,1°,,,,,,"), report="csv")

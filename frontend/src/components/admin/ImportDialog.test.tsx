@@ -17,14 +17,14 @@ const dryRun: ImportReport = {
   dry_run: true, total_rows: 3,
   counts: { crear: 1, actualizar: 1, omitir: 0, error: 1 },
   rows: [
-    { line: 2, key: '09932', action: 'crear', errors: [], warnings: [], data: {} },
-    { line: 3, key: '09938', action: 'actualizar', errors: [], warnings: ['CURP sin validar'], data: {} },
-    { line: 4, key: '09932', action: 'error', errors: ['Duplicado de la fila 2'], warnings: [], data: {} },
+    { line: 2, key: '08932', action: 'crear', errors: [], warnings: [], data: {} },
+    { line: 3, key: '08938', action: 'actualizar', errors: [], warnings: ['CURP sin validar'], data: {} },
+    { line: 4, key: '08932', action: 'error', errors: ['Duplicado de la fila 2'], warnings: [], data: {} },
   ],
 };
 const committed: ImportReport = { ...dryRun, dry_run: false, counts: { crear: 1, actualizar: 1, omitir: 1, error: 0 }, audit_id: 77 };
 
-const csv = new File(['matricula,nombre\n09932,Ana\n'], 'alumnos.csv', { type: 'text/csv' });
+const csv = new File(['matricula,nombre\n08932,Ana\n'], 'alumnos.csv', { type: 'text/csv' });
 const blob = new Blob(['x']);
 
 function makeApi(): ImportApi {

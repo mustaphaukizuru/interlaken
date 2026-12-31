@@ -94,7 +94,7 @@ class TestLookup:
         staff = StudentProfileFactory(
             tipo="personal",
             puesto="docente",
-            student_id="rlince",
+            student_id="rledezma",
             grade="",
             group="",
             loyverse_id="lv-9",
@@ -104,7 +104,7 @@ class TestLookup:
         for code in ("ci09999", "CI09999", "04512", "ci04512"):
             rows = c.get(f"{BASE}/lookup/", {"code": code}).json()["results"]
             assert [r["id"] for r in rows] == [pupil.pk], code
-        assert c.get(f"{BASE}/lookup/", {"code": "rlince"}).json()["results"][0]["id"] == staff.pk
+        assert c.get(f"{BASE}/lookup/", {"code": "rledezma"}).json()["results"][0]["id"] == staff.pk
 
     def test_a_code_is_found_by_code_and_inactive_accounts_never(self, pupil, desk):
         c = client_for(desk)
@@ -157,8 +157,8 @@ class TestNameSearch:
         assert self.find(desk, "livia")["results"] == []
 
     def test_staff_wallets_appear_marked_personal(self, desk):
-        staff = named("Rosa", "Lince", tipo="personal", puesto="docente", grade="", group="")
-        [row] = self.find(desk, "lince")["results"]
+        staff = named("Rosa", "Ledezma", tipo="personal", puesto="docente", grade="", group="")
+        [row] = self.find(desk, "ledezma")["results"]
         assert row["id"] == staff.pk and row["tipo"] == "personal" and row["puesto_label"]
 
     def test_needs_three_letters_and_skips_inactive_accounts(self, desk):

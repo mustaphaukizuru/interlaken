@@ -24,8 +24,8 @@ const report = {
   // Two of last cycle's graduates, still "activo": the school deleted their
   // Loyverse customers and nothing told the app.
   unmatched_students: [
-    { id: 11, matricula: '09238', name: 'Sara Isabella Duran Castillo', grade: '3° Secundaria', status: 'active', balance: '2.00' },
-    { id: 12, matricula: '09240', name: 'Mayoli Renata Bravo Vazquez', grade: '3° Secundaria', status: 'active', balance: '16.00' },
+    { id: 11, matricula: '09238', name: 'Sara Isabella Navarro Leal', grade: '3° Secundaria', status: 'active', balance: '2.00' },
+    { id: 12, matricula: '09240', name: 'Mireya Renata Bravo Vazquez', grade: '3° Secundaria', status: 'active', balance: '16.00' },
   ],
 };
 
@@ -37,7 +37,7 @@ describe('LinkLoyverseModal — leavers (sin cliente en Loyverse)', () => {
 
   it('lists every unmatched student with grade and leftover balance', async () => {
     render(<LinkLoyverseModal open onClose={() => {}} />);
-    expect(await screen.findByText('Sara Isabella Duran Castillo')).toBeInTheDocument();
+    expect(await screen.findByText('Sara Isabella Navarro Leal')).toBeInTheDocument();
     expect(screen.getByText(/09240 · 3° Secundaria/)).toBeInTheDocument();
     expect(screen.getByText('$16.00')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Dar de baja \(0\)/ })).toBeDisabled();
@@ -47,7 +47,7 @@ describe('LinkLoyverseModal — leavers (sin cliente en Loyverse)', () => {
     const user = userEvent.setup();
     const onLinked = vi.fn();
     render(<LinkLoyverseModal open onClose={() => {}} onLinked={onLinked} />);
-    await screen.findByText('Sara Isabella Duran Castillo');
+    await screen.findByText('Sara Isabella Navarro Leal');
 
     await user.click(screen.getByRole('checkbox', { name: /Seleccionar todos/ }));
     await user.click(screen.getByRole('button', { name: /Dar de baja \(2\)/ }));
@@ -65,9 +65,9 @@ describe('LinkLoyverseModal — leavers (sin cliente en Loyverse)', () => {
   it('only sends the rows the admin ticked', async () => {
     const user = userEvent.setup();
     render(<LinkLoyverseModal open onClose={() => {}} />);
-    await screen.findByText('Sara Isabella Duran Castillo');
+    await screen.findByText('Sara Isabella Navarro Leal');
 
-    await user.click(screen.getByRole('checkbox', { name: /Seleccionar a Mayoli/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Seleccionar a Mireya/ }));
     await user.click(screen.getByRole('button', { name: /Dar de baja \(1\)/ }));
     await user.click(await screen.findByRole('button', { name: /Dar de baja a 1/ }));
 
@@ -85,7 +85,7 @@ describe('LinkLoyverseModal — posible baja (customer kept, grade code removed)
   const withNoGrade = {
     ...report,
     possible_leavers: [
-      { id: 21, matricula: '09932', loyverse_code: 'ci09932', name: 'Juan Antonio Chavez Lopez',
+      { id: 21, matricula: '08932', loyverse_code: 'ci08932', name: 'Luis Alberto Ramirez Gomez',
         grade: '4° Primaria', status: 'active', balance: '0.00' },
     ],
   };
@@ -99,7 +99,7 @@ describe('LinkLoyverseModal — posible baja (customer kept, grade code removed)
     render(<LinkLoyverseModal open onClose={() => {}} />);
     expect(await screen.findByText(/Sin grado en Loyverse \(posible baja\) \(1\)/)).toBeInTheDocument();
     expect(screen.getByText(/Sin cliente en Loyverse \(2\)/)).toBeInTheDocument();
-    expect(screen.getByText(/09932 \(Código Loyverse ci09932\) · 4° Primaria/)).toBeInTheDocument();
+    expect(screen.getByText(/08932 \(Código Loyverse ci08932\) · 4° Primaria/)).toBeInTheDocument();
     expect(screen.getByText('Sin grado en Loyverse')).toBeInTheDocument();
     expect(screen.getByText(/Confirme con la oficina/)).toBeInTheDocument();
   });
@@ -107,7 +107,7 @@ describe('LinkLoyverseModal — posible baja (customer kept, grade code removed)
   it('selects across both groups and withdraws through the same bulk endpoint', async () => {
     const user = userEvent.setup();
     render(<LinkLoyverseModal open onClose={() => {}} />);
-    await screen.findByText('Juan Antonio Chavez Lopez');
+    await screen.findByText('Luis Alberto Ramirez Gomez');
 
     await user.click(screen.getByRole('checkbox', { name: /Seleccionar todos los alumnos sin grado/ }));
     await user.click(screen.getByRole('checkbox', { name: /Seleccionar a Sara/ }));
@@ -125,7 +125,7 @@ describe('LinkLoyverseModal: when a baja does not go through', () => {
   const pickAllAndConfirm = async () => {
     const user = userEvent.setup();
     render(<LinkLoyverseModal open onClose={() => {}} />);
-    await screen.findByText('Sara Isabella Duran Castillo');
+    await screen.findByText('Sara Isabella Navarro Leal');
     await user.click(screen.getByRole('checkbox', { name: /Seleccionar todos/ }));
     await user.click(screen.getByRole('button', { name: /Dar de baja \(2\)/ }));
     await user.click(await screen.findByRole('button', { name: /Dar de baja a 2/ }));

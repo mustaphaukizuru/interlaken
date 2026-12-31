@@ -563,7 +563,7 @@ class AdminPaymentsView(AdminListMixin, generics.ListAPIView):
     """GET /api/v1/payments/admin/ — every gateway payment (BACKLOG P1-D9), on the
     Data Ops list contract (Phase 7).
 
-    ``?q=`` student name / matrícula (``ci09932`` too), payer email or name,
+    ``?q=`` student name / matrícula (``ci08932`` too), payer email or name,
     gateway references, description; filters ``status``, ``gateway``, ``type``,
     ``student``, ``from``/``to``; ordering ``date``, ``amount``, ``status``,
     ``gateway``, ``student`` (``-pk`` tiebreak); ``page_size`` up to 100. ``q`` also matches

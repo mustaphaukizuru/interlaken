@@ -22,7 +22,7 @@ const adminExport = vi.mocked(paymentsApi.adminExport);
 const adminHealth = vi.mocked(paymentsApi.adminHealth);
 
 const payments = [
-  { id: 11, payment_type: 'cafeteria', amount: '150.00', currency: 'MXN', description: 'Ana Tutor', status: 'success', gateway: 'banorte', gateway_label: 'Banorte', gateway_tx_id: 'TX-1', student_id: 5, student_name: 'Emma Quintana', created_at: '2026-09-20T10:00:00Z', updated_at: '2026-09-20T10:00:00Z' },
+  { id: 11, payment_type: 'cafeteria', amount: '150.00', currency: 'MXN', description: 'Ana Tutor', status: 'success', gateway: 'banorte', gateway_label: 'Banorte', gateway_tx_id: 'TX-1', student_id: 5, student_name: 'Emma Salas', created_at: '2026-09-20T10:00:00Z', updated_at: '2026-09-20T10:00:00Z' },
   { id: 12, payment_type: 'cafeteria', amount: '80.00', currency: 'MXN', description: '', status: 'failed', gateway: 'global_payments', gateway_tx_id: '', student_id: null, created_at: '2026-09-21T10:00:00Z', updated_at: '2026-09-21T10:00:00Z' },
 ];
 
@@ -49,7 +49,7 @@ describe('AdminPayments (reference page)', () => {
 
   it('maps q, estado, pasarela, alumno, desde, hasta and orden onto the admin list request', async () => {
     renderWithProviders(<AdminPayments />, { route: ROUTE });
-    expect(await screen.findByText('Emma Quintana')).toBeInTheDocument();
+    expect(await screen.findByText('Emma Salas')).toBeInTheDocument();
     expect(adminList).toHaveBeenCalledWith({
       page: 2, q: 'ana', status: 'success', gateway: 'banorte', student: '5', from: '2026-09-01', to: '2026-09-24', ordering: '-amount',
     });
@@ -65,7 +65,7 @@ describe('AdminPayments (reference page)', () => {
 
   it('exports the current view through GET /payments/admin/export/ with the same filters', async () => {
     renderWithProviders(<AdminPayments />, { route: ROUTE });
-    await screen.findByText('Emma Quintana');
+    await screen.findByText('Emma Salas');
     await userEvent.click(screen.getByRole('button', { name: /^Exportar$/ }));
     await userEvent.click(screen.getByRole('menuitem', { name: /PDF/ }));
     await waitFor(() => expect(adminExport).toHaveBeenCalledWith({
@@ -77,9 +77,9 @@ describe('AdminPayments (reference page)', () => {
 
   it('selecting rows shows the bulk bar and "Exportar seleccionados" sends ids=', async () => {
     renderWithProviders(<AdminPayments />, { route: '/admin/pagos' });
-    await screen.findByText('Emma Quintana');
+    await screen.findByText('Emma Salas');
     expect(screen.queryByRole('region', { name: 'Acciones en lote' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Seleccionar pago 11 de Emma Quintana' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Seleccionar pago 11 de Emma Salas' }));
     const bar = await screen.findByRole('region', { name: 'Acciones en lote' });
     expect(bar).toHaveTextContent('1 pago seleccionado');
     await userEvent.click(screen.getByRole('button', { name: /Exportar seleccionados/ }));
@@ -90,7 +90,7 @@ describe('AdminPayments (reference page)', () => {
   it('"select all matching" exports the whole view instead of ids', async () => {
     adminList.mockResolvedValue({ data: { count: 250, next: 'p2', previous: null, results: payments } } as never);
     renderWithProviders(<AdminPayments />, { route: '/admin/pagos?estado=failed' });
-    await screen.findByText('Emma Quintana');
+    await screen.findByText('Emma Salas');
     await userEvent.click(screen.getByRole('checkbox', { name: 'Seleccionar todas las filas de esta página' }));
     await userEvent.click(screen.getByRole('button', { name: 'Seleccionar las 250 que coinciden' }));
     expect(screen.getByRole('region', { name: 'Acciones en lote' })).toHaveTextContent('250 pagos que coinciden con los filtros seleccionados');
@@ -135,7 +135,7 @@ describe('AdminPayments (reference page)', () => {
     adminHealth.mockRejectedValue(new Error('boom'));
     renderWithProviders(<AdminPayments />, { route: '/admin/pagos' });
     expect(await screen.findByText('No se pudo consultar la salud de pagos')).toBeInTheDocument();
-    expect(await screen.findByText('Emma Quintana')).toBeInTheDocument();
+    expect(await screen.findByText('Emma Salas')).toBeInTheDocument();
     expect(screen.getByText('Pagos completados')).toBeInTheDocument();
   });
 

@@ -109,9 +109,9 @@ def desk_topups():
 def lookup(code: str):
     """Active cafetería accounts whose code is exactly what the desk scanned or typed.
 
-    The credential's barcode carries the Loyverse customer code (``ci09932``,
+    The credential's barcode carries the Loyverse customer code (``ci08932``,
     ``jperez``) or, unlinked, the matrícula; the desk may also type the
-    matrícula (``09932``). A single exact code match is the only result the
+    matrícula (``08932``). A single exact code match is the only result the
     console selects by itself (see ``search``).
     """
     from apps.accounts.people import ALUMNO, normalize_code
@@ -142,7 +142,7 @@ def _fold(text) -> str:
 
 def lookup_by_name(text: str) -> tuple[list, bool]:
     """Active accounts (pupils and staff) whose first or last names start with
-    every word typed, ignoring accents and capitals: «olivia», «lopez oli».
+    every word typed, ignoring accents and capitals: «olga», «lopez oli».
 
     Returns ``(accounts, more)``; ``more`` is True when more than
     ``NAME_MAX_RESULTS`` match (the desk types more of the name). Owner

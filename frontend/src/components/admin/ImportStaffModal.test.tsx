@@ -11,8 +11,8 @@ import { renderWithProviders } from '@/test/renderWithProviders';
 
 /** «Importar personal desde Loyverse» (A3 + A5). Invented names and codes. */
 const row = (over: Partial<StaffRow>): StaffRow => ({
-  loyverse_id: 'u-1', loyverse_name: 'ZP-Rosa Lince Vela', name: 'Rosa Lince Vela', code: 'rlince',
-  email: 'rlince@interlaken.com.mx', balance: '50.00', total_visits: 4, last_visit: '2026-11-10T15:00:00Z',
+  loyverse_id: 'u-1', loyverse_name: 'ZP-Rosa Ledezma Vera', name: 'Rosa Ledezma Vera', code: 'rledezma',
+  email: 'rledezma@interlaken.com.mx', balance: '50.00', total_visits: 4, last_visit: '2026-11-10T15:00:00Z',
   pending_receipts: 2, flags: [], action: 'crear', note: '', existing: null, ...over,
 });
 const review: StaffImportReport = {
@@ -21,10 +21,10 @@ const review: StaffImportReport = {
   rows: [
     row({}),
     row({ loyverse_id: 'u-2', name: 'Tomás Vela Ruiz', loyverse_name: 'ZP-Tomás Vela Ruiz', code: 'tvvela',
-      email: 'tvela@interlaken.com.mx', action: 'convertir', flags: ['codigo_distinto'],
+      email: 'tvera@interlaken.com.mx', action: 'convertir', flags: ['codigo_distinto'],
       note: 'Registrado como alumno (3° Secundaria).',
       existing: { id: 41, name: 'Tomás Vela Ruiz', student_id: 'TVVELA', tipo: 'alumno', grade: '3° Secundaria', role: 'student' } }),
-    row({ loyverse_id: 'u-3', name: 'Nora Sur Paz', code: 'nspaz', email: 'nspaz@interlaken.com.mx', action: 'conflicto',
+    row({ loyverse_id: 'u-3', name: 'Nora Sur Paz', code: 'nspaz', email: 'nsosa@interlaken.com.mx', action: 'conflicto',
       total_visits: 0, flags: ['sin_actividad'], note: 'Ya está vinculado a otra tarjeta de Loyverse; no se cambia.' }),
   ],
   created: 0, attached: 0, linked: 0, converted: 0, skipped: 0, balance_seeded: '0.00', recovered_receipts: 0, errors: [],
@@ -41,7 +41,7 @@ describe('ImportStaffModal', () => {
     const onImported = vi.fn();
     renderWithProviders(<ImportStaffModal open onClose={() => {}} onImported={onImported} />);
 
-    expect(await screen.findByText('Rosa Lince Vela')).toBeInTheDocument();
+    expect(await screen.findByText('Rosa Ledezma Vera')).toBeInTheDocument();
     expect(post).toHaveBeenCalledWith('/accounts/admin/import-staff-loyverse/', { commit: '0' });
     expect(screen.getByText('Código distinto al correo')).toBeInTheDocument();
     expect(screen.getAllByText('Sin actividad').length).toBeGreaterThan(0);
@@ -62,9 +62,9 @@ describe('ImportStaffModal', () => {
   it('filters the review by what will happen', async () => {
     post.mockResolvedValueOnce({ data: review } as never);
     renderWithProviders(<ImportStaffModal open onClose={() => {}} />);
-    await screen.findByText('Rosa Lince Vela');
+    await screen.findByText('Rosa Ledezma Vera');
     await userEvent.click(screen.getByRole('button', { name: /Conflicto \(1\)/ }));
-    expect(screen.queryByText('Rosa Lince Vela')).toBeNull();
+    expect(screen.queryByText('Rosa Ledezma Vera')).toBeNull();
     expect(screen.getByText('Nora Sur Paz')).toBeInTheDocument();
   });
 
@@ -80,7 +80,7 @@ describe('ImportStaffModal', () => {
           email: 'caja.demo@interlaken.com.mx', total_visits: 0, pending_receipts: 0, flags: ['sin_actividad'] }),
         review.rows[1],
         row({ loyverse_id: 'u-lucia', name: 'Lucía Mar Peña', loyverse_name: 'ZP-Lucía Mar Peña', code: 'lmar',
-          email: 'lmar@interlaken.com.mx', action: 'vincular_cuenta', note: 'Ya tiene cuenta con este correo.' }),
+          email: 'lmora@interlaken.com.mx', action: 'vincular_cuenta', note: 'Ya tiene cuenta con este correo.' }),
         review.rows[2],
       ],
     };
@@ -95,7 +95,7 @@ describe('ImportStaffModal', () => {
       await screen.findByText('Caja Central');
 
       // A card without activity stays ticked: the flag is shown, the office decides.
-      expect(box('Rosa Lince Vela')).toBeChecked();
+      expect(box('Rosa Ledezma Vera')).toBeChecked();
       expect(box('Caja Central')).toBeChecked();
       expect(box('Lucía Mar Peña')).toBeChecked();
       expect(screen.queryByRole('checkbox', { name: 'Importar a Nora Sur Paz' })).toBeNull();    // conflict
@@ -137,7 +137,7 @@ describe('ImportStaffModal', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Ninguno (mostrados)' }));
       await userEvent.click(screen.getByRole('button', { name: /^Todos \(5\)/ }));
       expect(box('Caja Central')).not.toBeChecked();
-      expect(box('Rosa Lince Vela')).toBeChecked();
+      expect(box('Rosa Ledezma Vera')).toBeChecked();
       expect(screen.getByRole('button', { name: /Importar 2/ })).toBeInTheDocument();
     });
   });

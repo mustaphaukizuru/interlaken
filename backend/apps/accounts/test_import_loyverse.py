@@ -8,8 +8,8 @@ from apps.accounts.models import StudentProfile
 URL = reverse('import-loyverse')
 
 
-def _student_cust(code='09628', cid='uuid-abc', name='García López Ana',
-                  email='ci09628@interlaken.com.mx', points=50):
+def _student_cust(code='08628', cid='uuid-abc', name='García López Ana',
+                  email='ci08628@interlaken.com.mx', points=50):
     return {
         'id': cid,
         'customer_code': code,
@@ -38,18 +38,18 @@ class TestImportLoyverseEndpoint:
         assert preview.status_code == 200
         assert preview.json()['import']['created'] == 1
         assert preview.json()['import']['commit'] is False
-        assert StudentProfile.objects.filter(student_id='09628').count() == 0
+        assert StudentProfile.objects.filter(student_id='08628').count() == 0
 
         applied = api_client.post(URL, {'commit': '1'}, format='json')
         assert applied.status_code == 200
         assert applied.json()['import']['created'] == 1
-        profile = StudentProfile.objects.get(student_id='09628')
+        profile = StudentProfile.objects.get(student_id='08628')
         assert profile.loyverse_id == 'uuid-abc'
 
     def test_commit_also_links_existing_roster(self, api_client, monkeypatch):
         # Existing roster row (import path updates + sets loyverse_id; link is a
         # no-op already_linked). A second unmatched student proves the link pass.
-        StudentProfileFactory(student_id='09628', loyverse_id='')
+        StudentProfileFactory(student_id='08628', loyverse_id='')
         StudentProfileFactory(student_id='09999', loyverse_id='')
         monkeypatch.setattr(
             'apps.accounts.loyverse_import.get_all_customers',
@@ -62,7 +62,7 @@ class TestImportLoyverseEndpoint:
         api_client.force_authenticate(AdminFactory())
         resp = api_client.post(URL, {'commit': '1'}, format='json')
         assert resp.status_code == 200
-        assert StudentProfile.objects.get(student_id='09628').loyverse_id == 'uuid-abc'
+        assert StudentProfile.objects.get(student_id='08628').loyverse_id == 'uuid-abc'
         assert StudentProfile.objects.get(student_id='09999').loyverse_id == 'uuid-999'
         # Both are linked after import; link pass reports them as already_linked.
         assert resp.json()['link']['already_linked'] >= 2

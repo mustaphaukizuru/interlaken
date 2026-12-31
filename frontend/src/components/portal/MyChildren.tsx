@@ -152,7 +152,7 @@ function AddChild({ onCancel, onDone }: { onCancel: () => void; onDone: (name: s
           <label htmlFor={studentId} className="label">Correo escolar o matrícula de su otro hijo</label>
           {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the form opens for this field */}
           <input id={studentId} className="input-field min-h-[44px] text-base" autoFocus autoComplete="off"
-            inputMode="email" placeholder="ci09628@interlaken.com.mx o ci09628"
+            inputMode="email" placeholder="ci08628@interlaken.com.mx o ci08628"
             value={student} onChange={(e) => { setStudent(e.target.value); setError(''); }}
             aria-invalid={!!error} aria-describedby={`${studentId}-hint${error ? ` ${studentId}-err` : ''}`} />
           <p id={`${studentId}-hint`} className="mt-1 text-xs text-subtle">

@@ -32,9 +32,9 @@ from apps.portal.services import audience_users
 pytestmark = pytest.mark.django_db
 
 
-def staff_wallet(email="rlince@interlaken.com.mx", *, user=None, balance="35.00", **kw):
+def staff_wallet(email="rledezma@interlaken.com.mx", *, user=None, balance="35.00", **kw):
     """A staff cafetería account; by default on its own role-student login."""
-    user = user or StudentUserFactory(email=email, first_name="Rosa", last_name="Lince")
+    user = user or StudentUserFactory(email=email, first_name="Rosa", last_name="Ledezma")
     profile = StudentProfileFactory(
         user=user,
         tipo="personal",
@@ -103,7 +103,7 @@ class TestGrant:
         # The email: Google wording, the areas, the wallet kept, never a password.
         assert len(mailoutbox) == 1
         sent = mailoutbox[0]
-        assert sent.to == ["rlince@interlaken.com.mx"]
+        assert sent.to == ["rledezma@interlaken.com.mx"]
         assert sent.subject == "Ya puede entrar a la consola del Colegio Interlaken"
         assert "Continuar con Google" in sent.body
         assert "https://colegio.test/login" in sent.body
@@ -274,17 +274,17 @@ class TestUsuariosInvite:
 
     def test_a_staff_cafeteria_login_is_offered_console_access(self, admin_api, mailoutbox):
         client, _ = admin_api
-        profile = staff_wallet("RLince@Interlaken.com.mx", puesto="docente")
-        resp = self._invite(client, "rlince@interlaken.com.mx")
+        profile = staff_wallet("RLedezma@Interlaken.com.mx", puesto="docente")
+        resp = self._invite(client, "rledezma@interlaken.com.mx")
         assert resp.status_code == 409
         assert resp.data["code"] == "staff_cafeteria_login"
         assert resp.data["person"] == {
             "id": profile.user_id,
-            "full_name": "Rosa Lince",
-            "email": "RLince@Interlaken.com.mx",
+            "full_name": "Rosa Ledezma",
+            "email": "RLedezma@Interlaken.com.mx",
             "puesto_label": "Docente",
         }
-        assert User.objects.filter(email__iexact="rlince@interlaken.com.mx").count() == 1
+        assert User.objects.filter(email__iexact="rledezma@interlaken.com.mx").count() == 1
         assert mailoutbox == []
 
     def test_family_and_pupil_addresses_are_refused_with_the_reason(self, admin_api):
@@ -315,7 +315,7 @@ class TestUsuariosInvite:
         with django_assert_max_num_queries(4):
             rows = client.get(reverse("admin-staff")).data["results"]
         flags = {r["email"]: r["has_cafeteria"] for r in rows}
-        assert flags["rlince@interlaken.com.mx"] is True and flags["sin@test.mx"] is False
+        assert flags["rledezma@interlaken.com.mx"] is True and flags["sin@test.mx"] is False
 
 
 class TestPersonalList:

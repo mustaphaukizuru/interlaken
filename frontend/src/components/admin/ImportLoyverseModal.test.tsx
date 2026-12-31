@@ -23,23 +23,23 @@ const importLoyverse = vi.mocked(portalApi.importLoyverse);
 function thirtyChanges(): RosterChange[] {
   const rows: RosterChange[] = [];
   for (let i = 0; i < 10; i++) {
-    rows.push({ matricula: `099${10 + i}`, name: `Alumno Grado ${i}`, field: 'grado',
+    rows.push({ matricula: `089${10 + i}`, name: `Alumno Grado ${i}`, field: 'grado',
                 before: '3° Primaria', after: '4° Primaria', action: 'actualizar' });
   }
   for (let i = 0; i < 10; i++) {
-    rows.push({ matricula: `099${20 + i}`, name: `Alumno Grupo ${i}`, field: 'grupo',
+    rows.push({ matricula: `089${20 + i}`, name: `Alumno Grupo ${i}`, field: 'grupo',
                 before: '', after: 'A', action: 'actualizar' });
   }
   for (let i = 0; i < 5; i++) {
-    rows.push({ matricula: `099${30 + i}`, name: `Alumno Nombre ${i}`, field: 'nombre',
-                before: `Juan Antonio Chavez ${i}`, after: `Juan Pablo Chavez ${i}`, action: 'actualizar' });
+    rows.push({ matricula: `089${30 + i}`, name: `Alumno Nombre ${i}`, field: 'nombre',
+                before: `Luis Alberto Chavez ${i}`, after: `Juan Pablo Chavez ${i}`, action: 'actualizar' });
   }
   for (let i = 0; i < 3; i++) {
-    rows.push({ matricula: `099${40 + i}`, name: `Alumno Codigo ${i}`, field: 'codigo',
-                before: `099${40 + i}`, after: `ci099${40 + i}`, action: 'actualizar' });
+    rows.push({ matricula: `089${40 + i}`, name: `Alumno Codigo ${i}`, field: 'codigo',
+                before: `089${40 + i}`, after: `ci089${40 + i}`, action: 'actualizar' });
   }
   for (let i = 0; i < 2; i++) {
-    rows.push({ matricula: `099${50 + i}`, name: `Nuevo Alumno ${i}`, field: 'vinculo',
+    rows.push({ matricula: `089${50 + i}`, name: `Nuevo Alumno ${i}`, field: 'vinculo',
                 before: '', after: `uuid-${i}`, action: 'crear' });
   }
   return rows;
@@ -49,7 +49,7 @@ const report = {
   import: {
     total_customers: 392, candidates: 350, created: 2, updated: 28, unchanged: 320, renamed: 5,
     skipped_non_student: 41, skipped_duplicate: 1, balance_seeded: '0', errors: [],
-    skipped: [{ customer_code: '177', name: 'ZP-Jessica Soto', reason: 'correo no tiene la forma ci…@interlaken.com.mx' }],
+    skipped: [{ customer_code: '177', name: 'ZP-Julia Prado', reason: 'correo no tiene la forma ci…@interlaken.com.mx' }],
     changes: thirtyChanges(), commit: false,
   },
   link: { linked: 0, already_linked: 350, unmatched_students: [], changes: [] },
@@ -70,7 +70,7 @@ describe('ImportLoyverseModal — the preview lists every change per student', (
 
     // A rename shows exactly what the office will see change.
     const rename = dataRows().find((r) => within(r).queryByText('Juan Pablo Chavez 0'))!;
-    expect(within(rename).getByText('Juan Antonio Chavez 0')).toBeInTheDocument();
+    expect(within(rename).getByText('Luis Alberto Chavez 0')).toBeInTheDocument();
     expect(within(rename).getByText('Nombre')).toBeInTheDocument();
     // A new pupil is labelled as an alta.
     expect(screen.getAllByText(/Alta · Vínculo/)).toHaveLength(2);
@@ -97,7 +97,7 @@ describe('ImportLoyverseModal — the preview lists every change per student', (
     expect(screen.getByText('10 de 30 cambios.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Todos (30)' }));
-    await user.type(screen.getByRole('textbox', { name: /Buscar en los cambios/ }), 'ci09941');
+    await user.type(screen.getByRole('textbox', { name: /Buscar en los cambios/ }), 'ci08941');
     expect(dataRows()).toHaveLength(1);
     expect(within(dataRows()[0]).getByText('Alumno Codigo 1')).toBeInTheDocument();
 

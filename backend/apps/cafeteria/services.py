@@ -3644,7 +3644,7 @@ def _customer_index(customers) -> dict:
     pass and the link-on-save (A7), so both apply one matching rule.
 
     Codes are compared case-insensitively (A6): ``by_code`` is keyed the way
-    pupils store their matrícula (``ci09938`` → ``09938``), ``by_raw_code`` by
+    pupils store their matrícula (``ci08938`` → ``08938``), ``by_raw_code`` by
     the code as written (staff: ``jperez``; a leading «ci» is kept). The
     first customer wins a key; repeats are listed in ``dup_*``.
     """
@@ -3929,7 +3929,7 @@ _LEVEL_ABBR = {'PRE': 'Preescolar', 'KIN': 'Kinder', 'MAT': 'Maternal',
                'PRI': 'Primaria', 'SEC': 'Secundaria', 'PREP': 'Preparatoria'}
 
 
-# The school's matrículas are written ``ci10020`` in Loyverse — the same ``ci``
+# The school's matrículas are written ``ci18020`` in Loyverse — the same ``ci``
 # prefix the student email carries — not bare digits. ``code.isdigit()`` therefore
 # rejected EVERY real student, so "Importar desde Loyverse" reported zero
 # candidates and imported nobody. Accept both spellings; the email guard below is
@@ -3981,7 +3981,7 @@ def _parse_grade_code(addr):
 
 
 # Loyverse's ``name`` field carries the grade code as a suffix on the given
-# name — "Calles Lopez Sebastian-1PRI" — so it has to come off before the
+# name — "Montes Ruiz Tomas-1PRI" — so it has to come off before the
 # apellidos/nombre split, or the student is created as "Sebastian-1PRI".
 _NAME_GRADE_SUFFIX_RE = re.compile(r'\s*-\s*\d\s*[A-Za-z]?\s*(?:PREP|PRE|KIN|MAT|PRI|SEC)\s*$', re.IGNORECASE)
 
@@ -4009,7 +4009,7 @@ def _has_grade_code(c) -> bool:
 
 
 def _matricula(code):
-    """Loyverse writes the matrícula as ``ci09938``; the app stores ``09938``
+    """Loyverse writes the matrícula as ``ci08938``; the app stores ``08938``
     (and that is what every existing StudentProfile.student_id holds). Without
     this the import matched none of the 333 linked students and would have
     created 350 duplicates beside them. One rule for every caller: see

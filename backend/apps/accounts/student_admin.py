@@ -64,7 +64,7 @@ class StudentWriteSerializer(serializers.Serializer):
     last_name = serializers.CharField(max_length=150)
     email = serializers.EmailField(required=False, allow_blank=True)
     # «Matrícula o código Loyverse» (A6): written as the office types it, in
-    # any case. Pupils keep normalize_matricula (``ci09932`` → ``09932``).
+    # any case. Pupils keep normalize_matricula (``ci08932`` → ``08932``).
     student_id = serializers.CharField(max_length=20)
     # A pupil needs a grade; a staff member (``tipo='personal'``) has a
     # ``puesto`` instead. Checked in ``validate``.
@@ -152,7 +152,7 @@ class StudentWriteSerializer(serializers.Serializer):
         personal = tipo == StudentProfile.Tipo.PERSONAL
         if 'student_id' in attrs or current is None:
             # Spelled like every other matrícula input (importers, Loyverse,
-            # admissions): «CI09932» is stored as «09932», never as a second
+            # admissions): «CI08932» is stored as «08932», never as a second
             # student. Compared case-insensitively: «JPEREZ» is «jperez».
             code = normalize_code(attrs.get('student_id'), tipo)
             if not code:

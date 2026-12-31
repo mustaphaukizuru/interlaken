@@ -14,8 +14,8 @@ vi.mock('@/services/api', () => ({
 import { cafeteriaApi } from '@/services/api';
 
 const CARD = {
-  student: { id: 1, name: 'Ana Quintana', grade: '3° Primaria', group: 'B', student_id: '1', tipo: 'alumno', puesto: '', puesto_label: '', photo: '' },
-  code: 'ci09824', linked: true, balance: '42.00', is_low_balance: false, points: null,
+  student: { id: 1, name: 'Ana Salas', grade: '3° Primaria', group: 'B', student_id: '1', tipo: 'alumno', puesto: '', puesto_label: '', photo: '' },
+  code: 'ci08824', linked: true, balance: '42.00', is_low_balance: false, points: null,
   consumption: { total: '0.00', since: null }, loyverse: null,
 } as unknown as CafeteriaCard;
 
@@ -54,7 +54,7 @@ describe('turning the card over', () => {
 describe('brothers and sisters', () => {
   it('a named switch, «Credencial de», moves to a sibling through the shared pick (D9)', async () => {
     const onPick = vi.fn();
-    renderWithProviders(<StudentCard card={CARD} siblings={[{ id: 1, name: 'Ana Quintana' }, { id: 2, name: 'Diego Quintana' }]} onPick={onPick} />);
+    renderWithProviders(<StudentCard card={CARD} siblings={[{ id: 1, name: 'Ana Salas' }, { id: 2, name: 'Diego Salas' }]} onPick={onPick} />);
     const group = screen.getByRole('group', { name: 'Credencial de' });
     expect(within(group).getByRole('button', { name: 'Ana' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(group).getByRole('button', { name: 'Diego' })).toHaveAttribute('aria-pressed', 'false');
@@ -63,7 +63,7 @@ describe('brothers and sisters', () => {
   });
 
   it('no switch for an only child', () => {
-    renderWithProviders(<StudentCard card={CARD} siblings={[{ id: 1, name: 'Ana Quintana' }]} />);
+    renderWithProviders(<StudentCard card={CARD} siblings={[{ id: 1, name: 'Ana Salas' }]} />);
     expect(screen.queryByRole('group', { name: 'Credencial de' })).toBeNull();
   });
 });
@@ -76,7 +76,7 @@ describe('counter view', () => {
     renderWithProviders(<StudentCard card={CARD} />);
     await userEvent.click(screen.getByRole('button', { name: /pantalla completa/ }));
     const dialog = screen.getByRole('dialog', { name: 'Código para escanear en caja' });
-    expect(within(dialog).getByText('Ana Quintana')).toBeInTheDocument();
+    expect(within(dialog).getByText('Ana Salas')).toBeInTheDocument();
     expect(within(dialog).getByText(`Vigente al ${validityLong(validUntil())}`)).toBeInTheDocument();
     fireEvent.pointerDown(dialog, { clientY: 100 });
     fireEvent.pointerUp(dialog, { clientY: 260 });

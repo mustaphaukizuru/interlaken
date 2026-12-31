@@ -275,7 +275,7 @@ function Roster({ personal }: { personal: boolean }) {
         // (`grade` keeps its id, so a saved column choice still applies.)
         { id: 'grade', header: 'Grado y grupo', sortKey: 'grade', minWidth: 120, className: 'whitespace-nowrap text-muted', card: 'meta' as const, cell: (s: RosterStudent) => gradeAndGroup(s) },
       ]),
-    // What the office compares against Loyverse: the code exactly as the POS spells it (ci09932).
+    // What the office compares against Loyverse: the code exactly as the POS spells it (ci08932).
     // Under the matrícula by default, so the table leaves room for the balance on a laptop.
     ...(foldCode ? [] : [{
       id: 'student_id', header: personal ? 'Código' : 'Matrícula', sortKey: 'student_id', minWidth: 100, className: 'whitespace-nowrap text-muted tabular-nums', card: 'meta' as const,
@@ -520,7 +520,7 @@ function Roster({ personal }: { personal: boolean }) {
           api={studentsImportApi}
           headers={IMPORT_HEADERS}
           templatePrefix="alumnos"
-          description={<>Cree o actualice alumnos por matrícula (se aceptan <code>ci09932</code> y <code>09932</code>) y vincule a sus tutores por correo. CSV o Excel.</>}
+          description={<>Cree o actualice alumnos por matrícula (se aceptan <code>ci08932</code> y <code>08932</code>) y vincule a sus tutores por correo. CSV o Excel.</>}
         />
         <FamilyLinkDialog
           open={!!linkFamily}

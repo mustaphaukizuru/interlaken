@@ -85,7 +85,7 @@ def _children(user) -> list[dict]:
 
 
 def find_child(term: str) -> StudentProfile | None:
-    """The child a family names: its school email or its matrícula (ci09932 too)."""
+    """The child a family names: its school email or its matrícula (ci08932 too)."""
     term = (term or '').strip()
     if not term:
         return None

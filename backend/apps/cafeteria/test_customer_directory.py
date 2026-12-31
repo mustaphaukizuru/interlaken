@@ -29,12 +29,12 @@ def cust(uuid, **f):
 PUPIL = dict(customer_code='ci10999', name='Perez Lopez Ana-1PRI', address='1PRI',
              email='ci10999@interlaken.com.mx')
 STAFF = dict(customer_code='170', name='ZP-Rivero Montes de Oca Nadia',
-             email='nrivero@interlaken.com.mx', total_points=178, total_visits=177)
-OFFICE = dict(customer_code='9002', name='ZP-Martha Alicia Magana Perez',
+             email='nrivas@interlaken.com.mx', total_points=178, total_visits=177)
+OFFICE = dict(customer_code='9002', name='ZP-Marta Elena Ibarra Cruz',
               email='direccion@interlaken.com.mx', total_points=6928)
-TEST = dict(customer_code='CI29098', name='PROBANDO ALUMNO', email='PRUEBA@INTERLAKEN.COM.MX')
+TEST = dict(customer_code='CI28098', name='PROBANDO ALUMNO', email='PRUEBA@INTERLAKEN.COM.MX')
 GMAIL_TEST = dict(customer_code='PFINAL', name='PRUEBA FINAL', email='pruebafinal@GMAIL.COM')
-NOCODE = dict(customer_code=None, name='Mariana Herrera Rosas', email='mherrera@interlaken.com.mx')
+NOCODE = dict(customer_code=None, name='Marina Lara Solis', email='mlara@interlaken.com.mx')
 
 
 class TestClassify:

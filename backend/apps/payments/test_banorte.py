@@ -362,7 +362,7 @@ class TestCheckout:
         the matrícula looks like (2026-12-04: a hyphen in controlNumber made
         Banorte refuse every card payment for two days)."""
         parent, student = _family()
-        student.student_id = "ci-09 628"
+        student.student_id = "ci-08 628"
         student.save(update_fields=["student_id"])
         resp = _start(api_client, parent, student)
         assert resp.status_code == 201, resp.data
@@ -370,16 +370,16 @@ class TestCheckout:
         _, plaintext = _decrypt_envelope(key, resp.data["checkout"]["params"])
         params = json.loads(plaintext)
         assert CONTROL_NUMBER_RE.match(params["controlNumber"]), params["controlNumber"]
-        assert params["controlNumber"].startswith(f'IK{resp.data["payment_id"]}CI09628')
+        assert params["controlNumber"].startswith(f'IK{resp.data["payment_id"]}CI08628')
         check_params(params)
 
     @pytest.mark.parametrize(
         "bad",
         [
-            {"controlNumber": "IK1-CI09628-AB12CD"},
-            {"controlNumber": "IK1 CI09628"},
+            {"controlNumber": "IK1-CI08628-AB12CD"},
+            {"controlNumber": "IK1 CI08628"},
             {"controlNumber": "X" * 31},
-            {"controlNumber": "IK1CI09628AB12CD\n"},
+            {"controlNumber": "IK1CI08628AB12CD\n"},
             {"amount": "200"},
             {"amount": "0.00"},
             {"customerRef1": "PAGO-1"},
@@ -393,7 +393,7 @@ class TestCheckout:
     )
     def test_parameters_banorte_would_refuse_are_caught_first(self, bad):
         good = {
-            "controlNumber": "IK1CI09628AB12CD", "amount": "200.00", "customerRef1": "PAGO1",
+            "controlNumber": "IK1CI08628AB12CD", "amount": "200.00", "customerRef1": "PAGO1",
             "merchantId": "7069217", "terminalId": "70692171",
             "merchantName": "COLEGIO INTERLAKEN", "merchantCity": "TLALNEPANTLA DE BAZ",
         }

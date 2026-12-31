@@ -193,7 +193,7 @@ class TestRosterAudit:
         seeded(s, 10)
         customers = [
             customer('u1', 10),
-            customer('staff', 40, customer_code='169', email='jsoto@interlaken.com.mx'),
+            customer('staff', 40, customer_code='169', email='jprado@interlaken.com.mx'),
             customer('newkid', 0, customer_code='ci10999', email='ci10999@interlaken.com.mx'),
         ]
         with patch('apps.cafeteria.services.get_all_customers', return_value=customers):
@@ -488,7 +488,7 @@ class TestSyncRosterCommand:
             customer('u1', 10, customer_code=f'ci{existing.student_id}'),
             customer('newkid', 40, customer_code='ci10777', name='Ruiz Soto Ana-2PRI',
                      address='2PRI', email='ci10777@interlaken.com.mx'),
-            customer('staff', 99, customer_code='170', email='nrivera@interlaken.com.mx'),
+            customer('staff', 99, customer_code='170', email='nrios@interlaken.com.mx'),
         ]
         with patch('apps.cafeteria.services.get_all_customers', return_value=customers):
             out = StringIO()

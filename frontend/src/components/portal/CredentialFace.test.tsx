@@ -5,8 +5,8 @@ import { gradeBadge, levelOf, photoSrc, schoolCycle, sepLines } from '@/lib/cred
 import type { CafeteriaCard } from '@/types';
 
 const CARD = {
-  student: { id: 1, name: 'Alejandro Alvarado Félix', grade: '5° Primaria', group: 'A', student_id: '09628', tipo: 'alumno', puesto: '', puesto_label: '', photo: '' },
-  code: 'ci09628',
+  student: { id: 1, name: 'Andres Robles Ríos', grade: '5° Primaria', group: 'A', student_id: '08628', tipo: 'alumno', puesto: '', puesto_label: '', photo: '' },
+  code: 'ci08628',
   linked: true,
   balance: '120.00',
   is_low_balance: false,
@@ -58,13 +58,13 @@ describe('the printed card’s wording', () => {
 describe('CredentialFace', () => {
   it('shows the printed fields and the barcode of the Loyverse code', () => {
     render(<CredentialFace card={CARD} />);
-    const card = screen.getByRole('region', { name: 'Credencial de Alejandro Alvarado Félix' });
+    const card = screen.getByRole('region', { name: 'Credencial de Andres Robles Ríos' });
     expect(within(card).getByText('5A Primaria')).toBeInTheDocument();
-    expect(within(card).getByText('Alejandro Alvarado Félix')).toBeInTheDocument();
+    expect(within(card).getByText('Andres Robles Ríos')).toBeInTheDocument();
     expect(within(card).getByText('Matrícula')).toBeInTheDocument();
-    expect(within(card).getByText('ci09628')).toBeInTheDocument();
+    expect(within(card).getByText('ci08628')).toBeInTheDocument();
     expect(within(card).getByText('C.C.T. 15PPR1767L')).toBeInTheDocument();
-    expect(within(card).getByRole('img', { name: 'Código ci09628' })).toBeInTheDocument();
+    expect(within(card).getByRole('img', { name: 'Código ci08628' })).toBeInTheDocument();
   });
 
   it('no photo: the empty frame, no broken image', () => {
@@ -74,7 +74,7 @@ describe('CredentialFace', () => {
 
   it('the Google picture when there is one, and the empty frame if it fails to load', () => {
     render(<CredentialFace card={withStudent({ photo: 'https://lh3.googleusercontent.com/a/abc=s96-c' })} />);
-    const img = screen.getByRole('img', { name: 'Foto de Alejandro Alvarado Félix' });
+    const img = screen.getByRole('img', { name: 'Foto de Andres Robles Ríos' });
     expect(img.getAttribute('src')).toBe('https://lh3.googleusercontent.com/a/abc=s480-c');
     expect(img.getAttribute('referrerpolicy')).toBe('no-referrer');
     fireEvent.error(img);

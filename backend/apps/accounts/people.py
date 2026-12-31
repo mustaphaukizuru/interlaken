@@ -61,7 +61,7 @@ def split_staff_name(name) -> tuple[str, str]:
 def normalize_code(value, tipo=ALUMNO) -> str:
     """The matrícula or Loyverse code as stored in ``StudentProfile.student_id``.
 
-    Pupils keep ``normalize_matricula`` (``ci09932`` → ``09932``). A staff code
+    Pupils keep ``normalize_matricula`` (``ci08932`` → ``08932``). A staff code
     is stored as written (``jperez``, ``900001``): stripping a leading «ci»
     would mangle a surname code such as ``cisneros``.
     """

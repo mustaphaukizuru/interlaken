@@ -137,10 +137,10 @@ describe('AdminStudents URL-synced filters', () => {
 });
 
 const ana = {
-  id: 5, student_id: '09932', loyverse_code: 'ci09932', grade: '1° Primaria', group: 'A', status: 'active', balance: '80.00',
+  id: 5, student_id: '08932', loyverse_code: 'ci08932', grade: '1° Primaria', group: 'A', status: 'active', balance: '80.00',
   user: { id: 9, first_name: 'Ana', last_name: 'López', full_name: 'Ana López', email: 'ana@x.mx', last_login: null },
 };
-const beto = { ...ana, id: 6, student_id: '09933', loyverse_code: '09933', balance: '0.00', user: { ...ana.user, id: 10, first_name: 'Beto', full_name: 'Beto Ruiz' } };
+const beto = { ...ana, id: 6, student_id: '08933', loyverse_code: '08933', balance: '0.00', user: { ...ana.user, id: 10, first_name: 'Beto', full_name: 'Beto Ruiz' } };
 
 describe('AdminStudents on DataTable v2 (Data Ops Phase 3)', () => {
   beforeEach(() => {
@@ -159,7 +159,7 @@ describe('AdminStudents on DataTable v2 (Data Ops Phase 3)', () => {
       page: 2, status: 'on_leave', level: 'primaria', grade: '1° Primaria', group: 'B', access: 'never', linked: '0', ordering: '-balance',
     });
     expect(screen.getByRole('columnheader', { name: 'Saldo' })).toHaveAttribute('aria-sort', 'descending');
-    expect(screen.getByText('ci09932')).toBeInTheDocument();
+    expect(screen.getByText('ci08932')).toBeInTheDocument();
     expect(screen.getByText('$80.00')).toBeInTheDocument();
     // Correo is hidden by default and comes back from the columns popover (prefs key `students`).
     expect(screen.queryByRole('columnheader', { name: 'Correo' })).not.toBeInTheDocument();
@@ -190,7 +190,7 @@ describe('AdminStudents on DataTable v2 (Data Ops Phase 3)', () => {
     bulk.mockImplementation(async (body) => ({
       data: {
         action: 'status', requested: 2, ok: 2, failed: [], skipped: [], dry_run: !!body.dry_run,
-        ...(body.dry_run ? { warnings: [{ id: 5, message: 'Ana López (09932) tiene $80.00 de saldo en cafetería.' }] } : {}),
+        ...(body.dry_run ? { warnings: [{ id: 5, message: 'Ana López (08932) tiene $80.00 de saldo en cafetería.' }] } : {}),
       },
     }) as never);
     const user = userEvent.setup();
@@ -210,7 +210,7 @@ describe('AdminStudents on DataTable v2 (Data Ops Phase 3)', () => {
     within(picker).getByRole('button', { name: 'Continuar' }).focus();
     await user.keyboard('{Enter}');
 
-    expect(await screen.findByRole('list', { name: 'Avisos' })).toHaveTextContent('Ana López (09932) tiene $80.00');
+    expect(await screen.findByRole('list', { name: 'Avisos' })).toHaveTextContent('Ana López (08932) tiene $80.00');
     expect(bulk).toHaveBeenCalledWith({ action: 'status', ids: [5, 6], all_matching: false, filters: undefined, payload: { value: 'withdrawn' }, dry_run: true });
     // A destructive action opens on Cancelar, so a stray Enter never confirms it.
     await waitFor(() => expect(screen.getByRole('button', { name: 'Cancelar' })).toHaveFocus());
@@ -458,13 +458,13 @@ describe('AdminStudents · Vincular como hermanos (bulk)', () => {
 // console access on the same login (owner, 2026-11-25).
 describe('AdminStudents · Personal', () => {
   const staffRow = {
-    id: 51, student_id: 'rlince', loyverse_code: 'rlince', grade: '', group: '', tipo: 'personal',
+    id: 51, student_id: 'rledezma', loyverse_code: 'rledezma', grade: '', group: '', tipo: 'personal',
     puesto: 'docente', puesto_label: 'Docente', status: 'active', is_active: true, balance: '35.00',
-    user: { id: 61, first_name: 'Rosa', last_name: 'Lince', full_name: 'Rosa Lince', email: 'rlince@interlaken.com.mx', role: 'student', staff_areas: [] },
+    user: { id: 61, first_name: 'Rosa', last_name: 'Ledezma', full_name: 'Rosa Ledezma', email: 'rledezma@interlaken.com.mx', role: 'student', staff_areas: [] },
   };
   const consoleRow = {
     ...staffRow, id: 52, student_id: 'mvega', loyverse_code: 'mvega', puesto: 'administracion', puesto_label: 'Administración',
-    user: { id: 62, first_name: 'Marta', last_name: 'Vega', full_name: 'Marta Vega', email: 'mvega@interlaken.com.mx', role: 'staff', staff_title: 'Admisiones', staff_areas: ['admisiones', 'visitas', 'mensajes'] },
+    user: { id: 62, first_name: 'Marta', last_name: 'Vega', full_name: 'Marta Vega', email: 'mvela@interlaken.com.mx', role: 'staff', staff_title: 'Admisiones', staff_areas: ['admisiones', 'visitas', 'mensajes'] },
   };
   const asAdmin = () => useAuthStore.setState({ user: { id: 1, email: 'a@x.mx', first_name: 'A', last_name: 'B', full_name: 'A B', role: 'admin', avatar: '', whatsapp: '' }, accessToken: 't', isAuthenticated: true });
   const staffList = () => mockedStudents.mockImplementation(async (params) => (params?.tipo === 'personal' && !params?.page_size
@@ -497,7 +497,7 @@ describe('AdminStudents · Personal', () => {
   it('lists the staff with their puesto and who uses the console, filtered by puesto', async () => {
     staffList();
     renderWithProviders(<AdminStudents mode="personal" />, { route: '/admin/personal?puesto=docente&orden=puesto' });
-    expect(await screen.findByText('Rosa Lince')).toBeInTheDocument();
+    expect(await screen.findByText('Rosa Ledezma')).toBeInTheDocument();
     expect(mockedStudents).toHaveBeenCalledWith({ page: 1, tipo: 'personal', status: 'active', puesto: 'docente', ordering: 'puesto' });
     expect(screen.getByRole('heading', { name: 'Personal' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Puesto' })).toHaveAttribute('aria-sort', 'ascending');
@@ -506,7 +506,7 @@ describe('AdminStudents · Personal', () => {
     expect(screen.queryByRole('columnheader', { name: /Familia/ })).toBeNull();
     expect(screen.getByText('Solo cafetería')).toBeInTheDocument();
     expect(screen.getByText('Admisiones, Visitas y agenda, Mensajes y formularios')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Rosa Lince' })).toHaveAttribute('href', '/admin/personal/51');
+    expect(screen.getByRole('link', { name: 'Rosa Ledezma' })).toHaveAttribute('href', '/admin/personal/51');
     expect(screen.getByRole('button', { name: 'Agregar persona' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Puesto' })).toHaveValue('docente');
   });
@@ -517,7 +517,7 @@ describe('AdminStudents · Personal', () => {
     bulk.mockImplementation(async (body) => ({ data: { action: 'puesto', requested: 2, ok: 2, failed: [], skipped: [], dry_run: !!body.dry_run } }) as never);
     const user = userEvent.setup();
     renderWithProviders(<AdminStudents mode="personal" />, { route: '/admin/personal' });
-    await screen.findByText('Rosa Lince');
+    await screen.findByText('Rosa Ledezma');
     await user.click(screen.getByRole('checkbox', { name: 'Seleccionar todas las filas de esta página' }));
     const bar = await screen.findByRole('region', { name: 'Acciones en lote' });
     expect(bar).toHaveTextContent('2 personas seleccionadas');
@@ -535,12 +535,12 @@ describe('AdminStudents · Personal', () => {
     vi.mocked(portalApi.grantConsoleAccess).mockResolvedValue({ data: { id: 61, role: 'staff', invite_email_sent: true } } as never);
     const user = userEvent.setup();
     renderWithProviders(<AdminStudents mode="personal" />, { route: '/admin/personal' });
-    await screen.findByText('Rosa Lince');
+    await screen.findByText('Rosa Ledezma');
     await user.click(screen.getByRole('button', { name: 'Más acciones para Marta Vega' }));
     expect(screen.getByRole('menuitem', { name: 'Quitar acceso a la consola a Marta Vega' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: 'Más acciones para Rosa Lince' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Dar acceso a la consola a Rosa Lince' }));
+    await user.click(screen.getByRole('button', { name: 'Más acciones para Rosa Ledezma' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Dar acceso a la consola a Rosa Ledezma' }));
     const dialog = await screen.findByRole('dialog', { name: 'Dar acceso a la consola' });
     expect(dialog).toHaveTextContent('Conserva su cuenta de cafetería, su saldo y su historial.');
     // Nothing is preselected: «Dar acceso» waits for a puesto or an area.
@@ -550,7 +550,7 @@ describe('AdminStudents · Personal', () => {
     await waitFor(() => expect(portalApi.grantConsoleAccess).toHaveBeenCalledWith(61, {
       staff_title: 'Admisiones', staff_areas: ['admisiones', 'visitas', 'mensajes'],
     }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Rosa Lince ya puede entrar a la consola.'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Rosa Ledezma ya puede entrar a la consola.'));
   });
 
   it('a staff account with the roster area sees the access but cannot change it', async () => {
@@ -559,7 +559,7 @@ describe('AdminStudents · Personal', () => {
     const user = userEvent.setup();
     renderWithProviders(<AdminStudents mode="personal" />, { route: '/admin/personal' });
     expect(await screen.findByText('Solo cafetería')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Más acciones para Rosa Lince' }));
+    await user.click(screen.getByRole('button', { name: 'Más acciones para Rosa Ledezma' }));
     expect(screen.queryByRole('menuitem', { name: /acceso a la consola/ })).toBeNull();
   });
 

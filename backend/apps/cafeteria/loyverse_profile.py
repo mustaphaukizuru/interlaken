@@ -56,7 +56,7 @@ def classify_customer(customer: dict) -> str:
 
     Pupils carry the ``ci<digits>`` code and mailbox. Staff cards at Interlaken
     are named ``ZP-…`` and use a person's or office's mailbox on the school
-    domain (``direccion@``, ``colegio@``, ``jsoto@``). Anything that calls
+    domain (``direccion@``, ``colegio@``, ``jprado@``). Anything that calls
     itself a prueba/test is a test record. The rest is ``other`` and is still
     stored, so nothing in the store is invisible to the console.
     """

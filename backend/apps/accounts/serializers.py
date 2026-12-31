@@ -94,7 +94,7 @@ class StudentProfileSerializer(serializers.ModelSerializer):
                   'blood_type', 'allergies', 'medical_notes', 'registration']
 
     def get_loyverse_code(self, obj):
-        """The matrícula exactly as Loyverse spells it (``ci09932``), i.e. what
+        """The matrícula exactly as Loyverse spells it (``ci08932``), i.e. what
         the office sees on the POS and what the credencial barcode carries;
         ``student_id`` (the canonical digits) when no Loyverse card is bound.
         Same rule as ``MyCardsView``. List views ``select_related

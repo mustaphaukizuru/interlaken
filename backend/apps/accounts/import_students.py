@@ -11,7 +11,7 @@ Columns (header names are accent/case/space-insensitive; aliases accepted):
 
 Semantics (idempotent: re-importing the same file changes nothing and every
 row comes back ``omitir: Sin cambios``):
-  * ``matricula`` is normalised first (``ci09932`` and ``09932`` are one key;
+  * ``matricula`` is normalised first (``ci08932`` and ``08932`` are one key;
     the app stores the digits, see ``apps.core.matricula``), before the in-file
     duplicate check and the roster match.
   * new matrícula → student User (unusable password, synthetic
@@ -80,7 +80,7 @@ COLUMNS = [
         required=True,
         parse=_parse_matricula,
         validators=(_max_len(20),),
-        example="09932",
+        example="08932",
         label="matricula",
     ),
     ImportCol(
@@ -88,14 +88,14 @@ COLUMNS = [
         ("nombres", "first_name"),
         True,
         validators=(_max_len(100),),
-        example="Juan Antonio",
+        example="Luis Alberto",
     ),
     ImportCol(
         "apellidos",
         ("apellido", "last_name"),
         True,
         validators=(_max_len(100),),
-        example="Chávez López",
+        example="Ramírez Gómez",
     ),
     ImportCol("grado", ("grade",), True, validators=(_max_len(20),), example="4° Primaria"),
     ImportCol("grupo", ("group",), validators=(_max_len(5),), example="A"),

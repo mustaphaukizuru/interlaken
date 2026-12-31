@@ -114,7 +114,7 @@ Other measures:
   none of the characters the manual forbids); empty values are dropped as the
   manual requires.
 - **`controlNumber` is letters and digits only, at most 30**
-  (`IK{pago}{MATRÍCULA o MULTI}{6 al azar}`, e.g. `IK118CI09628Q7K2ZD`). Any
+  (`IK{pago}{MATRÍCULA o MULTI}{6 al azar}`, e.g. `IK118CI08628Q7K2ZD`). Any
   other character, a hyphen included, and Banorte refuses the whole request
   inside its window after the family typed the card: `onError` id 3,
   `operationError : Revise parámetros de envío El campo controlNumber debe
